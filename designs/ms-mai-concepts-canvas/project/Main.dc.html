@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Concept A: Pop Campus Bento (Duolingo x Prep.vn)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      background-color: #FFFBF5;
+      color: #1E1B4B;
+      line-height: 1.5;
+    }
+    .bg-hero-pop {
+      background-image: linear-gradient(105deg, rgba(255, 251, 245, 0.94) 0%, rgba(255, 251, 245, 0.78) 46%, rgba(255, 251, 245, 0.14) 100%), url('/_blob/2b9212b52ec60c3fd2c5c0425e923927');
+      background-size: cover;
+      background-position: center center;
+      background-repeat: no-repeat;
+    }
+    .pop-tab-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    .pop-tab-strip::-webkit-scrollbar { display: none; }
+    .pop-grid-bento {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+      gap: 18px;
+    }
+    .pop-grid-exams {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 18px;
+    }
+    a { color: #4338CA; text-decoration: none; }
+    a:hover { color: #312E81; }
+    button:focus-visible, a:focus-visible {
+      outline: 3px solid #FF5F1F;
+      outline-offset: 2px;
+    }
+  </style>
+</helmet>
+
+<div style="width: 100%; min-height: 1180px; background-color: #FFFBF5; display: flex; flex-direction: column;">
+  <!-- Top View Switcher + App Header -->
+  <header style="position: sticky; top: 0; z-index: 30; background-color: #FFFFFF; border-bottom: 2px solid #E2E8F0; padding: 12px 24px;">
+    <div style="max-width: 1180px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+      <!-- Brand Lockup -->
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="width: 44px; height: 44px; border-radius: 14px; background-color: #FF5F1F; border: 2px solid #1E1B4B; box-shadow: 0 3px 0 #1E1B4B; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#1E1B4B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>
+          </svg>
+        </div>
+        <div>
+          <div style="font-family: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif; font-size: 18px; font-weight: 800; color: #1E1B4B; line-height: 1.2;">Ms. Mai Huynh</div>
+          <div style="font-size: 12px; font-weight: 700; color: #4338CA;">English Class · THPT 2026</div>
+        </div>
+      </div>
+
+      <!-- In-Artboard Screen Switcher -->
+      <div style="display: flex; align-items: center; gap: 8px; background-color: #F1F5F9; padding: 5px; border-radius: 9999px; border: 2px solid #1E1B4B;">
+        <button type="button" onClick="{{ showWelcome }}" style="min-height: 44px; padding: 8px 16px; border-radius: 9999px; border: none; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; background-color: {{ welcomeBtnBg }}; color: {{ welcomeBtnFg }};">
+          1. Màn hình Chào mừng
+        </button>
+        <button type="button" onClick="{{ showStudent }}" style="min-height: 44px; padding: 8px 16px; border-radius: 9999px; border: none; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; background-color: {{ studentBtnBg }}; color: {{ studentBtnFg }};">
+          2. Cổng Học sinh Bento
+        </button>
+      </div>
+
+      <!-- Right Action -->
+      <sc-if value="{{ isWelcome }}" hint-placeholder-val="{{ true }}">
+        <button type="button" onClick="{{ showStudent }}" style="min-height: 44px; padding: 10px 20px; border-radius: 14px; background-color: {{ accent }}; border: 2px solid #1E1B4B; box-shadow: 0 4px 0 #1E1B4B; color: #1E1B4B; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#1E1B4B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>
+          </svg>
+          <span>Đăng nhập</span>
+        </button>
+      </sc-if>
+      <sc-if value="{{ isStudent }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="padding: 8px 14px; border-radius: 9999px; background-color: #FEF9C3; border: 2px solid #1E1B4B; font-size: 13px; font-weight: 700; color: #1E1B4B;">HS12A1-023 · Nguyễn Văn An</span>
+          <button type="button" onClick="{{ showWelcome }}" style="min-height: 44px; padding: 8px 16px; border-radius: 12px; background-color: #FFFFFF; border: 2px solid #1E1B4B; color: #1E1B4B; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;">Đăng xuất</button>
+        </div>
+      </sc-if>
+    </div>
+  </header>
+
+  <!-- VIEW 1: WELCOME HERO -->
+  <sc-if value="{{ isWelcome }}" hint-placeholder-val="{{ true }}">
+    <main style="flex: 1; display: flex; flex-direction: column;">
+      <section class="bg-hero-pop" style="min-height: 760px; padding: 64px 24px 80px; display: flex; align-items: center;">
+        <div style="width: 100%; max-width: 1180px; margin: 0 auto;">
+          <div style="max-width: 600px; display: flex; flex-direction: column; align-items: flex-start; gap: 20px;">
+            <span style="display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 9999px; background-color: #FACC15; border: 2px solid #1E1B4B; box-shadow: 0 3px 0 #1E1B4B; font-size: 13px; font-weight: 800; color: #1E1B4B;">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#1E1B4B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+              </svg>
+              Luyện thi Tiếng Anh THPT 10 · 11 · 12
+            </span>
+
+            <h1 style="margin: 0; font-family: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif; font-size: clamp(36px, 4.4vw, 56px); font-weight: 800; line-height: 1.18; color: #1E1B4B; letter-spacing: -0.02em;">
+              Chào mừng các em học sinh đến với lớp học của <span style="color: #C2410C;">cô Mai</span>
+            </h1>
+
+            <p style="margin: 0; font-size: 18px; font-weight: 600; color: #334155; max-width: 48ch; line-height: 1.6;">
+              Tri thức là chìa khóa mở ra tương lai. Học chắc 12 thì, bứt phá điểm Đọc hiểu và luyện đề THPT chuẩn cấu trúc mỗi ngày.
+            </p>
+
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding-top: 8px;">
+              <button type="button" onClick="{{ showStudent }}" style="min-height: 52px; padding: 14px 28px; border-radius: 16px; background-color: {{ accent }}; border: 2px solid #1E1B4B; box-shadow: 0 5px 0 #1E1B4B; color: #1E1B4B; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 10px;">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#1E1B4B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>
+                </svg>
+                <span>Đăng nhập vào lớp học</span>
+              </button>
+
+              <span style="padding: 10px 16px; border-radius: 14px; background-color: #EEF2FF; border: 2px solid #4F46E5; font-size: 14px; font-weight: 700; color: #312E81;">
+                Dùng mã HS hoặc mã Cô Mai để vào cổng
+              </span>
+            </div>
+
+            <!-- Compact Concept Summary Strip -->
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; padding-top: 16px;">
+              <div style="padding: 12px 16px; border-radius: 16px; background-color: #FFFFFF; border: 2px solid #1E1B4B; box-shadow: 0 3px 0 #1E1B4B; display: flex; align-items: center; gap: 10px;">
+                <span style="width: 12px; height: 12px; border-radius: 9999px; background-color: #10B981; border: 2px solid #1E1B4B;"></span>
+                <span style="font-size: 14px; font-weight: 700; color: #1E1B4B;">Bento Gamified + Nút nổi 3D</span>
+              </div>
+              <div style="padding: 12px 16px; border-radius: 16px; background-color: #FFFFFF; border: 2px solid #1E1B4B; box-shadow: 0 3px 0 #1E1B4B; display: flex; align-items: center; gap: 10px;">
+                <span style="width: 12px; height: 12px; border-radius: 9999px; background-color: #4F46E5; border: 2px solid #1E1B4B;"></span>
+                <span style="font-size: 14px; font-weight: 700; color: #1E1B4B;">Chuỗi ngày &amp; XP từ bài đã nộp</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </sc-if>
+
+  <!-- VIEW 2: STUDENT BENTO HUB -->
+  <sc-if value="{{ isStudent }}" hint-placeholder-val="{{ false }}">
+    <main style="flex: 1; padding: 24px;">
+      <div style="max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px;">
+        <!-- Horizontal Top Nav Tabs (No Left Sidebar) -->
+        <nav class="pop-tab-strip" aria-label="Điều hướng cổng học sinh" style="background-color: #FFFFFF; border: 2px solid #1E1B4B; border-radius: 18px; padding: 8px; box-shadow: 0 4px 0 #1E1B4B;">
+          <sc-for list="{{ navTabs }}" as="tab" hint-placeholder-count="5">
+            <button type="button" onClick="{{ tab.pick }}" style="min-height: 44px; padding: 8px 18px; border-radius: 12px; border: 2px solid {{ tab.border }}; background-color: {{ tab.bg }}; color: {{ tab.fg }}; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; flex-shrink: 0; white-space: nowrap;">
+              {{ tab.label }}
+            </button>
+          </sc-for>
+        </nav>
+
+        <!-- Bento Row 1: Hero Quest + Streak/XP -->
+        <div class="pop-grid-bento">
+          <!-- Student Banner Card -->
+          <div style="grid-column: span 1; background-color: #4F46E5; color: #FFFFFF; border: 2px solid #1E1B4B; border-radius: 22px; padding: 24px; box-shadow: 0 6px 0 #1E1B4B; display: flex; flex-direction: column; justify-content: space-between; gap: 16px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <span style="padding: 5px 12px; border-radius: 9999px; background-color: #FACC15; color: #1E1B4B; border: 2px solid #1E1B4B; font-size: 12px; font-weight: 800;">LỚP 12A1 · BỨT PHÁ</span>
+              <span style="font-size: 13px; font-weight: 600; color: #E0E7FF;">Tính từ 12 bài đã nộp</span>
+            </div>
+            <div>
+              <h2 style="margin: 0 0 6px; font-family: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif; font-size: 28px; font-weight: 800; line-height: 1.25;">Xin chào, Nguyễn Văn An!</h2>
+              <p style="margin: 0; font-size: 15px; color: #E0E7FF;">Học sinh chăm chỉ, mạnh phần Ngữ pháp. Hôm nay làm thêm 1 đề 15 phút để giữ chuỗi nhé.</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <button type="button" onClick="{{ pickExamFilter }}" style="min-height: 44px; padding: 10px 20px; border-radius: 14px; background-color: {{ accent }}; border: 2px solid #1E1B4B; box-shadow: 0 4px 0 #1E1B4B; color: #1E1B4B; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer;">
+                Vào luyện đề ngay
+              </button>
+              <span style="font-size: 14px; font-weight: 700; color: #FEF08A;">Điểm TB: 8,2 / 10</span>
+            </div>
+          </div>
+
+          <!-- Streak & XP Card -->
+          <div style="background-color: #FFFFFF; border: 2px solid #1E1B4B; border-radius: 22px; padding: 24px; box-shadow: 0 6px 0 #1E1B4B; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="width: 42px; height: 42px; border-radius: 12px; background-color: #FFEDD5; border: 2px solid #1E1B4B; display: flex; align-items: center; justify-content: center;">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#C2410C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
+                  </svg>
+                </div>
+                <div>
+                  <div style="font-size: 13px; font-weight: 700; color: #475569;">CHUỖI LUYỆN TẬP</div>
+                  <div style="font-family: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif; font-size: 24px; font-weight: 800; color: #1E1B4B;">5 ngày liên tiếp</div>
+                </div>
+              </div>
+              <span style="padding: 6px 12px; border-radius: 12px; background-color: #ECFDF5; border: 2px solid #047857; color: #065F46; font-size: 13px; font-weight: 800;">1.240 XP</span>
+            </div>
+
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px;">
+                <span>Hạng: Sĩ tử Bứt phá</span>
+                <span>1.240 / 1.500 XP</span>
+              </div>
+              <div style="height: 14px; border-radius: 9999px; background-color: #E2E8F0; border: 2px solid #1E1B4B; overflow: hidden;">
+                <div style="width: 82%; height: 100%; background-color: #10B981;"></div>
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <span style="padding: 6px 12px; border-radius: 10px; background-color: #F8FAFC; border: 1.5px solid #CBD5E1; font-size: 13px; font-weight: 600; color: #1E1B4B;">3 Khóa đang học</span>
+              <span style="padding: 6px 12px; border-radius: 10px; background-color: #F8FAFC; border: 1.5px solid #CBD5E1; font-size: 13px; font-weight: 600; color: #1E1B4B;">12 Đề đã hoàn thành</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Exams Section with Filter -->
+        <section style="display: flex; flex-direction: column; gap: 14px;">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+            <h3 style="margin: 0; font-family: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif; font-size: 22px; font-weight: 800; color: #1E1B4B;">Đề thi &amp; Nhiệm vụ lớp 12A1</h3>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <sc-for list="{{ filters }}" as="flt" hint-placeholder-count="3">
+                <button type="button" onClick="{{ flt.pick }}" style="min-height: 44px; padding: 8px 16px; border-radius: 9999px; border: 2px solid #1E1B4B; background-color: {{ flt.bg }}; color: {{ flt.fg }}; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;">
+                  {{ flt.label }}
+                </button>
+              </sc-for>
+            </div>
+          </div>
+
+          <div class="pop-grid-exams">
+            <sc-for list="{{ exams }}" as="ex" hint-placeholder-count="3">
+              <article style="background-color: #FFFFFF; border: 2px solid #1E1B4B; border-radius: 20px; padding: 20px; box-shadow: 0 5px 0 #1E1B4B; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                  <span style="padding: 4px 10px; border-radius: 8px; background-color: {{ ex.badgeBg }}; color: {{ ex.badgeFg }}; border: 1.5px solid #1E1B4B; font-size: 12px; font-weight: 800;">{{ ex.tag }}</span>
+                  <span style="font-size: 13px; font-weight: 700; color: #475569;">{{ ex.duration }}</span>
+                </div>
+                <div>
+                  <h4 style="margin: 0 0 6px; font-size: 17px; font-weight: 800; color: #1E1B4B; line-height: 1.35;">{{ ex.title }}</h4>
+                  <p style="margin: 0; font-size: 14px; color: #475569;">{{ ex.meta }}</p>
+                </div>
+                <button type="button" onClick="{{ ex.start }}" style="min-height: 44px; width: 100%; padding: 10px 16px; border-radius: 12px; background-color: #EEF2FF; border: 2px solid #1E1B4B; box-shadow: 0 3px 0 #1E1B4B; color: #1E1B4B; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer;">
+                  {{ ex.ctaLabel }}
+                </button>
+              </article>
+            </sc-for>
+          </div>
+        </section>
+
+        <!-- Materials Strip -->
+        <section style="display: flex; flex-direction: column; gap: 12px;">
+          <h3 style="margin: 0; font-family: 'Bricolage Grotesque', 'Be Vietnam Pro', sans-serif; font-size: 22px; font-weight: 800; color: #1E1B4B;">Tài liệu nổi bật Cô Mai giao</h3>
+          <div class="pop-grid-exams">
+            <article style="background-color: #FEFCE8; border: 2px solid #1E1B4B; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+              <span style="font-size: 12px; font-weight: 800; color: #854D0E;">PDF · NGỮ PHÁP · 1.4 MB</span>
+              <div style="font-size: 16px; font-weight: 800; color: #1E1B4B;">Sổ tay Công thức 12 Thì &amp; Sự phối thì</div>
+              <div style="font-size: 13px; font-weight: 600; color: #475569;">42 lượt tải · Tất cả lớp</div>
+            </article>
+            <article style="background-color: #ECFDF5; border: 2px solid #1E1B4B; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+              <span style="font-size: 12px; font-weight: 800; color: #065F46;">DOCX · TỪ VỰNG · 860 KB</span>
+              <div style="font-size: 16px; font-weight: 800; color: #1E1B4B;">300 Cụm Động Từ &amp; Thành ngữ Trọng tâm</div>
+              <div style="font-size: 13px; font-weight: 600; color: #475569;">38 lượt tải · Lớp 12A1</div>
+            </article>
+            <article style="background-color: #EEF2FF; border: 2px solid #1E1B4B; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 8px;">
+              <span style="font-size: 12px; font-weight: 800; color: #312E81;">MP3 · LISTENING · 4.2 MB</span>
+              <div style="font-size: 16px; font-weight: 800; color: #1E1B4B;">Audio Luyện Nghe Unit 1: Cultural Diversity</div>
+              <div style="font-size: 13px; font-weight: 600; color: #475569;">Kèm Transcript &amp; giọng đọc chuẩn</div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+  </sc-if>
+
+  <footer style="background-color: #FFFFFF; border-top: 2px solid #E2E8F0; padding: 18px 24px;">
+    <div style="max-width: 1180px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: #475569;">
+      <span>Ms. Mai Huynh English · Concept A: Pop Campus Bento</span>
+      <span>Thiết kế cho học sinh THPT 10 · 11 · 12</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#FF5F1F","options":["#FF5F1F","#FACC15","#10B981","#4F46E5"]},"$preview":{"width":1280,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const view = (this.state && this.state.view) || 'welcome';
+    const activeTab = (this.state && this.state.tab) || 'home';
+    const filter = (this.state && this.state.filter) || 'all';
+    const startedId = (this.state && this.state.startedId) || '';
+    const accent = this.props.accent ?? '#FF5F1F';
+
+    const tabs = [
+      { id: 'home', label: 'Trang chủ' },
+      { id: 'materials', label: 'Tài liệu' },
+      { id: 'exams', label: 'Đề thi' },
+      { id: 'courses', label: 'Khóa học' },
+      { id: 'results', label: 'Kết quả' }
+    ].map((t) => ({
+      label: t.label,
+      bg: activeTab === t.id ? '#4F46E5' : '#FFFFFF',
+      fg: activeTab === t.id ? '#FFFFFF' : '#1E1B4B',
+      border: activeTab === t.id ? '#1E1B4B' : '#CBD5E1',
+      pick: () => this.setState({ tab: t.id })
+    }));
+
+    const filterDefs = [
+      { id: 'all', label: 'Tất cả đề' },
+      { id: '15p', label: 'Đề 15 phút' },
+      { id: 'mid', label: 'Đề Giữa kỳ' }
+    ].map((f) => ({
+      label: f.label,
+      bg: filter === f.id ? '#FACC15' : '#FFFFFF',
+      fg: '#1E1B4B',
+      pick: () => this.setState({ filter: f.id })
+    }));
+
+    const allExams = [
+      {
+        id: 'e1',
+        kind: '15p',
+        tag: 'NGỮ PHÁP',
+        badgeBg: '#FFEDD5',
+        badgeFg: '#9A3412',
+        duration: '15 phút · 10 câu',
+        title: 'Đề kiểm tra 15 phút: Thì Động từ & Sự phối thì',
+        meta: 'Điểm gần nhất: 8,0 · Lớp 12A1'
+      },
+      {
+        id: 'e2',
+        kind: 'mid',
+        tag: 'THI THỬ THPT',
+        badgeBg: '#DCFCE7',
+        badgeFg: '#065F46',
+        duration: '45 phút · 50 câu',
+        title: 'Đề thi thử Giữa kỳ I — Tiếng Anh 12',
+        meta: 'Điểm gần nhất: 8,2 · Có giải thích chi tiết'
+      },
+      {
+        id: 'e3',
+        kind: '15p',
+        tag: 'PDF + PHIẾU TÔ',
+        badgeBg: '#E0E7FF',
+        badgeFg: '#312E81',
+        duration: '30 phút · 18 câu',
+        title: 'Đề luyện tập PDF 01: Mệnh đề quan hệ',
+        meta: 'Điểm gần nhất: 7,8 · Phiếu tô A/B/C/D'
+      }
+    ];
+
+    const exams = allExams
+      .filter((e) => filter === 'all' || e.kind === filter)
+      .map((e) => ({
+        tag: e.tag,
+        badgeBg: e.badgeBg,
+        badgeFg: e.badgeFg,
+        duration: e.duration,
+        title: e.title,
+        meta: e.meta,
+        ctaLabel: startedId === e.id ? 'Đang mở phòng thi...' : 'Làm bài ngay',
+        start: () => this.setState({ startedId: e.id })
+      }));
+
+    return {
+      accent,
+      isWelcome: view === 'welcome',
+      isStudent: view === 'student',
+      welcomeBtnBg: view === 'welcome' ? '#4F46E5' : 'transparent',
+      welcomeBtnFg: view === 'welcome' ? '#FFFFFF' : '#1E1B4B',
+      studentBtnBg: view === 'student' ? '#4F46E5' : 'transparent',
+      studentBtnFg: view === 'student' ? '#FFFFFF' : '#1E1B4B',
+      showWelcome: () => this.setState({ view: 'welcome' }),
+      showStudent: () => this.setState({ view: 'student' }),
+      pickExamFilter: () => this.setState({ view: 'student', tab: 'exams', filter: '15p' }),
+      navTabs: tabs,
+      filters: filterDefs,
+      exams
+    };
+  }
+}
+</script>
+</body>
+</html>

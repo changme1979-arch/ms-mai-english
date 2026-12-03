@@ -1,0 +1,56 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-13T12:15:00.000Z"
+  },
+  "title": "Ms. Mai Huynh English — Gen-Z THPT Concepts",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1180,
+      "title": "Concept A: Pop Campus Bento (Duolingo x Prep.vn)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ConceptB_ShinkaiSunset.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1180,
+      "title": "Concept B: Shinkai Anime Sunset & Candy Glass",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ConceptC_NeonArcade.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1180,
+      "title": "Concept C: Neon Arcade & Sticker Neo-Pop",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "ConceptB_ShinkaiSunset.dc.html",
+    "ConceptC_NeonArcade.dc.html"
+  ],
+  "notes": {
+    "title1": {
+      "x": 0,
+      "y": -260,
+      "text": "Ms. Mai Huynh English — 3 Gen-Z THPT Redesign Concepts",
+      "kind": "title1",
+      "maxW": 3840
+    }
+  },
+  "designSystems": []
+}

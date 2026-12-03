@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Kho tài liệu và trò chơi tiếng Anh tương tác HTML miễn phí cùng cô Mai — mở chơi trực tiếp trên trình duyệt hoặc tải file .html về máy.">
+  <meta name="theme-color" content="#155E94">
+  <script>
+    (function () {
+      try {
+        var s = location.search || '';
+        var h = location.hash || '';
+        if (/(?:^|[?&])(exam|legal|lt|error)=/i.test(s) || h.indexOf('access_token=') !== -1 || h.indexOf('error=') !== -1 || h.toLowerCase() === '#privacy' || h.toLowerCase() === '#terms') {
+          location.replace('/lop-hoc/' + s + h);
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <title>Góc học mở · Kho Tài liệu &amp; Game HTML · Ms. Mai Huynh English</title>
+  <link rel="icon" type="image/png" href="assets/msmai-official-icon.png">
+  <link rel="apple-touch-icon" href="assets/msmai-official-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body id="top">
+  <div id="hd-transition-overlay" class="hd-transition-overlay" aria-hidden="true"></div>
+  <div class="hd-scroll-progress" aria-hidden="true"></div>
+  <a class="hd-skip-link" href="#main">Đến nội dung chính</a>
+
+  <!-- Organic SVG clipPath for Hero Leaf Photo -->
+  <svg class="hd-svg-defs" width="0" height="0" aria-hidden="true">
+    <defs>
+      <clipPath id="hd-leaf-clip" clipPathUnits="objectBoundingBox">
+        <path d="M 0.08 0.04 C 0.22 0 0.46 0 0.68 0 L 1 0 L 1 0.50 L 0.92 0.43 L 0.96 0.60 C 0.96 0.68 0.93 0.74 0.88 0.75 L 0.84 0.72 L 0.91 0.84 C 0.94 0.91 0.93 0.96 0.89 1 L 0.18 1 C 0.07 0.96 0.02 0.82 0.01 0.60 C 0 0.36 0.02 0.14 0.08 0.04 Z"/>
+      </clipPath>
+    </defs>
+  </svg>
+
+  <!-- 1. Compact Floating Frosted-Glass Pill Navbar -->
+  <header class="hd-nav-wrap">
+    <nav class="hd-nav" aria-label="Điều hướng chính">
+      <a class="hd-brand-pill" href="index.html" aria-current="page" aria-label="Ms. Mai Huynh English — Trang chủ">
+        <img class="hd-brand-logo-img" src="assets/msmai-official-logo.png" alt="English with Ms. Mai" width="56" height="38">
+        <span class="hd-brand-text">
+          <strong>Ms. Mai Huynh</strong>
+          <small>Nơi Học Tiếng Anh</small>
+        </span>
+      </a>
+
+      <span class="hd-nav-divider" aria-hidden="true"></span>
+
+      <div class="hd-nav-links">
+        <a class="hd-nav-link" href="tai-lieu.html">Tài liệu HTML</a>
+        <a class="hd-nav-link" href="kham-pha.html">Khám phá</a>
+        <a class="hd-nav-link" href="khoa-hoc.html">Khóa học</a>
+        <a class="hd-nav-link" href="tu-hoc.html">Tự học</a>
+      </div>
+
+      <div class="hd-nav-actions">
+        <a class="hd-nav-portal-btn" href="/lop-hoc/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+            <polyline points="10 17 15 12 10 7"/>
+            <line x1="15" y1="12" x2="3" y2="12"/>
+          </svg>
+          <span>Cổng lớp học</span>
+        </a>
+
+        <button class="hd-nav-toggle" type="button" aria-label="Mở menu điều hướng" aria-expanded="false" aria-controls="hd-mobile-drawer">
+          <span class="hd-nav-toggle-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+        </button>
+      </div>
+    </nav>
+
+    <nav id="hd-mobile-drawer" class="hd-mobile-drawer" aria-label="Điều hướng di động" aria-hidden="true">
+      <a class="hd-nav-link is-active" href="index.html" aria-current="page">Trang chủ</a>
+      <a class="hd-nav-link" href="tai-lieu.html">Tài liệu HTML</a>
+      <a class="hd-nav-link" href="kham-pha.html">Khám phá</a>
+      <a class="hd-nav-link" href="khoa-hoc.html">Khóa học</a>
+      <a class="hd-nav-link" href="tu-hoc.html">Tự học</a>
+      <div class="hd-mobile-drawer-cta">
+        <a class="hd-btn hd-btn--cobalt hd-btn--wide" href="/lop-hoc/">
+          <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
+          </svg>
+          <span class="hd-btn-label">Cổng lớp học</span>
+        </a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <!-- 2. Hero Split-Screen -->
+    <section class="hd-hero" aria-labelledby="hero-title">
+      <img class="hd-hero-peach" src="assets/hero-peach-cutout.svg" alt="" aria-hidden="true">
+      <svg class="hd-origami-bird hd-origami-bird--hero-1" viewBox="0 0 64 48" fill="none" aria-hidden="true">
+        <path d="M4 28L26 22L18 4L36 20L60 14L40 28L46 42L30 30L4 28Z" fill="#B31B25"/>
+        <path d="M26 22L36 20L30 30L26 22Z" fill="#FCD8DB"/>
+        <path d="M36 20L60 14L40 28L36 20Z" fill="#E5545F"/>
+      </svg>
+      <svg class="hd-origami-bird hd-origami-bird--hero-2" viewBox="0 0 64 48" fill="none" aria-hidden="true">
+        <path d="M60 28L38 22L46 4L28 20L4 14L24 28L18 42L34 30L60 28Z" fill="#17783C"/>
+        <path d="M38 22L28 20L34 30L38 22Z" fill="#B8E3C6"/>
+        <path d="M28 20L4 14L24 28L28 20Z" fill="#155E94"/>
+      </svg>
+
+      <div class="hd-hero-left">
+        <span class="hd-hero-eyebrow">Góc học mở · Kho Tài liệu &amp; Game HTML</span>
+        <h1 id="hero-title" class="hd-hero-title">Học tiếng Anh <span class="hd-soar" aria-label="cùng cô Mai"><span class="hd-soar-1" aria-hidden="true">c</span><span class="hd-soar-2" aria-hidden="true">ù</span><span class="hd-soar-3" aria-hidden="true">n</span><span class="hd-soar-4" aria-hidden="true">g</span><span class="hd-soar-space" aria-hidden="true"></span><span class="hd-soar-5" aria-hidden="true">c</span><span class="hd-soar-6" aria-hidden="true">ô</span><span class="hd-soar-space" aria-hidden="true"></span><span class="hd-soar-7" aria-hidden="true">M</span><span class="hd-soar-8" aria-hidden="true">a</span><span class="hd-soar-9" aria-hidden="true">i</span></span></h1>
+        <p class="hd-hero-sub">Mở trực tiếp tài liệu tương tác và trò chơi tiếng Anh HTML ngay trên trình duyệt — học thật vui, không cần cài đặt.<span class="hd-crimson-rule" aria-hidden="true"></span></p>
+
+        <div class="hd-hero-actions">
+          <a class="hd-btn hd-btn--crimson" href="#kho-html">
+            <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
+            </svg>
+            <span class="hd-btn-label">Khám phá Kho HTML</span>
+          </a>
+
+          <a class="hd-btn hd-btn--moss" href="tai-lieu.html">
+            <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
+            </svg>
+            <span class="hd-btn-label">Mở thư viện đầy đủ</span>
+          </a>
+        </div>
+
+        <p class="hd-hero-micro">Miễn phí · Không cần tài khoản · Chơi ngay hoặc tải file .html</p>
+      </div>
+
+      <div class="hd-hero-right">
+        <div class="hd-hero-leaf-wrap">
+          <img class="hd-hero-photo" src="assets/hero-students-sky.jpg" width="1024" height="768" alt="Hai bạn học sinh quàng khăn quàng đỏ cùng đọc sách trên dải mây xanh bầu trời với những cánh chim giấy đỏ" fetchpriority="high">
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. MAIN CENTERPIECE — Kho Tài liệu & Game HTML -->
+    <section id="kho-html" class="hd-section" aria-labelledby="hub-title">
+      <div class="hd-container">
+        <div class="hd-split-header" data-reveal>
+          <div class="hd-split-header-copy">
+            <span class="hd-eyebrow">Trọng tâm góc học mở</span>
+            <h2 id="hub-title" class="hd-section-title">Kho <span class="hd-accent-crimson">Tài liệu &amp; Game HTML</span></h2>
+            <p class="hd-lead">Mở trò chơi hoặc tài liệu HTML tương tác ngay trong khung xem trực tiếp, phóng toàn màn hình, mở ở tab mới hoặc tải file <code>.html</code> về máy để học bất cứ lúc nào.</p>
+          </div>
+          <div class="hd-split-header-actions">
+            <a class="hd-btn hd-btn--cobalt hd-btn--wide" href="tai-lieu.html">
+              <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
+              </svg>
+              <span class="hd-btn-label">Xem thư viện đầy đủ <svg class="hd-btn-chev" width="18" height="14" viewBox="0 0 18 14" fill="none" aria-hidden="true"><path d="M1 2.5L6.5 7L1 11.5M9.5 2.5L15 7L9.5 11.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </a>
+          </div>
+        </div>
+
+        <div data-html-hub data-hub-mode="home"></div>
+      </div>
+    </section>
+
+    <!-- 4. Clean Intro / Visual Break -->
+    <section class="hd-section hd-section--tight" aria-labelledby="story-title">
+      <div class="hd-container">
+        <div class="hd-story" data-stagger>
+          <div class="hd-story-copy" data-reveal>
+            <span class="hd-eyebrow">Không gian học mở cùng cô Mai</span>
+            <h2 id="story-title" class="hd-section-title">Mở là tương tác, <span class="hd-accent-emerald">học tiếng Anh thật nhẹ nhàng.</span></h2>
+            <p class="hd-lead">Tất cả tài liệu và trò chơi tương tác đều được gói gọn trong những file HTML độc lập, chạy mượt trên điện thoại, máy tính bảng và máy tính lớp học — hoàn toàn miễn phí và không cần đăng nhập.</p>
+            <a class="hd-btn hd-btn--moss" href="tai-lieu.html">
+              <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
+              </svg>
+              <span class="hd-btn-label">Vào Kho Tài liệu HTML</span>
+            </a>
+          </div>
+
+          <div class="hd-intro-media" data-reveal>
+            <img src="assets/study-students-porch.jpg" width="1024" height="768" alt="Hai bạn học sinh cùng học tiếng Anh bên bàn gỗ ngoài hiên trường ngập sắc xanh và hoa phượng đỏ" loading="lazy">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Secondary Upcoming Strip — Các chuyên mục khác · Sắp ra mắt -->
+    <section class="hd-section" aria-labelledby="upcoming-title">
+      <div class="hd-container">
+        <div class="hd-split-header" data-reveal>
+          <div class="hd-split-header-copy">
+            <span class="hd-eyebrow">Đang biên soạn nội dung</span>
+            <h2 id="upcoming-title" class="hd-section-title">Các chuyên mục khác · <span class="hd-accent-crimson">Sắp ra mắt</span></h2>
+            <p class="hd-lead">Cô Mai đang chuẩn bị nội dung thật cho các chuyên mục bên dưới. Trong thời gian chờ đợi, bạn hãy trải nghiệm ngay Kho Tài liệu &amp; Game HTML ở trên nhé.</p>
+          </div>
+        </div>
+
+        <div class="hd-secondary-grid" data-stagger>
+          <a class="hd-secondary-card" href="kham-pha.html" data-reveal>
+            <div class="hd-secondary-card-top">
+              <span class="hd-html-kicker">Chuyên mục mở rộng</span>
+              <span class="hd-soon-badge">Sắp ra mắt</span>
+            </div>
+            <h3>Khám phá</h3>
+            <p>Không gian hoạt động trải nghiệm và thử thách tiếng Anh mới đang được cô Mai hoàn thiện.</p>
+            <span class="hd-secondary-card-link">Xem thông tin chuyên mục →</span>
+          </a>
+
+          <a class="hd-secondary-card hd-secondary-card--emerald" href="khoa-hoc.html" data-reveal>
+            <div class="hd-secondary-card-top">
+              <span class="hd-html-kicker">Chuyên mục mở rộng</span>
+              <span class="hd-soon-badge">Sắp ra mắt</span>
+            </div>
+            <h3>Khóa học</h3>
+            <p>Thông tin các lớp học tiếng Anh chính thức cùng cô Mai sẽ sớm được công bố đầy đủ tại đây.</p>
+            <span class="hd-secondary-card-link">Xem thông tin chuyên mục →</span>
+          </a>
+
+          <a class="hd-secondary-card hd-secondary-card--crimson" href="tu-hoc.html" data-reveal>
+            <div class="hd-secondary-card-top">
+              <span class="hd-html-kicker">Chuyên mục mở rộng</span>
+              <span class="hd-soon-badge">Sắp ra mắt</span>
+            </div>
+            <h3>Tự học</h3>
+            <p>Góc hướng dẫn tự ôn tập tiếng Anh theo chủ đề thực tế sẽ sớm ra mắt đồng hành cùng bạn.</p>
+            <span class="hd-secondary-card-link">Xem thông tin chuyên mục →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 6. Clean Sky-Blue Footer -->
+  <footer class="hd-footer">
+    <div class="hd-container">
+      <div class="hd-footer-main" data-reveal>
+        <div class="hd-footer-brand">
+          <a class="hd-footer-wordmark" href="index.html" aria-label="Ms. Mai Huynh English — Trang chủ">
+            <img class="hd-footer-logo-img" src="assets/msmai-official-logo.png" alt="" width="84" height="55">
+            <span class="hd-footer-wordmark-text">
+              <strong>Ms. Mai Huynh English</strong>
+              <small>Góc học tiếng Anh mở</small>
+            </span>
+          </a>
+
+          <nav class="hd-footer-links" aria-label="Liên kết cuối trang">
+            <a href="tai-lieu.html">Tài liệu HTML</a>
+            <a href="kham-pha.html">Khám phá</a>
+            <a href="khoa-hoc.html">Khóa học</a>
+            <a href="tu-hoc.html">Tự học</a>
+            <a href="/lop-hoc/">Cổng lớp học</a>
+            <a href="#top">Về đầu trang</a>
+          </nav>
+
+          <div class="hd-footer-badges">
+            <span class="hd-footer-badge">Miễn phí 100%</span>
+            <span class="hd-footer-badge hd-footer-badge--green">Không cần tài khoản</span>
+          </div>
+        </div>
+
+        <div class="hd-footer-mascot">
+          <img src="assets/mascot-mai-ochre.svg" width="198" height="198" alt="" aria-hidden="true" loading="lazy">
+        </div>
+
+        <div class="hd-footer-right">
+          <h3>Góc học mở</h3>
+          <div class="hd-footer-track">
+            <strong>Kho Tài liệu &amp; Game HTML</strong>
+            <span>Đang mở chơi trực tiếp trên trình duyệt và tải file .html miễn phí</span>
+          </div>
+          <div class="hd-footer-track">
+            <strong>Khám phá · Sắp ra mắt</strong>
+            <span>Hoạt động trải nghiệm tương tác mới đang được biên soạn</span>
+          </div>
+          <div class="hd-footer-track">
+            <strong>Khóa học &amp; Tự học · Sắp ra mắt</strong>
+            <span>Các chuyên mục học tập chính thức sẽ sớm được cập nhật</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hd-footer-meta">
+        <div class="hd-footer-meta-col">
+          <strong>Ms. Mai Huynh English · Góc học tiếng Anh mở</strong>
+          <span>Kho tài liệu và trò chơi tương tác HTML miễn phí, mở học ngay trên trình duyệt.</span>
+        </div>
+
+        <div class="hd-footer-meta-col">
+          <strong>Lối tắt nhanh</strong>
+          <div class="hd-footer-socials">
+            <a class="hd-social-circle" href="tai-lieu.html" aria-label="Mở Kho Tài liệu và Game HTML" title="Kho Tài liệu & Game HTML">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h5m-7 3v6m-3-3 3 3 3-3"/></svg>
+            </a>
+            <a class="hd-social-circle" href="kham-pha.html" aria-label="Khám phá — Sắp ra mắt" title="Khám phá (Sắp ra mắt)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg>
+            </a>
+            <a class="hd-social-circle" href="tu-hoc.html" aria-label="Tự học — Sắp ra mắt" title="Tự học (Sắp ra mắt)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7c-3-3-6-3-9-2v13c3-1 6-1 9 2 3-3 6-3 9-2V5c-3-1-6-1-9 2Zm0 0v13"/></svg>
+            </a>
+            <a class="hd-social-circle" href="/lop-hoc/" aria-label="Vào cổng lớp học Ms. Mai Huynh English" title="Cổng lớp học">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M10 14 19 5M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="hd-footer-meta-col">
+          <strong>Điều hướng nhanh</strong>
+          <a href="#top">Về đầu trang</a>
+          <a href="tai-lieu.html">Kho Tài liệu &amp; Game HTML</a>
+          <a href="/lop-hoc/">Cổng lớp học</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="hd-footer-bar">
+      <div class="hd-container hd-footer-bar-inner">
+        <span>© Ms. Mai Huynh English</span>
+        <span>Góc học mở · Kho Tài liệu &amp; Game HTML</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Live Interactive HTML Viewer Modal -->
+  <dialog id="hd-html-viewer" class="hd-html-viewer" aria-labelledby="hd-viewer-title">
+    <div class="hd-viewer-shell">
+      <header class="hd-viewer-bar">
+        <div class="hd-viewer-meta">
+          <span id="hd-viewer-category" class="hd-html-kicker">Game vui HTML</span>
+          <h2 id="hd-viewer-title">Trình xem tương tác HTML</h2>
+        </div>
+        <div class="hd-viewer-controls">
+          <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
+          <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
+          <a id="hd-viewer-download" class="hd-viewer-btn hd-viewer-btn--emerald" href="#" download>Tải file .html</a>
+          <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
+        </div>
+      </header>
+      <div class="hd-viewer-stage">
+        <iframe id="hd-viewer-frame" class="hd-viewer-frame" title="Nội dung tương tác HTML" src="about:blank"></iframe>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/hd-ui.js" defer></script>
+  <script src="js/html-hub.js" defer></script>
+</body>
+</html>

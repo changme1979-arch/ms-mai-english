@@ -1,0 +1,123 @@
+﻿/
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/index.html
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/lop-hoc
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/lop-hoc/
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/lop-hoc/index.html
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/tai-lieu
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/tai-lieu.html
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/kham-pha
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/kham-pha.html
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/khoa-hoc
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/khoa-hoc.html
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/tu-hoc
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/tu-hoc.html
+  Content-Language: vi, en
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/html-docs/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+  Referrer-Policy: strict-origin-when-cross-origin
+
+/css/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/js/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-store, no-cache, must-revalidate
+
+/assets/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

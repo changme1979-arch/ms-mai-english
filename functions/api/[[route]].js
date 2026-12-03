@@ -1,0 +1,5450 @@
+const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
+const CLAIM_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const PENDING_CLAIM_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const MAX_APP_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_APP_BATCH_BYTES = 20 * 1024 * 1024;
+const CHUNK_SIZE = 500000; // divisible by 4 so base64 slices concatenate cleanly
+const MAX_BATCH_B64_CHARS = 1400000; // <= 1.5 MB per D1 batch RPC
+const MAX_BATCH_STMTS = 25;
+const MAX_COURSE_PROGRESS_COURSES = 200;
+const MAX_COURSE_PROGRESS_ITEMS = 500;
+const MAX_OCR_IMAGES = 10;
+const MAX_OCR_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_EXAM_REMINDERS = 200;
+const MAX_LOGIN_REMINDERS = 100;
+const PBKDF2_ITERATIONS = 100000;
+const ADMIN_TEACHER_EMAIL = 'huynhmai.edu@gmail.com';
+const JOIN_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const GEMINI_OCR_PROMPT =
+  'You are an accurate OCR engine for Vietnamese and English THPT English exam papers. ' +
+  'Transcribe ALL text from the attached exam image(s) verbatim in reading order. ' +
+  'Preserve reading passages (e.g., "Read the following passage...", "PASSAGE 1"), question numbering ("Question 1:", "Câu 1:"), ' +
+  'answer options ("A.", "B.", "C.", "D."), fill-in-the-blank underscores ("_____"), and any trailing answer key tables ("ĐÁP ÁN"). ' +
+  'If an entire option label/choice is clearly circled or highlighted as an answer key (do not mark short phonetic underlines inside words), prefix it with "*". ' +
+  'Output ONLY the extracted plain text without markdown code fences or extra commentary.';
+
+const ALLOWED_AVATAR_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+const FORBIDDEN_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+]);
+const APP_KEY_RE = /^[a-zA-Z0-9_-]{4,100}$/;
+
+const ALLOWED_UPLOAD_EXTENSIONS = new Set([
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.xls',
+  '.xlsx',
+  '.rtf',
+  '.odt',
+  '.ods',
+  '.odp',
+  '.txt',
+  '.md',
+  '.csv',
+  '.json',
+  '.vtt',
+  '.srt',
+  '.html',
+  '.htm',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.bmp',
+  '.ico',
+  '.avif',
+  '.svg',
+  '.mp3',
+  '.wav',
+  '.ogg',
+  '.opus',
+  '.flac',
+  '.m4a',
+  '.aac',
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.zip',
+  '.rar',
+  '.7z',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.otf',
+]);
+
+const BLOCKED_APP_EXTENSIONS = new Set([
+  '.exe',
+  '.dll',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.sh',
+  '.msi',
+  '.vbs',
+  '.php',
+  '.phtml',
+  '.jsp',
+  '.jspx',
+  '.asp',
+  '.aspx',
+  '.py',
+  '.rb',
+  '.pl',
+  '.jar',
+  '.com',
+  '.scr',
+  '.xhtml',
+  '.xht',
+  '.hta',
+  '.cpl',
+  '.reg',
+  '.wsf',
+  '.wsh',
+  '.lnk',
+  '.swf',
+]);
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.xml': 'text/xml; charset=utf-8',
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.srt': 'text/plain; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.eot': 'application/vnd.ms-fontobject',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.gltf': 'model/gltf+json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.doc': 'application/msword',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pdf': 'application/pdf',
+  '.rtf': 'application/rtf',
+  '.odt': 'application/vnd.oasis.opendocument.text',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.odp': 'application/vnd.oasis.opendocument.presentation',
+  '.zip': 'application/zip',
+  '.rar': 'application/vnd.rar',
+  '.7z': 'application/x-7z-compressed',
+};
+
+let claimTableReady = false;
+
+function hasOwn(obj, key) {
+  return Boolean(obj) && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function isAllowedApiOrigin(origin, reqUrl) {
+  if (!origin) return false;
+  if (reqUrl && origin === reqUrl.origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (host === 'localhost' || host === '127.0.0.1')
+    ) {
+      return true;
+    }
+    if (
+      parsed.protocol === 'https:' &&
+      (host === 'ms-mai-english.pages.dev' || host.endsWith('.ms-mai-english.pages.dev'))
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function buildApiHeaders(request, reqUrl) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store, no-cache, must-revalidate',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Session-Token, X-Claim-Token',
+  };
+  const origin = request?.headers?.get('Origin') || '';
+  if (origin && isAllowedApiOrigin(origin, reqUrl)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+  return headers;
+}
+
+function makeResponder(request, reqUrl) {
+  const headers = buildApiHeaders(request, reqUrl);
+  return {
+    headers,
+    json(status, payload) {
+      return new Response(JSON.stringify(payload), { status, headers });
+    },
+  };
+}
+
+function randomHex(byteCount) {
+  const bytes = new Uint8Array(byteCount);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generateToken() {
+  return randomHex(24);
+}
+
+function hexToBytes(hex) {
+  if (typeof hex !== 'string' || hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
+    return null;
+  }
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function timingSafeEqualBytes(a, b) {
+  if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array)) return false;
+  if (a.byteLength !== b.byteLength) return false;
+  if (typeof crypto?.subtle?.timingSafeEqual === 'function') {
+    try {
+      return crypto.subtle.timingSafeEqual(a, b);
+    } catch {}
+  }
+  let diff = 0;
+  for (let i = 0; i < a.byteLength; i += 1) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+async function sha256Bytes(text) {
+  const data = new TextEncoder().encode(String(text || ''));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return new Uint8Array(digest);
+}
+
+async function hashPasswordPbkdf2(password, iterations = PBKDF2_ITERATIONS) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(password)),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return `pbkdf2_sha256$${iterations}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
+}
+
+async function verifyPassword(candidate, stored) {
+  const cand = String(candidate || '');
+  const ref = String(stored || '');
+  if (!cand || !ref) return false;
+  if (ref.startsWith('pbkdf2_sha256$')) {
+    const parts = ref.split('$');
+    if (parts.length !== 4) return false;
+    const iterations = parseInt(parts[1], 10);
+    if (!Number.isInteger(iterations) || iterations < 10000 || iterations > 500000) return false;
+    const salt = hexToBytes(parts[2]);
+    const expected = hexToBytes(parts[3]);
+    if (!salt || !expected || expected.byteLength !== 32) return false;
+    try {
+      const key = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(cand),
+        'PBKDF2',
+        false,
+        ['deriveBits']
+      );
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+        key,
+        256
+      );
+      return timingSafeEqualBytes(new Uint8Array(bits), expected);
+    } catch {
+      return false;
+    }
+  }
+  const [candHash, refHash] = await Promise.all([sha256Bytes(cand), sha256Bytes(ref)]);
+  return timingSafeEqualBytes(candHash, refHash);
+}
+
+function sanitizeAvatarUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (val.length > 2048 || /[\s\x00-\x1f\x7f]/.test(val)) return null;
+  if (val.startsWith('https://') || val.startsWith('/uploads/')) return val;
+  return null;
+}
+
+function prefixUpperBound(prefix) {
+  return prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+}
+
+function extractToken(request) {
+  const auth = request.headers.get('Authorization') || '';
+  if (auth.toLowerCase().startsWith('bearer ')) {
+    const t = auth.slice(7).trim();
+    if (t) return t;
+  }
+  return (request.headers.get('X-Session-Token') || '').trim();
+}
+
+async function getSession(env, request) {
+  const token = extractToken(request);
+  if (!token) return null;
+  const row = await env.DB.prepare('SELECT user_json, created_at FROM sessions WHERE token = ?')
+    .bind(token)
+    .first();
+  if (!row || !row.user_json) return null;
+  const createdAt = Number(row.created_at || 0);
+  if (!createdAt || Date.now() - createdAt > SESSION_TTL_MS) {
+    try {
+      await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
+    } catch {}
+    return null;
+  }
+  try {
+    const user = JSON.parse(row.user_json);
+    if (!isPlainObject(user)) return null;
+    return { token, user };
+  } catch {
+    return null;
+  }
+}
+
+async function pruneExpiredSessions(env) {
+  try {
+    const cutoff = Date.now() - SESSION_TTL_MS;
+    await env.DB.prepare('DELETE FROM sessions WHERE created_at < ?').bind(cutoff).run();
+  } catch {}
+}
+
+async function syncUserSessions(env, role, codeUpper, updaterFn) {
+  try {
+    const cutoff = Date.now() - SESSION_TTL_MS;
+    const rowsRes = await env.DB.prepare(
+      'SELECT token, user_json FROM sessions WHERE created_at >= ?'
+    )
+      .bind(cutoff)
+      .all();
+    const stmts = [];
+    for (const row of rowsRes?.results || []) {
+      if (!row || !row.token || !row.user_json) continue;
+      let user;
+      try {
+        user = JSON.parse(row.user_json);
+      } catch {
+        continue;
+      }
+      if (
+        isPlainObject(user) &&
+        user.role === role &&
+        String(user.code || '').trim().toUpperCase() === codeUpper
+      ) {
+        const nextUser = updaterFn(user);
+        stmts.push(
+          env.DB.prepare('UPDATE sessions SET user_json = ? WHERE token = ?').bind(
+            JSON.stringify(nextUser),
+            row.token
+          )
+        );
+      }
+    }
+    for (let i = 0; i < stmts.length; i += MAX_BATCH_STMTS) {
+      await env.DB.batch(stmts.slice(i, i + MAX_BATCH_STMTS));
+    }
+  } catch {}
+}
+
+async function revokeUserSessions(env, role, codeUpper, keepToken = '') {
+  try {
+    const rowsRes = await env.DB.prepare('SELECT token, user_json FROM sessions').all();
+    const stmts = [];
+    for (const row of rowsRes?.results || []) {
+      if (!row || !row.token || row.token === keepToken) continue;
+      let user;
+      try {
+        user = JSON.parse(row.user_json || '');
+      } catch {
+        continue;
+      }
+      if (
+        isPlainObject(user) &&
+        user.role === role &&
+        String(user.code || '').trim().toUpperCase() === codeUpper
+      ) {
+        stmts.push(env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(row.token));
+      }
+    }
+    for (let i = 0; i < stmts.length; i += MAX_BATCH_STMTS) {
+      await env.DB.batch(stmts.slice(i, i + MAX_BATCH_STMTS));
+    }
+  } catch {}
+}
+
+async function ensureClaimTokensTable(env) {
+  if (claimTableReady) return;
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS social_claim_tokens (token TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL)'
+  ).run();
+  claimTableReady = true;
+}
+
+async function createClaimToken(env, profileData, ttlMs = CLAIM_TOKEN_TTL_MS) {
+  try {
+    await ensureClaimTokensTable(env);
+  } catch (err) {
+    claimTableReady = false;
+    throw err;
+  }
+  const now = Date.now();
+  try {
+    await env.DB.prepare('DELETE FROM social_claim_tokens WHERE expires_at <= ?').bind(now).run();
+  } catch {}
+  const token = generateToken();
+  const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : CLAIM_TOKEN_TTL_MS;
+  const expiresAt = now + effectiveTtl;
+  await env.DB.prepare(
+    'INSERT INTO social_claim_tokens (token, data, expires_at) VALUES (?, ?, ?)'
+  )
+    .bind(token, JSON.stringify(profileData), expiresAt)
+    .run();
+  return token;
+}
+
+async function refreshClaimToken(env, token, profileData = null, ttlMs = PENDING_CLAIM_TOKEN_TTL_MS) {
+  const clean = String(token || '').trim();
+  const now = Date.now();
+  const effectiveTtl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : PENDING_CLAIM_TOKEN_TTL_MS;
+  const expiresAt = now + effectiveTtl;
+  if (clean && clean.length <= 128) {
+    try {
+      await ensureClaimTokensTable(env);
+      let res;
+      if (profileData && isPlainObject(profileData)) {
+        res = await env.DB.prepare(
+          'UPDATE social_claim_tokens SET data = ?, expires_at = ? WHERE token = ? AND expires_at > ?'
+        )
+          .bind(JSON.stringify(profileData), expiresAt, clean, now)
+          .run();
+      } else {
+        res = await env.DB.prepare(
+          'UPDATE social_claim_tokens SET expires_at = ? WHERE token = ? AND expires_at > ?'
+        )
+          .bind(expiresAt, clean, now)
+          .run();
+      }
+      if ((res?.meta?.changes ?? 0) === 1) {
+        return clean;
+      }
+    } catch {
+      claimTableReady = false;
+    }
+  }
+  if (profileData && isPlainObject(profileData)) {
+    return createClaimToken(env, profileData, effectiveTtl);
+  }
+  return clean;
+}
+
+async function peekClaimToken(env, token) {
+  const clean = String(token || '').trim();
+  if (!clean || clean.length > 128) return null;
+  try {
+    await ensureClaimTokensTable(env);
+  } catch {
+    claimTableReady = false;
+    return null;
+  }
+  const row = await env.DB.prepare(
+    'SELECT data, expires_at FROM social_claim_tokens WHERE token = ?'
+  )
+    .bind(clean)
+    .first();
+  if (!row || !row.data) return null;
+  if (Number(row.expires_at || 0) <= Date.now()) {
+    try {
+      await env.DB.prepare('DELETE FROM social_claim_tokens WHERE token = ?').bind(clean).run();
+    } catch {}
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(row.data);
+    return isPlainObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function consumeClaimToken(env, token) {
+  const clean = String(token || '').trim();
+  if (!clean) return false;
+  await ensureClaimTokensTable(env);
+  const res = await env.DB.prepare(
+    'DELETE FROM social_claim_tokens WHERE token = ? AND expires_at > ?'
+  )
+    .bind(clean, Date.now())
+    .run();
+  return (res?.meta?.changes ?? 0) === 1;
+}
+
+async function constantTimeEqualStrings(a, b) {
+  const [hashA, hashB] = await Promise.all([sha256Bytes(String(a ?? '')), sha256Bytes(String(b ?? ''))]);
+  return timingSafeEqualBytes(hashA, hashB);
+}
+
+function roundHalfUp1(val) {
+  return Math.round(Number(val || 0) * 10 + 1e-12) / 10;
+}
+
+function createDefaultDb() {
+  return {
+    version: 1,
+    classInfo: {
+      teacherName: 'Ms. Mai Huynh',
+      brandName: 'Ms. Mai Huynh English',
+      tagline: 'Tri thức là chìa khóa mở ra tương lai',
+      classes: [],
+      defaultTheme: 'cobalt',
+    },
+    teacherAccount: {
+      code: 'COMAI',
+      password: '123456',
+      name: 'Cô Mai Huỳnh (Giáo viên)',
+      email: ADMIN_TEACHER_EMAIL,
+      role: 'teacher',
+    },
+    students: [],
+    classJoinCodes: {},
+    joinRequests: [],
+    loginReminders: [],
+    courses: [],
+    courseReminders: [],
+    examReminders: [],
+    materials: [],
+    publicHtmlItems: [],
+    exams: [],
+    submissions: [],
+  };
+}
+
+function nextVersionToken(prevUpdatedAt) {
+  const rand = new Uint16Array(1);
+  crypto.getRandomValues(rand);
+  const candidate = Date.now() * 1000 + (rand[0] % 1000);
+  const prevNum = typeof prevUpdatedAt === 'number' && Number.isFinite(prevUpdatedAt) ? prevUpdatedAt : 0;
+  return candidate > prevNum ? candidate : prevNum + 1 + (rand[0] % 97);
+}
+
+async function loadDbWithVersion(env) {
+  let row = await env.DB.prepare("SELECT data, updated_at FROM app_state WHERE id = 'main'").first();
+  if (!row) {
+    const fresh = createDefaultDb();
+    const initialVer = nextVersionToken(0);
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO app_state (id, data, updated_at) VALUES ('main', ?, ?)"
+    )
+      .bind(JSON.stringify(fresh), initialVer)
+      .run();
+    row = await env.DB.prepare("SELECT data, updated_at FROM app_state WHERE id = 'main'").first();
+  }
+  if (!row || typeof row.data !== 'string' || !row.data) {
+    throw new Error('Corrupt database state');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(row.data);
+  } catch {
+    throw new Error('Corrupt database JSON');
+  }
+  if (!isPlainObject(parsed)) {
+    throw new Error('Invalid database root object');
+  }
+  if (!Array.isArray(parsed.courseReminders)) {
+    parsed.courseReminders = [];
+  }
+  if (!Array.isArray(parsed.examReminders)) {
+    parsed.examReminders = [];
+  }
+  if (!isPlainObject(parsed.classJoinCodes)) {
+    parsed.classJoinCodes = {};
+  }
+  if (!Array.isArray(parsed.joinRequests)) {
+    parsed.joinRequests = [];
+  }
+  if (!Array.isArray(parsed.loginReminders)) {
+    parsed.loginReminders = [];
+  }
+  if (!Array.isArray(parsed.publicHtmlItems)) {
+    parsed.publicHtmlItems = [];
+  }
+  return { data: parsed, updatedAt: row.updated_at };
+}
+
+function isTeacherEmail(db, emailLower) {
+  const clean = String(emailLower || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (clean === ADMIN_TEACHER_EMAIL) return true;
+  const ta = isPlainObject(db?.teacherAccount) ? db.teacherAccount : {};
+  const taEmail = String(ta.email || '').trim().toLowerCase();
+  if (taEmail && taEmail === clean) return true;
+  if (Array.isArray(ta.allowedEmails)) {
+    for (const item of ta.allowedEmails) {
+      const allowed = String(item || '').trim().toLowerCase();
+      if (allowed && allowed === clean) return true;
+    }
+  }
+  return false;
+}
+
+function findStudentByEmail(students, emailLower) {
+  const clean = String(emailLower || '').trim().toLowerCase();
+  if (!clean || !Array.isArray(students)) return null;
+  for (const s of students) {
+    if (!isPlainObject(s)) continue;
+    const stuEmail = String(s.email || '').trim().toLowerCase();
+    const cb = isPlainObject(s.claimedBy) ? s.claimedBy : {};
+    const cbId = String(cb.socialId || '').trim().toLowerCase();
+    if ((stuEmail && stuEmail === clean) || (cbId && cbId === clean)) {
+      return s;
+    }
+  }
+  return null;
+}
+
+function findPendingJoinRequestByEmail(joinRequests, emailLower) {
+  const clean = String(emailLower || '').trim().toLowerCase();
+  if (!clean || !Array.isArray(joinRequests)) return null;
+  for (const req of joinRequests) {
+    if (!isPlainObject(req)) continue;
+    const rEmail = String(req.email || '').trim().toLowerCase();
+    const rStatus = String(req.status || 'pending').trim().toLowerCase();
+    if (rEmail && rEmail === clean && rStatus === 'pending') {
+      return req;
+    }
+  }
+  return null;
+}
+
+function normalizeJoinCode(raw) {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '');
+}
+
+function buildJoinCodePrefix(className) {
+  const stripped = String(className || '')
+    .trim()
+    .replace(/^lớp\s+/i, '')
+    .trim()
+    .replace(/[đĐ]/g, 'D')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (!stripped) return 'CLAS';
+  return stripped.slice(0, 4).padEnd(4, 'X');
+}
+
+function generateClassJoinCode(className, existingMap = null) {
+  const prefix = buildJoinCodePrefix(className);
+  const usedNorm = new Set();
+  if (isPlainObject(existingMap)) {
+    for (const [k, v] of Object.entries(existingMap)) {
+      if (k === className || !isPlainObject(v) || !v.code) continue;
+      usedNorm.add(normalizeJoinCode(v.code));
+    }
+  }
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    let suffix = '';
+    for (let i = 0; i < 6; i += 1) {
+      suffix += JOIN_CODE_CHARS[bytes[i] & 31];
+    }
+    const candidate = `${prefix}-${suffix}`;
+    if (!usedNorm.has(normalizeJoinCode(candidate))) {
+      return candidate;
+    }
+  }
+  return `${prefix}-${randomHex(3).toUpperCase()}`;
+}
+
+function isJoinCodeExpired(entry, nowMs = Date.now()) {
+  if (!isPlainObject(entry)) return false;
+  const raw = entry.expiresAt;
+  if (raw === null || raw === undefined || raw === '') return false;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return nowMs > raw;
+  }
+  const expMs = parseDateTimeVNMs(raw, 'end');
+  return expMs !== null && nowMs > expMs;
+}
+
+function generateStudentCode(students) {
+  const used = new Set();
+  let maxNum = 0;
+  for (const s of Array.isArray(students) ? students : []) {
+    if (!isPlainObject(s)) continue;
+    const c = String(s.code || '').trim().toUpperCase();
+    if (!c) continue;
+    used.add(c);
+    const m = c.match(/^HS(\d+)$/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  let nextNum = maxNum + 1;
+  while (true) {
+    const cand = `HS${String(nextNum).padStart(3, '0')}`;
+    if (!used.has(cand)) return cand;
+    nextNum += 1;
+  }
+}
+
+async function loadDb(env) {
+  const { data } = await loadDbWithVersion(env);
+  return data;
+}
+
+async function mutateDbWithCas(env, mutatorFn, responder, maxRetries = 5) {
+  for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+    const { data: db, updatedAt } = await loadDbWithVersion(env);
+    const outcome = await mutatorFn(db);
+    if (outcome && outcome.abortResponse) {
+      return { aborted: true, response: outcome.abortResponse };
+    }
+    const nextDb = outcome && outcome.replaceDb ? outcome.replaceDb : db;
+    const serialized = JSON.stringify(nextDb);
+    const nextVer = nextVersionToken(updatedAt);
+    const res = await env.DB.prepare(
+      "UPDATE app_state SET data = ?, updated_at = ? WHERE id = 'main' AND updated_at = ?"
+    )
+      .bind(serialized, nextVer, updatedAt)
+      .run();
+    if ((res?.meta?.changes ?? 0) === 1) {
+      return { aborted: false, result: outcome, db: nextDb };
+    }
+  }
+  return {
+    aborted: true,
+    response: responder.json(409, {
+      ok: false,
+      error: 'Hệ thống đang bận xử lý đồng thời. Vui lòng thử lại.',
+    }),
+  };
+}
+
+async function readJsonObject(request) {
+  try {
+    const parsed = await request.json();
+    if (!isPlainObject(parsed)) return { ok: false, payload: null };
+    return { ok: true, payload: parsed };
+  } catch {
+    return { ok: false, payload: null };
+  }
+}
+
+function formatDateTimeVN(date = new Date()) {
+  const vn = new Date(date.getTime() + 7 * 3600 * 1000);
+  const yyyy = vn.getUTCFullYear();
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  const hh = String(vn.getUTCHours()).padStart(2, '0');
+  const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+}
+
+function parseDateTimeVNMs(raw, edge = 'start') {
+  const clean = String(raw || '').trim();
+  if (!clean) return null;
+
+  // ISO naive datetime (e.g. from <input type="datetime-local">: "2026-11-25T08:00" or "2026-11-25 08:00:00")
+  const isoNaive = clean.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (isoNaive) {
+    const y = Number(isoNaive[1]);
+    const mo = Number(isoNaive[2]) - 1;
+    const d = Number(isoNaive[3]);
+    const hh = Number(isoNaive[4]);
+    const mi = Number(isoNaive[5]);
+    const ss = isoNaive[6] !== undefined ? Number(isoNaive[6]) : edge === 'end' ? 59 : 0;
+    const utcMs = Date.UTC(y, mo, d, hh, mi, ss) - 7 * 3600 * 1000;
+    return Number.isFinite(utcMs) ? utcMs : null;
+  }
+
+  // Date-only ISO "YYYY-MM-DD"
+  const isoDate = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoDate) {
+    const y = Number(isoDate[1]);
+    const mo = Number(isoDate[2]) - 1;
+    const d = Number(isoDate[3]);
+    const hh = edge === 'end' ? 23 : 0;
+    const mi = edge === 'end' ? 59 : 0;
+    const ss = edge === 'end' ? 59 : 0;
+    const utcMs = Date.UTC(y, mo, d, hh, mi, ss) - 7 * 3600 * 1000;
+    return Number.isFinite(utcMs) ? utcMs : null;
+  }
+
+  // Vietnamese DD/MM/YYYY [HH:MM] (matches js/app.js parseCourseDueDateMs in UTC+7)
+  const vn = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[^\d]+(\d{1,2}):(\d{2}))?/);
+  if (vn) {
+    const d = Number(vn[1]);
+    const mo = Number(vn[2]) - 1;
+    const y = Number(vn[3]);
+    const hh = vn[4] !== undefined ? Number(vn[4]) : edge === 'end' ? 23 : 0;
+    const mi = vn[5] !== undefined ? Number(vn[5]) : edge === 'end' ? 59 : 0;
+    const ss = edge === 'end' ? 59 : 0;
+    const utcMs = Date.UTC(y, mo, d, hh, mi, ss) - 7 * 3600 * 1000;
+    return Number.isFinite(utcMs) ? utcMs : null;
+  }
+
+  // Timezone-aware ISO string (e.g., "...Z" or "...+07:00")
+  const parsed = Date.parse(clean);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizeClassToken(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^lớp\s+/i, '')
+    .trim()
+    .toUpperCase();
+}
+
+function parseTargetClasses(targetClass) {
+  const raw = String(targetClass || '').trim();
+  if (!raw) return [];
+  const rawLow = raw.toLowerCase();
+  if (
+    rawLow === 'all' ||
+    rawLow === 'tất cả' ||
+    rawLow === 'tất cả lớp' ||
+    rawLow === 'tat ca' ||
+    rawLow === 'tat ca lop'
+  ) {
+    return [];
+  }
+  const parts = raw.split(',');
+  const result = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const cleaned = part.trim().replace(/^lớp\s+/i, '').trim();
+    const low = cleaned.toLowerCase();
+    if (!cleaned) continue;
+    if (
+      low === 'all' ||
+      low === 'tất cả' ||
+      low === 'tất cả lớp' ||
+      low === 'tat ca' ||
+      low === 'tat ca lop'
+    ) {
+      return [];
+    }
+    const upper = cleaned.toUpperCase();
+    if (!seen.has(upper)) {
+      seen.add(upper);
+      result.push(upper);
+    }
+  }
+  return result;
+}
+
+function matchesTargetClass(targetClass, studentClassName) {
+  const targets = parseTargetClasses(targetClass);
+  if (targets.length === 0) return true;
+  const stuNorm = normalizeClassToken(studentClassName);
+  if (!stuNorm) return false;
+  return targets.includes(stuNorm);
+}
+
+const IGNORED_CLASS_TOKENS = new Set(['', 'all', 'tất cả', 'tất cả lớp', 'tat ca', 'tat ca lop']);
+
+function matchesExamTargetClasses(exam, studentClassName) {
+  if (Array.isArray(exam?.targetClasses) && exam.targetClasses.length > 0) {
+    const targets = [];
+    const seen = new Set();
+    for (const rawItem of exam.targetClasses) {
+      const cleaned = String(rawItem || '')
+        .trim()
+        .replace(/^lớp\s+/i, '')
+        .trim();
+      const low = cleaned.toLowerCase();
+      if (!cleaned || IGNORED_CLASS_TOKENS.has(low)) continue;
+      const upper = cleaned.toUpperCase();
+      if (!seen.has(upper)) {
+        seen.add(upper);
+        targets.push(upper);
+      }
+    }
+    if (targets.length === 0) return true;
+    const stuNorm = normalizeClassToken(studentClassName);
+    if (!stuNorm) return false;
+    return targets.includes(stuNorm);
+  }
+  return matchesTargetClass(exam?.targetClass, studentClassName);
+}
+
+function getExamStatus(exam) {
+  const raw = String(exam?.status || 'published').trim().toLowerCase();
+  return raw || 'published';
+}
+
+function isExamClosedNow(exam, nowMs = Date.now()) {
+  const exStatus = getExamStatus(exam);
+  if (exStatus === 'closed' || exam?.isClosed === true) return true;
+  const closeMs = parseDateTimeVNMs(exam?.closeAt, 'end');
+  if (closeMs !== null && nowMs > closeMs) return true;
+  return false;
+}
+
+function canRevealExamScore(exam, nowMs = Date.now()) {
+  const mode = String(exam?.revealScoreMode || 'immediate').trim().toLowerCase();
+  if (mode === 'never') return false;
+  if (mode === 'after_close') return isExamClosedNow(exam, nowMs);
+  return true;
+}
+
+function canRevealExamAnswers(exam, nowMs = Date.now()) {
+  const mode = String(exam?.revealAnswersMode || '').trim().toLowerCase();
+  if (mode === 'never') return false;
+  if (mode === 'after_close') return isExamClosedNow(exam, nowMs);
+  if (mode === 'immediate') return true;
+  return Boolean(exam?.revealAnswers);
+}
+
+function matchesExamAccess(exam, stuCodeUpper, studentClassName) {
+  const mode = String(exam?.accessMode || '').trim().toLowerCase();
+  if (mode === 'all') return { ok: true, error: '' };
+  if (mode === 'students') {
+    const allowed = (Array.isArray(exam?.allowedStudentCodes) ? exam.allowedStudentCodes : [])
+      .map((c) => String(c || '').trim().toUpperCase())
+      .filter(Boolean);
+    if (!stuCodeUpper || !allowed.includes(stuCodeUpper)) {
+      return { ok: false, error: 'Em không nằm trong danh sách học sinh được phép làm đề thi này.' };
+    }
+    return { ok: true, error: '' };
+  }
+  if (!matchesExamTargetClasses(exam, studentClassName)) {
+    return { ok: false, error: 'Đề thi này không thuộc lớp của em.' };
+  }
+  return { ok: true, error: '' };
+}
+
+function matchesExamReminderForStudent(reminder, stuCodeUpper, studentClassName) {
+  if (!isPlainObject(reminder)) return false;
+  const rawCodes = Array.isArray(reminder.studentCodes)
+    ? reminder.studentCodes
+    : reminder.studentCode
+      ? [reminder.studentCode]
+      : [];
+  const codes = rawCodes.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean);
+  if (codes.length > 0) {
+    return Boolean(stuCodeUpper && codes.includes(stuCodeUpper));
+  }
+  if (hasOwn(reminder, 'targetClass') || reminder.targetClass !== undefined) {
+    return matchesTargetClass(reminder.targetClass, studentClassName);
+  }
+  return false;
+}
+
+function normalizeQuestionType(qObj) {
+  const raw = String(qObj?.type || 'mcq').trim().toLowerCase();
+  if (raw === 'tf_group' || raw === 'true_false_group' || raw === 'tf4' || raw === 'tf_multi') {
+    return 'tf_group';
+  }
+  if (raw === 'tf' || raw === 'true_false' || raw === 'truefalse') return 'tf';
+  if (raw === 'fill' || raw === 'fill_blank' || raw === 'short' || raw === 'short_answer') {
+    return 'fill';
+  }
+  return 'mcq';
+}
+
+function normalizeTfToken(raw) {
+  if (raw === true) return 'TRUE';
+  if (raw === false) return 'FALSE';
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (!s) return '';
+  if (s === 'A' || s === 'TRUE' || s === 'T' || s === 'ĐÚNG' || s === 'DUNG' || s === 'Đ') {
+    return 'TRUE';
+  }
+  if (s === 'B' || s === 'FALSE' || s === 'F' || s === 'SAI' || s === 'S') {
+    return 'FALSE';
+  }
+  return '';
+}
+
+function normalizeFillText(raw) {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function getQuestionPoints(qObj) {
+  const raw = qObj?.points;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  }
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw.trim());
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  return 0;
+}
+
+function getTfGroupEarnedRatio(correctSubs, totalSubs) {
+  if (totalSubs === 4) {
+    if (correctSubs === 4) return 1.0;
+    if (correctSubs === 3) return 0.5;
+    if (correctSubs === 2) return 0.25;
+    if (correctSubs === 1) return 0.1;
+    return 0;
+  }
+  return totalSubs > 0 ? correctSubs / totalSubs : 0;
+}
+
+function gradeExamQuestion(qObj, rawPicked) {
+  const qType = normalizeQuestionType(qObj);
+  const points = getQuestionPoints(qObj);
+
+  if (qType === 'tf_group') {
+    const statements = Array.isArray(qObj?.statements) ? qObj.statements : [];
+    const pickedMap = isPlainObject(rawPicked) ? rawPicked : {};
+    let correctSubCount = 0;
+    const totalSubCount = statements.length;
+    const pickedParts = [];
+    const correctParts = [];
+    const statementDetails = statements.map((st, idx) => {
+      const sObj = isPlainObject(st) ? st : {};
+      const key = String(sObj.key || String.fromCharCode(97 + idx)).trim().toLowerCase();
+      const normPicked = normalizeTfToken(hasOwn(pickedMap, key) ? pickedMap[key] : pickedMap[key.toUpperCase()]);
+      const normCorrect = normalizeTfToken(sObj.correct);
+      const subCorrect = Boolean(normPicked && normCorrect && normPicked === normCorrect);
+      if (subCorrect) correctSubCount += 1;
+      if (normPicked) pickedParts.push(`${key}:${normPicked === 'TRUE' ? 'Đ' : 'S'}`);
+      if (normCorrect) correctParts.push(`${key}:${normCorrect === 'TRUE' ? 'Đ' : 'S'}`);
+      return {
+        key,
+        text: String(sObj.text || ''),
+        picked: normPicked,
+        correct: normCorrect,
+        isCorrect: subCorrect,
+      };
+    });
+    const earnedRatio = getTfGroupEarnedRatio(correctSubCount, totalSubCount);
+    const earnedPoints = Math.round(points * earnedRatio * 10000) / 10000;
+    const isCorrect = totalSubCount > 0 && correctSubCount === totalSubCount;
+    return {
+      qType,
+      pickedDisplay: pickedParts.join(', '),
+      correctDisplay: correctParts.join(', '),
+      isCorrect,
+      points,
+      earnedRatio,
+      earnedPoints,
+      correctSubCount,
+      totalSubCount,
+      statementDetails,
+    };
+  }
+
+  if (qType === 'fill') {
+    const pickedDisplay = rawPicked !== undefined && rawPicked !== null ? String(rawPicked).trim() : '';
+    const pickedNorm = normalizeFillText(pickedDisplay);
+    const acceptedRaw = Array.isArray(qObj?.acceptedAnswers) ? qObj.acceptedAnswers : [];
+    let acceptedNorms = acceptedRaw.map((a) => normalizeFillText(a)).filter(Boolean);
+    if (acceptedNorms.length === 0 && qObj?.correct !== undefined && qObj?.correct !== null) {
+      acceptedNorms = String(qObj.correct)
+        .split('|')
+        .map((a) => normalizeFillText(a))
+        .filter(Boolean);
+    }
+    const isCorrect = Boolean(pickedNorm && acceptedNorms.includes(pickedNorm));
+    const rawCorrectStr =
+      qObj?.correct !== undefined && qObj?.correct !== null ? String(qObj.correct).trim() : '';
+    const correctDisplay =
+      rawCorrectStr ||
+      acceptedRaw
+        .map((a) => String(a ?? '').trim())
+        .filter(Boolean)
+        .join(' | ');
+    return {
+      qType,
+      pickedDisplay,
+      correctDisplay,
+      isCorrect,
+      points,
+      earnedRatio: isCorrect ? 1 : 0,
+      earnedPoints: isCorrect ? points : 0,
+    };
+  }
+
+  if (qType === 'tf') {
+    const pickedDisplay =
+      rawPicked !== undefined && rawPicked !== null ? String(rawPicked).trim().toUpperCase() : '';
+    const normPicked = normalizeTfToken(rawPicked);
+    const normCorrect = normalizeTfToken(qObj?.correct);
+    const isCorrect = Boolean(normPicked && normCorrect && normPicked === normCorrect);
+    const correctDisplay =
+      qObj?.correct !== undefined && qObj?.correct !== null ? String(qObj.correct).trim() : '';
+    return {
+      qType,
+      pickedDisplay,
+      correctDisplay,
+      isCorrect,
+      points,
+      earnedRatio: isCorrect ? 1 : 0,
+      earnedPoints: isCorrect ? points : 0,
+    };
+  }
+
+  const pickedDisplay =
+    rawPicked !== undefined && rawPicked !== null ? String(rawPicked).trim().toUpperCase() : '';
+  const correctNorm = String(qObj?.correct ?? '').trim().toUpperCase();
+  const isCorrect = Boolean(pickedDisplay && /^[A-F]$/.test(pickedDisplay) && pickedDisplay === correctNorm);
+  const correctDisplay =
+    qObj?.correct !== undefined && qObj?.correct !== null ? String(qObj.correct).trim() : '';
+  return {
+    qType,
+    pickedDisplay,
+    correctDisplay,
+    isCorrect,
+    points,
+    earnedRatio: isCorrect ? 1 : 0,
+    earnedPoints: isCorrect ? points : 0,
+  };
+}
+
+function evaluateCourseAccessForStudent(course, studentClassName, nowMs = Date.now()) {
+  if (!isPlainObject(course)) return { visible: false, previewOnly: false };
+  if (String(course.status || '').trim().toLowerCase() === 'draft') {
+    return { visible: false, previewOnly: false };
+  }
+  if (!matchesTargetClass(course.targetClass, studentClassName)) {
+    return { visible: false, previewOnly: false };
+  }
+  const ps = isPlainObject(course.publishSettings) ? course.publishSettings : {};
+  if (ps.showInCatalog === false) {
+    return { visible: false, previewOnly: false };
+  }
+  if (ps.mode === 'scheduled') {
+    const openMs = parseDateTimeVNMs(ps.openAt, 'start');
+    const closeMs = parseDateTimeVNMs(ps.closeAt, 'end');
+    if (closeMs !== null && nowMs > closeMs) {
+      return { visible: false, previewOnly: false };
+    }
+    if (openMs !== null && nowMs < openMs) {
+      if (ps.allowPreviewBeforeOpen === true) {
+        return { visible: true, previewOnly: true };
+      }
+      return { visible: false, previewOnly: false };
+    }
+  }
+  return { visible: true, previewOnly: false };
+}
+
+function stripCourseItemForPreview(item) {
+  const next = { ...item };
+  next.rawContent = '';
+  next.content = '';
+  next.attachment = null;
+  next.url = '';
+  next.examId = '';
+  return next;
+}
+
+function buildLessonFromItem(item, previewOnly) {
+  if (previewOnly) {
+    return {
+      id: item.id,
+      title: item.title,
+      duration: item.duration || '15 phút',
+      rawContent: '',
+      content: '',
+      attachment: null,
+      type: item.type,
+      examId: '',
+      url: '',
+    };
+  }
+  const att = item.attachment
+    ? { ...item.attachment }
+    : item.url
+      ? {
+          type: /^https?:\/\/(drive|docs)\.google\.com\//i.test(String(item.url)) ? 'drive' : 'link',
+          name: item.title || 'Liên kết học tập',
+          url: item.url,
+        }
+      : null;
+  return {
+    id: item.id,
+    title: item.title,
+    duration: item.duration || '15 phút',
+    rawContent: item.rawContent || '',
+    content: item.content || '',
+    attachment: att,
+    type: item.type,
+    examId: item.examId || '',
+    url: item.url || '',
+  };
+}
+
+function sanitizeCourseForStudent(course, previewOnly) {
+  const nextCourse = { ...course };
+  if (previewOnly) {
+    nextCourse.previewOnly = true;
+  }
+  if (Array.isArray(course.units)) {
+    const visibleUnits = [];
+    const rebuiltLessons = [];
+    for (const u of course.units) {
+      if (!isPlainObject(u) || u.visible === false) continue;
+      const unitItems = Array.isArray(u.items)
+        ? u.items
+            .filter((it) => isPlainObject(it) && it.visible !== false)
+            .map((it) => (previewOnly ? stripCourseItemForPreview(it) : { ...it }))
+        : [];
+      visibleUnits.push({ ...u, items: unitItems });
+      for (const it of unitItems) {
+        rebuiltLessons.push(buildLessonFromItem(it, previewOnly));
+      }
+    }
+    nextCourse.units = visibleUnits;
+    nextCourse.lessons = rebuiltLessons;
+  } else if (Array.isArray(course.lessons)) {
+    nextCourse.lessons = course.lessons
+      .filter((l) => isPlainObject(l) && l.visible !== false)
+      .map((l) => (previewOnly ? stripCourseItemForPreview(l) : { ...l }));
+  }
+  return nextCourse;
+}
+
+function findCourseItem(course, itemId, visibleOnly) {
+  if (!isPlainObject(course)) return null;
+  if (Array.isArray(course.units)) {
+    for (const u of course.units) {
+      if (!isPlainObject(u)) continue;
+      if (visibleOnly && u.visible === false) continue;
+      for (const it of Array.isArray(u.items) ? u.items : []) {
+        if (!isPlainObject(it)) continue;
+        if (visibleOnly && it.visible === false) continue;
+        if (String(it.id || '').trim() === itemId) return it;
+      }
+    }
+    return null;
+  }
+  if (Array.isArray(course.lessons)) {
+    for (const l of course.lessons) {
+      if (!isPlainObject(l)) continue;
+      if (visibleOnly && l.visible === false) continue;
+      if (String(l.id || '').trim() === itemId) return l;
+    }
+  }
+  return null;
+}
+
+function computeClassLeaderboard(data, currentStudentCode = null, excludedExamIds = null) {
+  const students = data.students || [];
+  const submissions = data.submissions || [];
+  const currentUpper = String(currentStudentCode || '').trim().toUpperCase();
+
+  const subsByCode = new Map();
+  for (const sub of submissions) {
+    if (!isPlainObject(sub)) continue;
+    const exId = String(sub.examId || '').trim();
+    if (excludedExamIds && exId && excludedExamIds.has(exId)) continue;
+    const sc = String(sub.studentCode || '').trim().toUpperCase();
+    if (!sc) continue;
+    if (!subsByCode.has(sc)) subsByCode.set(sc, []);
+    subsByCode.get(sc).push(sub);
+  }
+
+  const entries = students.map((stu) => {
+    const code = String(stu.code || '').trim();
+    const codeUpper = code.toUpperCase();
+    const stuSubs = subsByCode.get(codeUpper) || [];
+
+    // Use best submission per examId so repeated submits cannot farm XP
+    const bestByExam = new Map();
+    stuSubs.forEach((s, idx) => {
+      const exKey = String(s.examId || '').trim() || `__sub_${s.id || idx}`;
+      const scoreVal = Number(s.score || 0);
+      const prev = bestByExam.get(exKey);
+      if (!prev || scoreVal > Number(prev.score || 0)) {
+        bestByExam.set(exKey, s);
+      }
+    });
+    const bestSubs = Array.from(bestByExam.values());
+    const examCount = bestSubs.length;
+    const avgScore =
+      examCount > 0
+        ? Math.round((bestSubs.reduce((acc, s) => acc + Number(s.score || 0), 0) / examCount) * 10) / 10
+        : 0;
+    const xp = bestSubs.reduce((acc, s) => acc + 100 + Math.round(Number(s.score || 0) * 10), 0);
+    const displayName = stu.name || 'Học sinh';
+    return {
+      displayName,
+      name: displayName,
+      code,
+      className: stu.className || '',
+      examCount,
+      avgScore,
+      xp,
+      isCurrentUser: Boolean(currentUpper && codeUpper === currentUpper),
+    };
+  });
+
+  entries.sort((a, b) => {
+    if (b.xp !== a.xp) return b.xp - a.xp;
+    if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
+    if (b.examCount !== a.examCount) return b.examCount - a.examCount;
+    return a.code.localeCompare(b.code);
+  });
+
+  entries.forEach((row, idx) => {
+    row.rank = idx + 1;
+  });
+
+  const top = entries.slice(0, 8);
+  if (currentUpper && !top.some((r) => r.code.toUpperCase() === currentUpper)) {
+    const cur = entries.find((r) => r.code.toUpperCase() === currentUpper);
+    if (cur) top.push(cur);
+  }
+  return top;
+}
+
+function computeExamStats(data, currentStudentCode = null) {
+  const studentsByCode = new Map();
+  for (const s of data.students || []) {
+    if (s && s.code) studentsByCode.set(String(s.code).trim().toUpperCase(), s);
+  }
+  const currentUpper = String(currentStudentCode || '').trim().toUpperCase();
+  const attemptCounts = {};
+  const bestByExamStu = new Map();
+
+  for (const sub of data.submissions || []) {
+    if (!isPlainObject(sub)) continue;
+    const exId = String(sub.examId || '').trim();
+    const sc = String(sub.studentCode || '').trim().toUpperCase();
+    if (!exId || !sc) continue;
+    attemptCounts[exId] = (attemptCounts[exId] || 0) + 1;
+    const scoreVal = Number(sub.score || 0);
+    const key = `${exId}::${sc}`;
+    const prev = bestByExamStu.get(key);
+    if (!prev || scoreVal > prev.bestScore) {
+      const stu = studentsByCode.get(sc) || {};
+      bestByExamStu.set(key, {
+        examId: exId,
+        code: stu.code || sub.studentCode || sc,
+        name: stu.name || sub.studentCode || 'Học sinh',
+        className: stu.className || '',
+        bestScore: Math.round(scoreVal * 10) / 10,
+        correctCount: Number(sub.correctCount || 0),
+        total: Number(sub.total || 0),
+        submittedAt: String(sub.submittedAt || ''),
+        isCurrentUser: Boolean(currentUpper && sc === currentUpper),
+      });
+    }
+  }
+
+  const leaderboards = {};
+  for (const entry of bestByExamStu.values()) {
+    if (!leaderboards[entry.examId]) leaderboards[entry.examId] = [];
+    leaderboards[entry.examId].push(entry);
+  }
+
+  for (const rows of Object.values(leaderboards)) {
+    rows.sort((a, b) => {
+      if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+      if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
+      if (a.submittedAt !== b.submittedAt) return a.submittedAt.localeCompare(b.submittedAt);
+      return a.code.localeCompare(b.code);
+    });
+    rows.forEach((row, idx) => {
+      row.rank = idx + 1;
+    });
+  }
+
+  return { leaderboards, attemptCounts };
+}
+
+function buildSocialRoster(data) {
+  const classes = [];
+  const seen = new Set();
+  const rawClasses = [
+    ...(Array.isArray(data?.classInfo?.classes) ? data.classInfo.classes : []),
+    ...(Array.isArray(data?.classes) ? data.classes : []),
+  ];
+  for (const c of rawClasses) {
+    const clsName = String(typeof c === 'object' && c ? c.name || '' : c || '').trim();
+    if (clsName && !seen.has(clsName)) {
+      seen.add(clsName);
+      classes.push(clsName);
+    }
+  }
+  for (const s of data.students || []) {
+    const clsName = String(s.className || '').trim();
+    if (clsName && !seen.has(clsName)) {
+      seen.add(clsName);
+      classes.push(clsName);
+    }
+  }
+
+  const students = (data.students || []).map((s) => {
+    const cb = s.claimedBy || {};
+    const claimedId = String(cb.socialId || '').trim();
+    return {
+      id: s.id,
+      code: s.code,
+      name: s.name || 'Học sinh',
+      className: s.className || '',
+      claimed: Boolean(claimedId),
+      claimedProvider: String(cb.provider || ''),
+      claimedDisplayName: String(cb.displayName || ''),
+    };
+  });
+
+  return { classes, students };
+}
+
+function extractUserProfile(record, fallbackAvatar = '') {
+  const rec = isPlainObject(record) ? record : {};
+  const cb = isPlainObject(rec.claimedBy) ? rec.claimedBy : {};
+  const socialId = String(cb.socialId || '').trim();
+  const avatar = String(rec.avatarUrl || cb.avatarUrl || fallbackAvatar || '').trim();
+  const email = String(rec.email || (socialId.includes('@') ? socialId : '')).trim();
+  return {
+    avatarUrl: avatar,
+    email,
+    dob: String(rec.dob || '').trim(),
+    gender: String(rec.gender || '').trim(),
+    province: String(rec.province || '').trim(),
+    phone: String(rec.phone || '').trim(),
+    facebook: String(rec.facebook || '').trim(),
+    school: String(rec.school || '').trim(),
+    bio: String(rec.bio || '').trim(),
+  };
+}
+
+function validateAndPadBase64(raw) {
+  let s = /\s/.test(raw) ? raw.replace(/\s+/g, '') : raw;
+  if (!s) return { ok: true, b64: '', byteLength: 0 };
+  if (s.length % 4 === 1) return { ok: false, b64: '', byteLength: 0 };
+  if (s.length % 4 === 2) s += '==';
+  else if (s.length % 4 === 3) s += '=';
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return { ok: false, b64: '', byteLength: 0 };
+  const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0;
+  return { ok: true, b64: s, byteLength: Math.max(0, (s.length / 4) * 3 - pad) };
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function validateAvatarBytes(bytes, origName) {
+  if (!bytes || bytes.byteLength === 0) {
+    return { status: 400, error: 'Tệp ảnh trống hoặc không đọc được.' };
+  }
+  if (bytes.byteLength > MAX_AVATAR_BYTES) {
+    return { status: 413, error: 'Ảnh đại diện vượt quá giới hạn tối đa 5MB.' };
+  }
+  const ext = getFileExt(origName);
+  if (!ALLOWED_AVATAR_EXTS.has(ext)) {
+    return { status: 400, error: 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.' };
+  }
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const isJpeg =
+    (ext === '.jpg' || ext === '.jpeg') &&
+    u8.length >= 3 &&
+    u8[0] === 0xff &&
+    u8[1] === 0xd8 &&
+    u8[2] === 0xff;
+  const isPng =
+    ext === '.png' &&
+    u8.length >= 8 &&
+    u8[0] === 0x89 &&
+    u8[1] === 0x50 &&
+    u8[2] === 0x4e &&
+    u8[3] === 0x47 &&
+    u8[4] === 0x0d &&
+    u8[5] === 0x0a &&
+    u8[6] === 0x1a &&
+    u8[7] === 0x0a;
+  const isWebp =
+    ext === '.webp' &&
+    u8.length >= 12 &&
+    u8[0] === 0x52 &&
+    u8[1] === 0x49 &&
+    u8[2] === 0x46 &&
+    u8[3] === 0x46 &&
+    u8[8] === 0x57 &&
+    u8[9] === 0x45 &&
+    u8[10] === 0x42 &&
+    u8[11] === 0x50;
+  if (!(isJpeg || isPng || isWebp)) {
+    return { status: 400, error: 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.' };
+  }
+  return null;
+}
+
+function normalizeProfilePayload(payload) {
+  const src = isPlainObject(payload) ? payload : {};
+  const updates = {};
+  if (hasOwn(src, 'email')) {
+    const val = String(src.email || '').trim();
+    if (val.length > 120) return { error: 'Địa chỉ email quá dài (tối đa 120 ký tự).' };
+    if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+      return { error: 'Địa chỉ email chưa đúng định dạng.' };
+    }
+    updates.email = val;
+  }
+  if (hasOwn(src, 'dob')) {
+    const val = String(src.dob || '').trim();
+    if (val && !/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+      return { error: 'Ngày sinh chưa đúng định dạng.' };
+    }
+    updates.dob = val;
+  }
+  if (hasOwn(src, 'gender')) {
+    const rawG = String(src.gender || '').trim().toLowerCase();
+    const gMap = { '': '', male: 'male', nam: 'male', female: 'female', 'nữ': 'female', nu: 'female' };
+    if (!hasOwn(gMap, rawG)) {
+      return { error: 'Giới tính không hợp lệ.' };
+    }
+    updates.gender = gMap[rawG];
+  }
+  if (hasOwn(src, 'province')) {
+    updates.province = String(src.province || '').trim().slice(0, 80);
+  }
+  if (hasOwn(src, 'phone')) {
+    const val = String(src.phone || '').trim();
+    if (val.length > 25 || (val && !/^[0-9+\-.\s()]{6,25}$/.test(val))) {
+      return { error: 'Số điện thoại chưa hợp lệ.' };
+    }
+    updates.phone = val;
+  }
+  if (hasOwn(src, 'facebook')) {
+    updates.facebook = String(src.facebook || '').trim().slice(0, 200);
+  }
+  if (hasOwn(src, 'school')) {
+    updates.school = String(src.school || '').trim().slice(0, 150);
+  }
+  if (hasOwn(src, 'bio')) {
+    updates.bio = String(src.bio || '').trim().slice(0, 500);
+  }
+  if (hasOwn(src, 'avatarUrl')) {
+    const safeUrl = sanitizeAvatarUrl(src.avatarUrl);
+    if (safeUrl === null) {
+      return { error: 'Đường dẫn ảnh đại diện không hợp lệ.' };
+    }
+    updates.avatarUrl = safeUrl;
+  }
+  return { updates, error: '' };
+}
+
+function sanitizeStateForStudent(data, session) {
+  const sanitized = structuredClone(data);
+  const stuCodeUpper = String(session.code || '').trim().toUpperCase();
+  const teacherOrig = isPlainObject(data.teacherAccount) ? data.teacherAccount : {};
+  sanitized.teacherAccount = {
+    code: teacherOrig.code || 'COMAI',
+    name: teacherOrig.name || 'Cô Mai Huỳnh (Giáo viên)',
+    role: 'teacher',
+    avatarUrl: String(teacherOrig.avatarUrl || '').trim(),
+  };
+
+  let studentClassName = String(session.className || '').trim();
+  const filteredStudents = [];
+  for (const s of sanitized.students || []) {
+    if (s && String(s.code || '').trim().toUpperCase() === stuCodeUpper) {
+      studentClassName = String(s.className || studentClassName || '').trim();
+      delete s.password;
+      filteredStudents.push(s);
+    }
+  }
+  sanitized.students = filteredStudents;
+
+  sanitized.classmates = (data.students || []).map((s) => ({
+    code: s.code,
+    name: s.name || 'Học sinh',
+    className: s.className || '',
+  }));
+
+  const nowMs = Date.now();
+  const examById = new Map();
+  const hiddenScoreExamIds = new Set();
+  for (const ex of Array.isArray(data.exams) ? data.exams : []) {
+    if (!isPlainObject(ex) || !ex.id) continue;
+    const exId = String(ex.id).trim();
+    examById.set(exId, ex);
+    if (!canRevealExamScore(ex, nowMs)) {
+      hiddenScoreExamIds.add(exId);
+    }
+  }
+
+  const submittedExamIds = new Set();
+  sanitized.submissions = (sanitized.submissions || [])
+    .filter((sub) => sub && String(sub.studentCode || '').trim().toUpperCase() === stuCodeUpper)
+    .map((sub) => {
+      const exId = String(sub.examId || '').trim();
+      if (exId) submittedExamIds.add(exId);
+      if (exId && hiddenScoreExamIds.has(exId)) {
+        return { ...sub, score: null, correctCount: null, scoreHidden: true };
+      }
+      return sub;
+    });
+
+  sanitized.courseReminders = (Array.isArray(sanitized.courseReminders) ? sanitized.courseReminders : []).filter(
+    (r) => isPlainObject(r) && String(r.studentCode || '').trim().toUpperCase() === stuCodeUpper
+  );
+
+  const rawExamReminders = Array.isArray(data.examReminders) ? data.examReminders : [];
+  sanitized.examReminders = rawExamReminders
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => matchesExamReminderForStudent(r, stuCodeUpper, studentClassName))
+    .sort((a, b) => {
+      const tDiff = Number(b.r.createdAt || 0) - Number(a.r.createdAt || 0);
+      if (tDiff !== 0) return tDiff;
+      return b.idx - a.idx;
+    })
+    .map(({ r }) => structuredClone(r));
+
+  const visibleCourses = [];
+  for (const c of Array.isArray(sanitized.courses) ? sanitized.courses : []) {
+    const access = evaluateCourseAccessForStudent(c, studentClassName, nowMs);
+    if (!access.visible) continue;
+    visibleCourses.push(sanitizeCourseForStudent(c, access.previewOnly));
+  }
+  sanitized.courses = visibleCourses;
+
+  sanitized.materials = (Array.isArray(sanitized.materials) ? sanitized.materials : []).filter(
+    (m) => isPlainObject(m) && matchesTargetClass(m.targetClass, studentClassName)
+  );
+
+  const visibleExamIds = new Set();
+  sanitized.exams = (Array.isArray(sanitized.exams) ? sanitized.exams : [])
+    .filter((ex) => {
+      if (!isPlainObject(ex)) return false;
+      const exStatus = getExamStatus(ex);
+      if (exStatus === 'draft') return false;
+      const exId = String(ex.id || '').trim();
+      if (exStatus === 'closed' && !submittedExamIds.has(exId) && ex.isClosed !== true) {
+        return false;
+      }
+      return matchesExamAccess(ex, stuCodeUpper, studentClassName).ok;
+    })
+    .map((exam) => {
+      if (exam.id) visibleExamIds.add(String(exam.id).trim());
+      const hasPassword = Boolean(String(exam.password || '').trim());
+      delete exam.password;
+      exam.hasPassword = hasPassword;
+      for (const q of exam.questions || []) {
+        if (isPlainObject(q)) {
+          delete q.correct;
+          delete q.acceptedAnswers;
+          delete q.explanation;
+          if (Array.isArray(q.statements)) {
+            for (const st of q.statements) {
+              if (isPlainObject(st)) {
+                delete st.correct;
+              }
+            }
+          }
+        }
+      }
+      return exam;
+    });
+
+  sanitized.classLeaderboard = computeClassLeaderboard(data, session.code, hiddenScoreExamIds);
+  const { leaderboards, attemptCounts } = computeExamStats(data, session.code);
+  const filteredLeaderboards = {};
+  const filteredAttemptCounts = {};
+  for (const exId of visibleExamIds) {
+    const rawEx = examById.get(exId);
+    if (
+      hasOwn(leaderboards, exId) &&
+      !hiddenScoreExamIds.has(exId) &&
+      rawEx?.showLeaderboard !== false
+    ) {
+      filteredLeaderboards[exId] = leaderboards[exId];
+    }
+    if (hasOwn(attemptCounts, exId)) filteredAttemptCounts[exId] = attemptCounts[exId];
+  }
+  sanitized.examLeaderboards = filteredLeaderboards;
+  sanitized.examAttemptCounts = filteredAttemptCounts;
+  delete sanitized.joinRequests;
+  delete sanitized.classJoinCodes;
+  delete sanitized.loginReminders;
+  delete sanitized.publicHtmlItems;
+  return sanitized;
+}
+
+async function verifyOAuthProfile(env, provider, accessToken = '', credential = '') {
+  const prov = String(provider || 'google').trim().toLowerCase();
+  if (prov !== 'google') return null;
+  const token = String(accessToken || '').trim();
+  const cred = String(credential || '').trim();
+  const expectedGoogleClientId = String(env?.GOOGLE_CLIENT_ID || '').trim();
+
+  if (token) {
+    try {
+      if (expectedGoogleClientId) {
+        const tiResp = await fetch(
+          'https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(token),
+          { headers: { Accept: 'application/json' } }
+        );
+        if (!tiResp.ok) return null;
+        const ti = await tiResp.json();
+        const aud = String(ti?.aud || ti?.azp || '').trim();
+        if (aud !== expectedGoogleClientId) return null;
+      }
+      const resp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      });
+      if (resp.ok) {
+        const g = await resp.json();
+        const email = String(g.email || '').trim();
+        const sub = String(g.sub || '').trim();
+        if (email && g.email_verified !== true && String(g.email_verified).toLowerCase() !== 'true') {
+          return null;
+        }
+        const socialId = (email || (sub ? `google_${sub}` : '')).toLowerCase();
+        if (socialId) {
+          const fallbackName = email.includes('@') ? email.split('@')[0] : 'Học sinh';
+          return {
+            provider: 'google',
+            socialId,
+            socialEmail: email.toLowerCase(),
+            displayName: String(g.name || fallbackName).trim().slice(0, 120),
+            avatarUrl: sanitizeAvatarUrl(g.picture) || '',
+          };
+        }
+      }
+    } catch {}
+  }
+
+  if (cred) {
+    try {
+      const resp = await fetch(
+        'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(cred),
+        { headers: { Accept: 'application/json' } }
+      );
+      if (resp.ok) {
+        const t = await resp.json();
+        if (expectedGoogleClientId && String(t.aud || '').trim() !== expectedGoogleClientId) {
+          return null;
+        }
+        if (t.exp && Number(t.exp) * 1000 <= Date.now()) {
+          return null;
+        }
+        const email = String(t.email || '').trim();
+        const sub = String(t.sub || '').trim();
+        if (email && t.email_verified !== true && String(t.email_verified).toLowerCase() !== 'true') {
+          return null;
+        }
+        const socialId = (email || (sub ? `google_${sub}` : '')).toLowerCase();
+        if (socialId) {
+          const fallbackName = email.includes('@') ? email.split('@')[0] : 'Học sinh';
+          return {
+            provider: 'google',
+            socialId,
+            socialEmail: email.toLowerCase(),
+            displayName: String(t.name || fallbackName).trim().slice(0, 120),
+            avatarUrl: sanitizeAvatarUrl(t.picture) || '',
+          };
+        }
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
+function getFileExt(filename) {
+  const base = String(filename || '').trim().toLowerCase().split(/[\\/]/).pop() || '';
+  const dotIdx = base.lastIndexOf('.');
+  return dotIdx >= 0 ? base.slice(dotIdx) : '';
+}
+
+function sanitizeFilename(name) {
+  const base = String(name || 'file').split(/[\\/]/).pop() || 'file';
+  let cleaned = base
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^\.+/, '')
+    .replace(/\.+$/, '');
+  if (cleaned.length > 140) {
+    const ext = getFileExt(cleaned);
+    const stem = ext ? cleaned.slice(0, cleaned.length - ext.length) : cleaned;
+    cleaned = stem.slice(0, Math.max(1, 140 - ext.length)) + ext;
+  }
+  return cleaned || `upload_${Date.now()}.bin`;
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const parts = [];
+  const chunkSize = 0x4000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  }
+  return btoa(parts.join(''));
+}
+
+function isValidAppKey(appKey) {
+  return typeof appKey === 'string' && APP_KEY_RE.test(appKey);
+}
+
+const PUBLIC_HTML_ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
+const PUBLIC_HTML_ALLOWED_COVERS = new Set([
+  '/assets/card-html-game.svg',
+  '/assets/card-sky-emerald-pattern.svg',
+  '/assets/card-gold-orange-pattern.svg',
+  '/assets/card-pink-plum-pattern.svg',
+]);
+
+function formatPublicHtmlCreatedAtVN(ms = Date.now()) {
+  const vn = new Date(Number(ms) + 7 * 3600 * 1000);
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = vn.getUTCFullYear();
+  const hh = String(vn.getUTCHours()).padStart(2, '0');
+  const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${mi}`;
+}
+
+function extractAppKeyFromUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return '';
+  const clean = rawUrl.trim();
+  if (!clean.startsWith('/html-apps/')) return '';
+  const rest = clean.slice('/html-apps/'.length);
+  const firstSeg = rest.split(/[/?#]/, 1)[0];
+  let decoded = firstSeg;
+  try {
+    decoded = decodeURIComponent(firstSeg);
+  } catch {
+    return '';
+  }
+  decoded = decoded.trim();
+  return isValidAppKey(decoded) ? decoded : '';
+}
+
+function extractItemAppKey(obj) {
+  if (!isPlainObject(obj)) return '';
+  if (typeof obj.appKey === 'string') {
+    const directClean = obj.appKey.trim();
+    if (isValidAppKey(directClean)) return directClean;
+  }
+  for (const field of ['file', 'fileUrl', 'url']) {
+    const found = extractAppKeyFromUrl(obj[field]);
+    if (found) return found;
+  }
+  return '';
+}
+
+function recordReferencesAppKey(rec, targetAppKey) {
+  if (!isPlainObject(rec)) return false;
+  if (extractItemAppKey(rec) === targetAppKey) return true;
+  if (isPlainObject(rec.attachment) && extractItemAppKey(rec.attachment) === targetAppKey) return true;
+  return false;
+}
+
+function isAppKeyReferencedInDb(db, targetAppKey, excludePublicHtmlId = '') {
+  if (!isValidAppKey(targetAppKey) || !isPlainObject(db)) return false;
+  for (const m of Array.isArray(db.materials) ? db.materials : []) {
+    if (recordReferencesAppKey(m, targetAppKey)) return true;
+  }
+  for (const c of Array.isArray(db.courses) ? db.courses : []) {
+    if (!isPlainObject(c)) continue;
+    for (const u of Array.isArray(c.units) ? c.units : []) {
+      if (!isPlainObject(u)) continue;
+      for (const it of Array.isArray(u.items) ? u.items : []) {
+        if (recordReferencesAppKey(it, targetAppKey)) return true;
+      }
+    }
+    for (const l of Array.isArray(c.lessons) ? c.lessons : []) {
+      if (recordReferencesAppKey(l, targetAppKey)) return true;
+    }
+  }
+  for (const p of Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : []) {
+    if (!isPlainObject(p)) continue;
+    if (excludePublicHtmlId && String(p.id || '').trim() === excludePublicHtmlId) continue;
+    if (extractItemAppKey(p) === targetAppKey) return true;
+  }
+  return false;
+}
+
+async function deleteHtmlAppBundleFromD1(env, appKey) {
+  if (!isValidAppKey(appKey)) return;
+  const appPrefix = `app/${appKey}/`;
+  const appUpper = prefixUpperBound(appPrefix);
+  await env.DB.prepare(
+    'DELETE FROM uploads WHERE name >= ? AND name < ? AND substr(name, 1, ?) = ?'
+  )
+    .bind(appPrefix, appUpper, appPrefix.length, appPrefix)
+    .run();
+}
+
+function normalizePublicHtmlCategory(rawCat) {
+  return String(rawCat || '').trim().toLowerCase() === 'game' ? 'game' : 'doc';
+}
+
+function getPublicHtmlCategoryLabel(category) {
+  return category === 'game' ? 'Game vui HTML' : 'Tài liệu HTML';
+}
+
+function normalizePublicHtmlTone(rawTone, category) {
+  const tone = String(rawTone || '').trim().toLowerCase();
+  if (PUBLIC_HTML_ALLOWED_TONES.has(tone)) return tone;
+  return category === 'game' ? 'crimson' : 'cobalt';
+}
+
+function normalizePublicHtmlCover(rawCover, category) {
+  let cover = String(rawCover || '').trim();
+  if (cover && !cover.startsWith('/')) {
+    cover = '/' + cover.replace(/^\/+/, '');
+  }
+  if (PUBLIC_HTML_ALLOWED_COVERS.has(cover)) return cover;
+  return category === 'game' ? '/assets/card-html-game.svg' : '/assets/card-sky-emerald-pattern.svg';
+}
+
+function normalizePublicHtmlTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  const out = [];
+  for (const t of rawTags) {
+    if (typeof t !== 'string' && typeof t !== 'number') continue;
+    const clean = String(t).trim().slice(0, 40);
+    if (clean) {
+      out.push(clean);
+      if (out.length >= 5) break;
+    }
+  }
+  return out;
+}
+
+function derivePublicHtmlFileName(rawFileName, fileUrl) {
+  const explicit = String(rawFileName || '').trim().slice(0, 180);
+  if (explicit) return explicit;
+  const pathOnly = String(fileUrl || '').split(/[?#]/, 1)[0].replace(/\/+$/, '');
+  const lastSeg = pathOnly.split('/').pop() || '';
+  try {
+    return decodeURIComponent(lastSeg).trim().slice(0, 180) || 'index.html';
+  } catch {
+    return lastSeg.trim().slice(0, 180) || 'index.html';
+  }
+}
+
+function validatePublicHtmlFileAndAppKey(rawFile, rawAppKey) {
+  if (typeof rawFile !== 'string') {
+    return { ok: false, file: '', appKey: '', error: 'Thiếu đường dẫn file HTML.' };
+  }
+  const cleanFile = rawFile.trim();
+  if (!cleanFile || cleanFile.length > 1024) {
+    return { ok: false, file: '', appKey: '', error: 'Đường dẫn file HTML không hợp lệ.' };
+  }
+  for (let i = 0; i < cleanFile.length; i += 1) {
+    const code = cleanFile.charCodeAt(i);
+    const ch = cleanFile[i];
+    if (code < 32 || code === 127 || ch === '\\' || ch === '"' || ch === "'" || ch === '<' || ch === '>') {
+      return { ok: false, file: '', appKey: '', error: 'Đường dẫn file HTML chứa ký tự không hợp lệ.' };
+    }
+  }
+  const pathOnly = cleanFile.split(/[?#]/, 1)[0];
+  const segments = pathOnly.split('/').filter(Boolean);
+  if (segments.some((seg) => seg === '.' || seg === '..')) {
+    return { ok: false, file: '', appKey: '', error: 'Đường dẫn file HTML không hợp lệ.' };
+  }
+
+  let providedKey = '';
+  if (rawAppKey !== undefined && rawAppKey !== null) {
+    if (typeof rawAppKey !== 'string') {
+      return { ok: false, file: '', appKey: '', error: 'appKey không hợp lệ.' };
+    }
+    providedKey = rawAppKey.trim();
+    if (providedKey && !isValidAppKey(providedKey)) {
+      return { ok: false, file: '', appKey: '', error: 'appKey không hợp lệ.' };
+    }
+  }
+
+  if (cleanFile.startsWith('/html-apps/')) {
+    const rest = pathOnly.slice('/html-apps/'.length);
+    const firstSeg = rest.split('/', 1)[0];
+    let extractedKey = '';
+    try {
+      extractedKey = decodeURIComponent(firstSeg).trim();
+    } catch {
+      return { ok: false, file: '', appKey: '', error: 'appKey trong đường dẫn file không hợp lệ.' };
+    }
+    if (!isValidAppKey(extractedKey)) {
+      return { ok: false, file: '', appKey: '', error: 'appKey trong đường dẫn file không hợp lệ.' };
+    }
+    if (providedKey && providedKey !== extractedKey) {
+      return { ok: false, file: '', appKey: '', error: 'appKey không khớp với đường dẫn file.' };
+    }
+    return { ok: true, file: cleanFile, appKey: extractedKey, error: '' };
+  }
+
+  if (cleanFile.startsWith('/html-docs/')) {
+    const rest = pathOnly.slice('/html-docs/'.length);
+    if (!rest || rest.endsWith('/')) {
+      return { ok: false, file: '', appKey: '', error: 'Đường dẫn tài liệu HTML không hợp lệ.' };
+    }
+    return { ok: true, file: cleanFile, appKey: providedKey, error: '' };
+  }
+
+  return {
+    ok: false,
+    file: '',
+    appKey: '',
+    error: 'Đường dẫn file phải bắt đầu bằng /html-apps/ hoặc /html-docs/.',
+  };
+}
+
+function sanitizePublicHtmlItem(rawItem) {
+  if (!isPlainObject(rawItem)) return null;
+  const itemId = String(rawItem.id || '').trim();
+  const title = String(rawItem.title || '').trim().slice(0, 160);
+  const fileUrl = String(rawItem.file || '').trim();
+  if (!itemId || !title || (!fileUrl.startsWith('/html-apps/') && !fileUrl.startsWith('/html-docs/'))) {
+    return null;
+  }
+  const category = normalizePublicHtmlCategory(rawItem.category);
+  const tone = normalizePublicHtmlTone(rawItem.tone, category);
+  const cover = normalizePublicHtmlCover(rawItem.cover, category);
+  const summary = String(rawItem.summary || '').trim().slice(0, 320);
+  const tags = normalizePublicHtmlTags(rawItem.tags);
+  const rawMs = rawItem.createdAtMs;
+  const createdAtMs =
+    typeof rawMs === 'number' && Number.isFinite(rawMs) ? Math.trunc(rawMs) : 0;
+  let createdAt = String(rawItem.createdAt || '').trim();
+  if (!createdAt && createdAtMs > 0) {
+    createdAt = formatPublicHtmlCreatedAtVN(createdAtMs);
+  }
+  const fileName = derivePublicHtmlFileName(rawItem.fileName, fileUrl);
+  const fileSize = String(rawItem.fileSize || '').trim().slice(0, 40);
+  return {
+    id: itemId,
+    title,
+    category,
+    categoryLabel: getPublicHtmlCategoryLabel(category),
+    status: 'live',
+    tone,
+    file: fileUrl,
+    fileName,
+    fileSize,
+    cover,
+    summary,
+    tags,
+    createdAt,
+    createdAtMs,
+  };
+}
+
+function sortPublicHtmlItemsDesc(items) {
+  return (Array.isArray(items) ? items : [])
+    .filter((it) => isPlainObject(it))
+    .slice()
+    .sort((a, b) => {
+      const aMs = typeof a.createdAtMs === 'number' && Number.isFinite(a.createdAtMs) ? Math.trunc(a.createdAtMs) : 0;
+      const bMs = typeof b.createdAtMs === 'number' && Number.isFinite(b.createdAtMs) ? Math.trunc(b.createdAtMs) : 0;
+      return bMs - aMs;
+    });
+}
+
+function normalizeBundlePath(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath || rawPath.length > 1024) return null;
+  if (rawPath.includes('#') || rawPath.includes(':')) return null;
+  for (let i = 0; i < rawPath.length; i += 1) {
+    const code = rawPath.charCodeAt(i);
+    if (code < 32 || code === 127) return null;
+  }
+  let s = rawPath.replace(/\\/g, '/').replace(/\/+/g, '/');
+  while (s.startsWith('/') || s.startsWith('./')) {
+    s = s.startsWith('/') ? s.slice(1) : s.slice(2);
+  }
+  if (!s || s === '.' || s.endsWith('/')) return null;
+  const parts = s.split('/');
+  for (const part of parts) {
+    if (!part || part === '.' || part === '..') return null;
+  }
+  const normalized = parts.join('/');
+  if (normalized.length > 240) return null;
+  return normalized;
+}
+
+function isBlockedAppExtension(relPath) {
+  return BLOCKED_APP_EXTENSIONS.has(getFileExt(relPath));
+}
+
+function isAllowedUploadExtension(filename) {
+  const ext = getFileExt(filename);
+  return Boolean(ext && ALLOWED_UPLOAD_EXTENSIONS.has(ext));
+}
+
+function guessContentType(filename) {
+  const ext = getFileExt(filename);
+  if (ext && MIME_TYPES[ext]) {
+    return MIME_TYPES[ext];
+  }
+  return 'application/octet-stream';
+}
+
+async function deleteUploadFromD1(env, storedName) {
+  const chunkPrefix = `${storedName}#chunk_`;
+  const chunkUpper = prefixUpperBound(chunkPrefix);
+  await env.DB.prepare(
+    'DELETE FROM uploads WHERE name = ? OR (name >= ? AND name < ? AND substr(name, 1, ?) = ?)'
+  )
+    .bind(storedName, chunkPrefix, chunkUpper, chunkPrefix.length, chunkPrefix)
+    .run();
+}
+
+async function flushByteBudgetedBatch(env, items) {
+  let batch = [];
+  let chars = 0;
+  for (const entry of items) {
+    const est = entry.estChars || 0;
+    if (batch.length > 0 && (batch.length >= MAX_BATCH_STMTS || chars + est > MAX_BATCH_B64_CHARS)) {
+      await env.DB.batch(batch);
+      batch = [];
+      chars = 0;
+    }
+    batch.push(entry.stmt);
+    chars += est;
+  }
+  if (batch.length > 0) {
+    await env.DB.batch(batch);
+  }
+}
+
+async function writeUploadToD1(env, storedName, resolvedType, cleanB64, byteLength, now) {
+  await deleteUploadFromD1(env, storedName);
+  if (cleanB64.length <= CHUNK_SIZE) {
+    await env.DB.prepare(
+      'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+    )
+      .bind(storedName, resolvedType, cleanB64, byteLength, now)
+      .run();
+    return;
+  }
+
+  const totalChunks = Math.ceil(cleanB64.length / CHUNK_SIZE);
+  const ops = [];
+  for (let i = 0; i < totalChunks; i += 1) {
+    const chunkB64 = cleanB64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    const chunkPad = chunkB64.endsWith('==') ? 2 : chunkB64.endsWith('=') ? 1 : 0;
+    const chunkBytes = Math.max(0, Math.floor((chunkB64.length * 3) / 4) - chunkPad);
+    ops.push({
+      stmt: env.DB.prepare(
+        'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).bind(`${storedName}#chunk_${i}`, resolvedType, chunkB64, chunkBytes, now),
+      estChars: chunkB64.length,
+    });
+  }
+  // Insert header row LAST so readers never observe __CHUNKED__:N before all chunks exist
+  ops.push({
+    stmt: env.DB.prepare(
+      'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+    ).bind(storedName, resolvedType, `__CHUNKED__:${totalChunks}`, byteLength, now),
+    estChars: 64,
+  });
+  await flushByteBudgetedBatch(env, ops);
+}
+
+function mergeCourseProgress(existingCp, incomingCp) {
+  const eMap = isPlainObject(existingCp) ? existingCp : {};
+  const iMap = isPlainObject(incomingCp) ? incomingCp : {};
+  const out = {};
+  const courseIds = new Set([...Object.keys(eMap), ...Object.keys(iMap)]);
+
+  for (const cid of courseIds) {
+    if (!cid || FORBIDDEN_KEYS.has(cid)) continue;
+    const eC = hasOwn(eMap, cid) && isPlainObject(eMap[cid]) ? eMap[cid] : null;
+    const iC = hasOwn(iMap, cid) && isPlainObject(iMap[cid]) ? iMap[cid] : null;
+    if (!eC && !iC) continue;
+
+    const eItems = eC && isPlainObject(eC.items) ? eC.items : {};
+    const iItems = iC && isPlainObject(iC.items) ? iC.items : {};
+    const mergedItems = {};
+    let maxExistingTs = -1;
+    let maxIncomingTs = -1;
+    const itemIds = new Set([...Object.keys(eItems), ...Object.keys(iItems)]);
+
+    for (const iid of itemIds) {
+      if (!iid || FORBIDDEN_KEYS.has(iid)) continue;
+      const eIt = hasOwn(eItems, iid) && isPlainObject(eItems[iid]) ? eItems[iid] : null;
+      const iIt = hasOwn(iItems, iid) && isPlainObject(iItems[iid]) ? iItems[iid] : null;
+      const eTs = eIt ? Number(eIt.updatedAt || 0) : -1;
+      const iTs = iIt ? Number(iIt.updatedAt || 0) : -1;
+      if (eTs > maxExistingTs) maxExistingTs = eTs;
+      if (iTs > maxIncomingTs) maxIncomingTs = iTs;
+
+      if (eIt && iIt) {
+        mergedItems[iid] = eTs > iTs ? structuredClone(eIt) : structuredClone(iIt);
+      } else if (eIt) {
+        mergedItems[iid] = structuredClone(eIt);
+      } else if (iIt) {
+        mergedItems[iid] = structuredClone(iIt);
+      }
+    }
+
+    const bookmarked =
+      iC && typeof iC.bookmarked === 'boolean' ? iC.bookmarked : Boolean(eC?.bookmarked);
+    const eLast = eC && typeof eC.lastItemId === 'string' ? eC.lastItemId : '';
+    const iLast = iC && typeof iC.lastItemId === 'string' ? iC.lastItemId : '';
+    const lastItemId = maxExistingTs > maxIncomingTs && eLast ? eLast : iLast || eLast;
+
+    out[cid] = {
+      items: mergedItems,
+      lastItemId,
+      bookmarked,
+    };
+  }
+  return out;
+}
+
+function mergeArrayById(existingArr, incomingArr) {
+  const eList = Array.isArray(existingArr) ? existingArr : [];
+  const iList = Array.isArray(incomingArr) ? incomingArr : [];
+  const seen = new Set();
+  const merged = [];
+  for (const item of iList) {
+    if (!isPlainObject(item)) continue;
+    const id = String(item.id || '').trim();
+    if (id) seen.add(id);
+    merged.push(item);
+  }
+  for (const item of eList) {
+    if (!isPlainObject(item)) continue;
+    const id = String(item.id || '').trim();
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    merged.push(structuredClone(item));
+  }
+  return merged;
+}
+
+function capLatestExamReminders(list, limit = MAX_EXAM_REMINDERS) {
+  const arr = Array.isArray(list) ? list : [];
+  if (arr.length <= limit) return arr;
+  return arr
+    .map((r, idx) => ({ r, idx }))
+    .sort((a, b) => {
+      const tDiff = Number(a.r?.createdAt || 0) - Number(b.r?.createdAt || 0);
+      if (tDiff !== 0) return tDiff;
+      return a.idx - b.idx;
+    })
+    .slice(-limit)
+    .map(({ r }) => r);
+}
+
+async function checkStudentExamPolicies(db, exam, studentRec, payload = {}, nowMs = Date.now()) {
+  const stuCodeUpper = String(studentRec.code || '').trim().toUpperCase();
+  const stuClass = String(studentRec.className || '').trim();
+  const examId = String(exam.id || '').trim();
+
+  const exStatus = getExamStatus(exam);
+  if (exStatus === 'draft' || exStatus === 'closed' || exam.isClosed === true) {
+    return { status: 403, error: 'Đề thi này hiện đang đóng hoặc chưa được phát hành.' };
+  }
+
+  const openMs = parseDateTimeVNMs(exam.openAt, 'start');
+  if (openMs !== null && nowMs < openMs) {
+    return { status: 403, error: 'Đề thi chưa đến thời gian mở.' };
+  }
+
+  const closeMs = parseDateTimeVNMs(exam.closeAt, 'end');
+  if (closeMs !== null && nowMs > closeMs) {
+    return { status: 403, error: 'Đề thi đã hết thời gian mở.' };
+  }
+
+  const accessCheck = matchesExamAccess(exam, stuCodeUpper, stuClass);
+  if (!accessCheck.ok) {
+    return { status: 403, error: accessCheck.error };
+  }
+
+  const expectedPw = String(exam.password || '').trim();
+  if (expectedPw) {
+    const providedPw = String(payload?.examPassword ?? '').trim();
+    if (!providedPw || !(await constantTimeEqualStrings(providedPw, expectedPw))) {
+      return { status: 403, error: 'Mật khẩu đề thi không chính xác.' };
+    }
+  }
+
+  let effectiveMaxAttempts = 0;
+  const examMaxAtt = Number.parseInt(String(exam.maxAttempts ?? ''), 10);
+  if (Number.isFinite(examMaxAtt) && examMaxAtt > 0) {
+    effectiveMaxAttempts = examMaxAtt;
+  }
+
+  let blockedByLateDue = false;
+  const examDueMs = parseDateTimeVNMs(exam.dueDate, 'end');
+  if (examDueMs !== null && nowMs > examDueMs && String(exam.latePolicy || '') === 'block') {
+    blockedByLateDue = true;
+  }
+
+  const linkedItems = [];
+  for (const c of Array.isArray(db.courses) ? db.courses : []) {
+    const access = evaluateCourseAccessForStudent(c, stuClass, nowMs);
+    if (!access.visible || access.previewOnly) continue;
+    const units = Array.isArray(c.units) ? c.units : [];
+    for (const u of units) {
+      if (!isPlainObject(u) || u.visible === false) continue;
+      for (const it of Array.isArray(u.items) ? u.items : []) {
+        if (!isPlainObject(it) || it.visible === false) continue;
+        if (String(it.examId || '').trim() === examId) {
+          linkedItems.push({ course: c, item: it });
+        }
+      }
+    }
+  }
+
+  for (const { course, item } of linkedItems) {
+    const itemMaxAtt = Number.parseInt(String(item.maxAttempts ?? ''), 10);
+    if (Number.isFinite(itemMaxAtt) && itemMaxAtt > 0) {
+      effectiveMaxAttempts =
+        effectiveMaxAttempts > 0 ? Math.min(effectiveMaxAttempts, itemMaxAtt) : itemMaxAtt;
+    }
+    const dueMs = parseDateTimeVNMs(item.dueDate, 'end');
+    const latePolicy = String(item.latePolicy || course?.gradingPolicy?.latePolicy || '').trim();
+    if (dueMs !== null && nowMs > dueMs && latePolicy === 'block') {
+      blockedByLateDue = true;
+    }
+  }
+
+  if (blockedByLateDue) {
+    return { status: 403, error: 'Đã quá hạn nộp bài cho đề thi này.' };
+  }
+
+  if (effectiveMaxAttempts > 0) {
+    const attemptCount = (Array.isArray(db.submissions) ? db.submissions : []).filter(
+      (s) =>
+        isPlainObject(s) &&
+        String(s.examId || '').trim() === examId &&
+        String(s.studentCode || '').trim().toUpperCase() === stuCodeUpper
+    ).length;
+    if (attemptCount >= effectiveMaxAttempts) {
+      return { status: 403, error: 'Em đã hết lượt làm bài cho đề thi này.' };
+    }
+  }
+
+  return null;
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method.toUpperCase();
+  const res = makeResponder(request, url);
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: res.headers });
+  }
+
+  if (method === 'GET' && path === '/api/health') {
+    return res.json(200, { ok: true, app: 'Ms. Mai Huynh English', runtime: 'cloudflare-pages' });
+  }
+
+  if (method === 'GET' && path === '/api/social/roster') {
+    try {
+      const sessObj = await getSession(env, request);
+      const isTeacher = Boolean(sessObj && sessObj.user.role === 'teacher');
+      if (!isTeacher) {
+        const claimToken =
+          (url.searchParams.get('claimToken') || '').trim() ||
+          (request.headers.get('X-Claim-Token') || '').trim();
+        const claimData = claimToken ? await peekClaimToken(env, claimToken) : null;
+        if (!claimData) {
+          return res.json(401, { ok: false, error: 'Unauthorized' });
+        }
+      }
+      const db = await loadDb(env);
+      return res.json(200, { ok: true, ...buildSocialRoster(db) });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (method === 'GET' && path === '/api/public/html-library') {
+    try {
+      const db = await loadDb(env);
+      const rawItems = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
+      const sanitizedItems = [];
+      for (const it of rawItems) {
+        const clean = sanitizePublicHtmlItem(it);
+        if (clean) sanitizedItems.push(clean);
+      }
+      return res.json(200, { ok: true, items: sortPublicHtmlItemsDesc(sanitizedItems) });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (method === 'GET' && path === '/api/state') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) return res.json(401, { ok: false, error: 'Unauthorized' });
+    try {
+      const data = await loadDb(env);
+      const session = sessObj.user;
+      if (session.role === 'teacher') {
+        const teacherState = structuredClone(data);
+        if (isPlainObject(teacherState.teacherAccount)) {
+          delete teacherState.teacherAccount.password;
+        }
+        if (!Array.isArray(teacherState.courseReminders)) {
+          teacherState.courseReminders = [];
+        }
+        if (!Array.isArray(teacherState.examReminders)) {
+          teacherState.examReminders = [];
+        }
+        if (!isPlainObject(teacherState.classJoinCodes)) {
+          teacherState.classJoinCodes = {};
+        }
+        if (!Array.isArray(teacherState.joinRequests)) {
+          teacherState.joinRequests = [];
+        }
+        if (!Array.isArray(teacherState.loginReminders)) {
+          teacherState.loginReminders = [];
+        }
+        if (!Array.isArray(teacherState.publicHtmlItems)) {
+          teacherState.publicHtmlItems = [];
+        }
+        teacherState.classLeaderboard = computeClassLeaderboard(data, null);
+        const { leaderboards, attemptCounts } = computeExamStats(data, null);
+        teacherState.examLeaderboards = leaderboards;
+        teacherState.examAttemptCounts = attemptCounts;
+        return res.json(200, { exists: true, state: teacherState });
+      }
+      return res.json(200, { exists: true, state: sanitizeStateForStudent(data, session) });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (method !== 'POST') {
+    return res.json(404, { ok: false, error: 'Endpoint not found' });
+  }
+
+  if (path === '/api/login') {
+    return res.json(403, {
+      ok: false,
+      error: 'Hệ thống đã chuyển sang đăng nhập bằng Google. Vui lòng dùng tài khoản Google.',
+    });
+  }
+
+  if (path === '/api/logout') {
+    const token = extractToken(request);
+    if (token) {
+      await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
+    }
+    return res.json(200, { ok: true });
+  }
+
+  if (path === '/api/social/auth') {
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu đăng nhập không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const rawProvider = String(payload.provider ?? 'google').trim().toLowerCase();
+    const provider = rawProvider || 'google';
+    if (provider !== 'google') {
+      return res.json(400, {
+        ok: false,
+        error: 'Hệ thống chỉ hỗ trợ đăng nhập bằng Google.',
+      });
+    }
+    const accessToken = String(payload.accessToken || '').trim();
+    const credential = String(payload.credential || '').trim();
+
+    if (!accessToken && !credential) {
+      return res.json(400, {
+        ok: false,
+        error: 'Thiếu token xác thực Google. Vui lòng đăng nhập lại.',
+      });
+    }
+
+    const profile = await verifyOAuthProfile(env, 'google', accessToken, credential);
+    if (!profile || !profile.socialId) {
+      return res.json(401, {
+        ok: false,
+        error: 'Không thể xác thực tài khoản Google. Vui lòng thử lại.',
+      });
+    }
+
+    const socialEmail = String(profile.socialEmail || profile.socialId || '').trim().toLowerCase();
+    const displayName = String(
+      profile.displayName || (socialEmail.includes('@') ? socialEmail.split('@')[0] : 'Học sinh')
+    )
+      .trim()
+      .slice(0, 120);
+    const avatarUrl = sanitizeAvatarUrl(profile.avatarUrl) || '';
+
+    try {
+      const db = await loadDb(env);
+
+      // 1. Admin / Teacher Match
+      if (isTeacherEmail(db, socialEmail)) {
+        const cas = await mutateDbWithCas(
+          env,
+          (mutDb) => {
+            if (!isPlainObject(mutDb.teacherAccount)) {
+              mutDb.teacherAccount = createDefaultDb().teacherAccount;
+            }
+            mutDb.teacherAccount.email = socialEmail;
+            if (!String(mutDb.teacherAccount.avatarUrl || '').trim() && avatarUrl) {
+              mutDb.teacherAccount.avatarUrl = avatarUrl;
+            }
+            return { teacher: structuredClone(mutDb.teacherAccount) };
+          },
+          res
+        );
+        if (cas.aborted) return cas.response;
+
+        const teacher = cas.result.teacher;
+        await pruneExpiredSessions(env);
+        const token = generateToken();
+        const userSession = {
+          role: 'teacher',
+          code: teacher.code || 'COMAI',
+          name: teacher.name || 'Cô Mai Huỳnh',
+          className: 'Quản trị',
+          socialProvider: 'google',
+          socialDisplayName: displayName,
+          ...extractUserProfile(teacher, avatarUrl),
+          createdAt: Date.now() / 1000,
+        };
+        await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
+          .bind(token, JSON.stringify(userSession), Date.now())
+          .run();
+        return res.json(200, {
+          ok: true,
+          status: 'logged_in',
+          token,
+          user: userSession,
+        });
+      }
+
+      // 2. Student Roster Match (non-pending)
+      const matchedStudent = findStudentByEmail(db.students, socialEmail);
+      if (matchedStudent && String(matchedStudent.status || '').trim().toLowerCase() !== 'pending') {
+        const cas = await mutateDbWithCas(
+          env,
+          (mutDb) => {
+            const stu = findStudentByEmail(mutDb.students, socialEmail);
+            if (!stu || String(stu.status || '').trim().toLowerCase() === 'pending') {
+              return { matched: false };
+            }
+            const nowStr = formatDateTimeVN();
+            const prevCb = isPlainObject(stu.claimedBy) ? stu.claimedBy : {};
+            stu.status = 'active';
+            stu.lastLoginAt = nowStr;
+            stu.email = socialEmail;
+            stu.claimedBy = {
+              provider: 'google',
+              socialId: socialEmail,
+              displayName,
+              avatarUrl: avatarUrl || String(prevCb.avatarUrl || '').trim(),
+              claimedAt: String(prevCb.claimedAt || '').trim() || nowStr,
+            };
+            return { matched: true, stu: structuredClone(stu) };
+          },
+          res
+        );
+        if (cas.aborted) return cas.response;
+        if (cas.result.matched && cas.result.stu) {
+          const stu = cas.result.stu;
+          await pruneExpiredSessions(env);
+          const token = generateToken();
+          const userSession = {
+            role: 'student',
+            code: stu.code,
+            name: stu.name || 'Học sinh',
+            className: stu.className || '',
+            socialProvider: 'google',
+            socialDisplayName: stu.claimedBy?.displayName || displayName,
+            ...extractUserProfile(stu, avatarUrl),
+            createdAt: Date.now() / 1000,
+          };
+          await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
+            .bind(token, JSON.stringify(userSession), Date.now())
+            .run();
+          return res.json(200, {
+            ok: true,
+            status: 'logged_in',
+            token,
+            user: userSession,
+          });
+        }
+      }
+
+      // 3. Pending Join Request Check
+      const pendingReq = findPendingJoinRequestByEmail(db.joinRequests, socialEmail);
+      const claimPayload = {
+        provider: 'google',
+        socialId: socialEmail,
+        socialEmail,
+        socialName: displayName,
+        displayName,
+        avatarUrl,
+      };
+      if (pendingReq) {
+        const claimToken = await createClaimToken(env, claimPayload, PENDING_CLAIM_TOKEN_TTL_MS);
+        return res.json(200, {
+          ok: true,
+          status: 'pending_approval',
+          claimToken,
+          pendingToken: claimToken,
+          email: socialEmail,
+          displayName,
+          avatarUrl,
+          request: structuredClone(pendingReq),
+        });
+      }
+
+      // 4. Not Enrolled
+      const claimToken = await createClaimToken(env, claimPayload, CLAIM_TOKEN_TTL_MS);
+      return res.json(200, {
+        ok: true,
+        status: 'not_enrolled',
+        claimToken,
+        email: socialEmail,
+        displayName,
+        avatarUrl,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/social/claim') {
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const claimToken =
+      String(payload.claimToken || '').trim() ||
+      (request.headers.get('X-Claim-Token') || '').trim();
+    if (!claimToken) {
+      return res.json(401, {
+        ok: false,
+        error: 'Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+      });
+    }
+
+    const verified = await peekClaimToken(env, claimToken);
+    if (!verified || !verified.socialId) {
+      return res.json(401, {
+        ok: false,
+        error: 'Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+      });
+    }
+
+    const provider = verified.provider === 'facebook' ? 'facebook' : 'google';
+    const socialId = String(verified.socialId || '').trim().toLowerCase();
+    const displayName = String(verified.socialName || verified.displayName || socialId).trim().slice(0, 120);
+    const verifiedAvatar = sanitizeAvatarUrl(verified.avatarUrl);
+    if (verifiedAvatar === null) {
+      return res.json(400, { ok: false, error: 'Đường dẫn ảnh đại diện không hợp lệ.' });
+    }
+
+    const studentCode = String(payload.studentCode || '').trim().toUpperCase();
+    if (!studentCode || studentCode.length > 80) {
+      return res.json(400, { ok: false, error: 'Em vui lòng chọn lớp và tên học sinh của mình.' });
+    }
+
+    try {
+      // Pre-validate conflicts before consuming claimToken so user can retry another student on 404/409
+      const preDb = await loadDb(env);
+      const preStudents = Array.isArray(preDb.students) ? preDb.students : [];
+      for (const other of preStudents) {
+        if (!isPlainObject(other)) continue;
+        const ocb = isPlainObject(other.claimedBy) ? other.claimedBy : {};
+        const oId = String(ocb.socialId || '').trim().toLowerCase();
+        const oProv = String(ocb.provider || '').trim().toLowerCase();
+        const oCode = String(other.code || '').trim().toUpperCase();
+        if (oId === socialId && (!oProv || oProv === provider) && oCode !== studentCode) {
+          const clsLabel = other.className ? ` (${other.className})` : '';
+          return res.json(409, {
+            ok: false,
+            error: `Tài khoản này đã được liên kết với học sinh ${other.name}${clsLabel}.`,
+            ...buildSocialRoster(preDb),
+          });
+        }
+      }
+      const preStu = preStudents.find(
+        (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === studentCode
+      );
+      if (!preStu) {
+        return res.json(404, { ok: false, error: 'Không tìm thấy học sinh trong danh sách lớp.' });
+      }
+      const preCb = isPlainObject(preStu.claimedBy) ? preStu.claimedBy : {};
+      const preExistingId = String(preCb.socialId || '').trim().toLowerCase();
+      const preExistingProv = String(preCb.provider || '').trim().toLowerCase();
+      if (preExistingId && (preExistingId !== socialId || (preExistingProv && preExistingProv !== provider))) {
+        return res.json(409, {
+          ok: false,
+          error: 'Tên học sinh này đã có bạn khác chọn rồi! Em vui lòng chọn đúng tên của mình nhé.',
+          ...buildSocialRoster(preDb),
+        });
+      }
+
+      // Atomically consume single-use claimToken before committing state change
+      const consumed = await consumeClaimToken(env, claimToken);
+      if (!consumed) {
+        return res.json(401, {
+          ok: false,
+          error: 'Phiên liên kết tài khoản đã được sử dụng hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+        });
+      }
+
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const students = Array.isArray(db.students) ? db.students : [];
+          for (const other of students) {
+            if (!isPlainObject(other)) continue;
+            const ocb = isPlainObject(other.claimedBy) ? other.claimedBy : {};
+            const oId = String(ocb.socialId || '').trim().toLowerCase();
+            const oProv = String(ocb.provider || '').trim().toLowerCase();
+            const oCode = String(other.code || '').trim().toUpperCase();
+            if (oId === socialId && (!oProv || oProv === provider) && oCode !== studentCode) {
+              const clsLabel = other.className ? ` (${other.className})` : '';
+              return {
+                abortResponse: res.json(409, {
+                  ok: false,
+                  error: `Tài khoản này đã được liên kết với học sinh ${other.name}${clsLabel}.`,
+                  ...buildSocialRoster(db),
+                }),
+              };
+            }
+          }
+          const stu = students.find(
+            (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === studentCode
+          );
+          if (!stu) {
+            return {
+              abortResponse: res.json(404, {
+                ok: false,
+                error: 'Không tìm thấy học sinh trong danh sách lớp.',
+              }),
+            };
+          }
+          const existingCb = isPlainObject(stu.claimedBy) ? stu.claimedBy : {};
+          const existingId = String(existingCb.socialId || '').trim().toLowerCase();
+          const existingProv = String(existingCb.provider || '').trim().toLowerCase();
+          if (existingId && (existingId !== socialId || (existingProv && existingProv !== provider))) {
+            return {
+              abortResponse: res.json(409, {
+                ok: false,
+                error: 'Tên học sinh này đã có bạn khác chọn rồi! Em vui lòng chọn đúng tên của mình nhé.',
+                ...buildSocialRoster(db),
+              }),
+            };
+          }
+          stu.claimedBy = {
+            provider,
+            socialId,
+            displayName,
+            avatarUrl: verifiedAvatar,
+            claimedAt: formatDateTimeVN(),
+          };
+          const stuClean = structuredClone(stu);
+          delete stuClean.password;
+          return { stu, stuClean };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      const { stu, stuClean } = cas.result;
+      await pruneExpiredSessions(env);
+      const token = generateToken();
+      const userSession = {
+        role: 'student',
+        code: stu.code,
+        name: stu.name || 'Học sinh',
+        className: stu.className || '',
+        socialProvider: provider,
+        socialDisplayName: displayName,
+        ...extractUserProfile(stu, verifiedAvatar),
+        createdAt: Date.now() / 1000,
+      };
+      await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
+        .bind(token, JSON.stringify(userSession), Date.now())
+        .run();
+
+      return res.json(200, { ok: true, token, user: userSession, student: stuClean });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/social/unclaim') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Chỉ Cô Mai mới có quyền mở khóa chọn tên học sinh.' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const stuId = String(payload.studentId || '').trim();
+    const stuCode = String(payload.studentCode || '').trim().toUpperCase();
+    if (!stuId && !stuCode) {
+      return res.json(400, { ok: false, error: 'Thiếu thông tin học sinh cần mở khóa.' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const stu = (db.students || []).find(
+            (s) =>
+              isPlainObject(s) &&
+              ((stuId && String(s.id || '') === stuId) ||
+                (stuCode && String(s.code || '').trim().toUpperCase() === stuCode))
+          );
+          if (!stu) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy học sinh.' }) };
+          }
+          const targetCodeUpper = String(stu.code || '').trim().toUpperCase();
+          delete stu.claimedBy;
+          return { targetCodeUpper };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      if (cas.result.targetCodeUpper) {
+        await revokeUserSessions(env, 'student', cas.result.targetCodeUpper);
+      }
+      return res.json(200, { ok: true });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/join/request') {
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu yêu cầu tham gia lớp không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const claimToken =
+      String(payload.claimToken || '').trim() ||
+      (request.headers.get('X-Claim-Token') || '').trim();
+    if (!claimToken) {
+      return res.json(401, {
+        ok: false,
+        error: 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+      });
+    }
+
+    const verified = await peekClaimToken(env, claimToken);
+    if (!verified || !verified.socialId) {
+      return res.json(401, {
+        ok: false,
+        error: 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+      });
+    }
+
+    const socialEmail = String(verified.socialEmail || verified.socialId || '').trim().toLowerCase();
+    const verifiedAvatar = sanitizeAvatarUrl(verified.avatarUrl) || '';
+    const normInputCode = normalizeJoinCode(payload.joinCode);
+    if (!normInputCode || normInputCode.length > 32) {
+      return res.json(400, { ok: false, error: 'Vui lòng nhập mã tham gia lớp hợp lệ.' });
+    }
+
+    const googleDisplayName = String(verified.displayName || verified.socialName || '')
+      .trim()
+      .slice(0, 100);
+    const reqName = String(payload.name || '').trim().slice(0, 100);
+    if (reqName.length < 2) {
+      return res.json(400, {
+        ok: false,
+        error: 'Vui lòng nhập họ và tên đầy đủ của em để cô Mai biết và duyệt vào lớp.',
+      });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const nowMs = Date.now();
+          const nowStr = formatDateTimeVN();
+
+          if (isTeacherEmail(db, socialEmail)) {
+            if (!isPlainObject(db.teacherAccount)) {
+              db.teacherAccount = createDefaultDb().teacherAccount;
+            }
+            db.teacherAccount.email = socialEmail;
+            if (!String(db.teacherAccount.avatarUrl || '').trim() && verifiedAvatar) {
+              db.teacherAccount.avatarUrl = verifiedAvatar;
+            }
+            return { outcome: 'logged_in', role: 'teacher', teacher: structuredClone(db.teacherAccount) };
+          }
+
+          if (!Array.isArray(db.students)) db.students = [];
+          if (!Array.isArray(db.joinRequests)) db.joinRequests = [];
+          if (!isPlainObject(db.classJoinCodes)) db.classJoinCodes = {};
+
+          const existingStu = findStudentByEmail(db.students, socialEmail);
+          if (existingStu && String(existingStu.status || '').trim().toLowerCase() !== 'pending') {
+            const prevCb = isPlainObject(existingStu.claimedBy) ? existingStu.claimedBy : {};
+            existingStu.status = 'active';
+            existingStu.lastLoginAt = nowStr;
+            existingStu.email = socialEmail;
+            existingStu.claimedBy = {
+              provider: 'google',
+              socialId: socialEmail,
+              displayName: reqName,
+              avatarUrl: verifiedAvatar || String(prevCb.avatarUrl || '').trim(),
+              claimedAt: String(prevCb.claimedAt || '').trim() || nowStr,
+            };
+            db.joinRequests = db.joinRequests.filter(
+              (r) => !isPlainObject(r) || String(r.email || '').trim().toLowerCase() !== socialEmail
+            );
+            return { outcome: 'logged_in', role: 'student', stu: structuredClone(existingStu) };
+          }
+
+          let matchedClassName = '';
+          let matchedEntry = null;
+          for (const [clsName, entry] of Object.entries(db.classJoinCodes)) {
+            if (!isPlainObject(entry) || !entry.code) continue;
+            if (normalizeJoinCode(entry.code) === normInputCode) {
+              matchedClassName = clsName;
+              matchedEntry = entry;
+              break;
+            }
+          }
+
+          if (!matchedEntry) {
+            return {
+              abortResponse: res.json(404, {
+                ok: false,
+                error: 'Mã tham gia lớp không tồn tại. Vui lòng kiểm tra lại với Cô Mai.',
+              }),
+            };
+          }
+          if (matchedEntry.active === false) {
+            return {
+              abortResponse: res.json(403, {
+                ok: false,
+                error: 'Mã tham gia lớp hiện đang tạm tắt. Vui lòng liên hệ Cô Mai.',
+              }),
+            };
+          }
+          if (isJoinCodeExpired(matchedEntry, nowMs)) {
+            return {
+              abortResponse: res.json(403, {
+                ok: false,
+                error: 'Mã tham gia lớp đã hết hạn. Vui lòng xin Cô Mai mã mới.',
+              }),
+            };
+          }
+
+          const maxUses = Number(matchedEntry.maxUses || 0);
+          const usedCount = Number(matchedEntry.usedCount || 0);
+
+          if (matchedEntry.requireApproval === false) {
+            if (maxUses > 0 && usedCount >= maxUses) {
+              return {
+                abortResponse: res.json(403, {
+                  ok: false,
+                  error: 'Mã tham gia lớp đã đạt giới hạn lượt sử dụng.',
+                }),
+              };
+            }
+            let stuObj;
+            if (existingStu) {
+              existingStu.name = existingStu.name || reqName;
+              existingStu.email = socialEmail;
+              existingStu.className = matchedClassName;
+              existingStu.status = 'active';
+              existingStu.lastLoginAt = nowStr;
+              existingStu.claimedBy = {
+                provider: 'google',
+                socialId: socialEmail,
+                displayName: reqName,
+                avatarUrl: verifiedAvatar,
+                claimedAt: nowStr,
+              };
+              stuObj = existingStu;
+            } else {
+              stuObj = {
+                id: `stu-${nowMs}-${randomHex(3)}`,
+                code: generateStudentCode(db.students),
+                name: reqName,
+                email: socialEmail,
+                className: matchedClassName,
+                sbd: '',
+                status: 'active',
+                lastLoginAt: nowStr,
+                createdAt: nowStr,
+                claimedBy: {
+                  provider: 'google',
+                  socialId: socialEmail,
+                  displayName: reqName,
+                  avatarUrl: verifiedAvatar,
+                  claimedAt: nowStr,
+                },
+              };
+              db.students.push(stuObj);
+            }
+            db.joinRequests = db.joinRequests.filter(
+              (r) => !isPlainObject(r) || String(r.email || '').trim().toLowerCase() !== socialEmail
+            );
+            matchedEntry.usedCount = usedCount + 1;
+            return { outcome: 'logged_in', role: 'student', stu: structuredClone(stuObj) };
+          }
+
+          const existingReq = findPendingJoinRequestByEmail(db.joinRequests, socialEmail);
+          if (existingReq) {
+            existingReq.name = reqName;
+            existingReq.googleDisplayName = googleDisplayName || String(existingReq.googleDisplayName || '');
+            existingReq.avatarUrl = verifiedAvatar || String(existingReq.avatarUrl || '');
+            existingReq.className = matchedClassName;
+            existingReq.joinCode = matchedEntry.code;
+            existingReq.status = 'pending';
+            return { outcome: 'pending_approval', request: structuredClone(existingReq) };
+          }
+
+          if (maxUses > 0 && usedCount >= maxUses) {
+            return {
+              abortResponse: res.json(403, {
+                ok: false,
+                error: 'Mã tham gia lớp đã đạt giới hạn lượt sử dụng.',
+              }),
+            };
+          }
+
+          const reqObj = {
+            id: `jreq-${nowMs}-${randomHex(3)}`,
+            email: socialEmail,
+            name: reqName,
+            googleDisplayName,
+            avatarUrl: verifiedAvatar,
+            className: matchedClassName,
+            joinCode: matchedEntry.code,
+            status: 'pending',
+            createdAt: nowStr,
+            createdAtMs: nowMs,
+          };
+          db.joinRequests.push(reqObj);
+          matchedEntry.usedCount = usedCount + 1;
+          return { outcome: 'pending_approval', request: structuredClone(reqObj) };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      if (cas.result.outcome === 'logged_in') {
+        await consumeClaimToken(env, claimToken);
+        await pruneExpiredSessions(env);
+        const token = generateToken();
+        let userSession;
+        if (cas.result.role === 'teacher') {
+          const teacher = cas.result.teacher;
+          userSession = {
+            role: 'teacher',
+            code: teacher.code || 'COMAI',
+            name: teacher.name || 'Cô Mai Huỳnh',
+            className: 'Quản trị',
+            socialProvider: 'google',
+            socialDisplayName: reqName,
+            ...extractUserProfile(teacher, verifiedAvatar),
+            createdAt: Date.now() / 1000,
+          };
+        } else {
+          const stu = cas.result.stu;
+          userSession = {
+            role: 'student',
+            code: stu.code,
+            name: stu.name || 'Học sinh',
+            className: stu.className || '',
+            socialProvider: 'google',
+            socialDisplayName: reqName,
+            ...extractUserProfile(stu, verifiedAvatar),
+            createdAt: Date.now() / 1000,
+          };
+        }
+        await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
+          .bind(token, JSON.stringify(userSession), Date.now())
+          .run();
+        return res.json(200, {
+          ok: true,
+          status: 'logged_in',
+          token,
+          user: userSession,
+        });
+      }
+
+      const refreshedToken = await refreshClaimToken(
+        env,
+        claimToken,
+        {
+          provider: 'google',
+          socialId: socialEmail,
+          socialEmail,
+          socialName: reqName,
+          displayName: reqName,
+          avatarUrl: verifiedAvatar,
+        },
+        PENDING_CLAIM_TOKEN_TTL_MS
+      );
+      return res.json(200, {
+        ok: true,
+        status: 'pending_approval',
+        claimToken: refreshedToken,
+        pendingToken: refreshedToken,
+        request: cas.result.request,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/join/check') {
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu kiểm tra trạng thái không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const claimToken =
+      String(payload.claimToken || '').trim() ||
+      (request.headers.get('X-Claim-Token') || '').trim();
+    if (!claimToken) {
+      return res.json(401, {
+        ok: false,
+        error: 'Phiên chờ duyệt không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại bằng Google.',
+      });
+    }
+
+    const verified = await peekClaimToken(env, claimToken);
+    if (!verified || !verified.socialId) {
+      return res.json(401, {
+        ok: false,
+        error: 'Phiên chờ duyệt không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại bằng Google.',
+      });
+    }
+
+    const socialEmail = String(verified.socialEmail || verified.socialId || '').trim().toLowerCase();
+    const displayName = String(
+      verified.displayName || verified.socialName || (socialEmail.includes('@') ? socialEmail.split('@')[0] : 'Học sinh')
+    )
+      .trim()
+      .slice(0, 120);
+    const avatarUrl = sanitizeAvatarUrl(verified.avatarUrl) || '';
+
+    try {
+      const db = await loadDb(env);
+
+      if (isTeacherEmail(db, socialEmail)) {
+        const cas = await mutateDbWithCas(
+          env,
+          (mutDb) => {
+            if (!isPlainObject(mutDb.teacherAccount)) {
+              mutDb.teacherAccount = createDefaultDb().teacherAccount;
+            }
+            mutDb.teacherAccount.email = socialEmail;
+            if (!String(mutDb.teacherAccount.avatarUrl || '').trim() && avatarUrl) {
+              mutDb.teacherAccount.avatarUrl = avatarUrl;
+            }
+            return { teacher: structuredClone(mutDb.teacherAccount) };
+          },
+          res
+        );
+        if (cas.aborted) return cas.response;
+        await consumeClaimToken(env, claimToken);
+        await pruneExpiredSessions(env);
+        const teacher = cas.result.teacher;
+        const token = generateToken();
+        const userSession = {
+          role: 'teacher',
+          code: teacher.code || 'COMAI',
+          name: teacher.name || 'Cô Mai Huỳnh',
+          className: 'Quản trị',
+          socialProvider: 'google',
+          socialDisplayName: displayName,
+          ...extractUserProfile(teacher, avatarUrl),
+          createdAt: Date.now() / 1000,
+        };
+        await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
+          .bind(token, JSON.stringify(userSession), Date.now())
+          .run();
+        return res.json(200, { ok: true, status: 'logged_in', token, user: userSession });
+      }
+
+      const matchedStu = findStudentByEmail(db.students, socialEmail);
+      if (matchedStu && String(matchedStu.status || '').trim().toLowerCase() !== 'pending') {
+        const cas = await mutateDbWithCas(
+          env,
+          (mutDb) => {
+            const stu = findStudentByEmail(mutDb.students, socialEmail);
+            if (!stu || String(stu.status || '').trim().toLowerCase() === 'pending') {
+              return { matched: false };
+            }
+            const nowStr = formatDateTimeVN();
+            const prevCb = isPlainObject(stu.claimedBy) ? stu.claimedBy : {};
+            stu.status = 'active';
+            stu.lastLoginAt = nowStr;
+            stu.email = socialEmail;
+            stu.claimedBy = {
+              provider: 'google',
+              socialId: socialEmail,
+              displayName: displayName || String(stu.name || '').trim(),
+              avatarUrl: avatarUrl || String(prevCb.avatarUrl || '').trim(),
+              claimedAt: String(prevCb.claimedAt || '').trim() || nowStr,
+            };
+            return { matched: true, stu: structuredClone(stu) };
+          },
+          res
+        );
+        if (cas.aborted) return cas.response;
+        if (cas.result.matched && cas.result.stu) {
+          await consumeClaimToken(env, claimToken);
+          await pruneExpiredSessions(env);
+          const stu = cas.result.stu;
+          const token = generateToken();
+          const userSession = {
+            role: 'student',
+            code: stu.code,
+            name: stu.name || 'Học sinh',
+            className: stu.className || '',
+            socialProvider: 'google',
+            socialDisplayName: stu.claimedBy?.displayName || displayName,
+            ...extractUserProfile(stu, avatarUrl),
+            createdAt: Date.now() / 1000,
+          };
+          await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
+            .bind(token, JSON.stringify(userSession), Date.now())
+            .run();
+          return res.json(200, { ok: true, status: 'logged_in', token, user: userSession });
+        }
+      }
+
+      const pendingReq = findPendingJoinRequestByEmail(db.joinRequests, socialEmail);
+      if (pendingReq) {
+        const refreshedToken = await refreshClaimToken(env, claimToken, null, PENDING_CLAIM_TOKEN_TTL_MS);
+        return res.json(200, {
+          ok: true,
+          status: 'pending_approval',
+          claimToken: refreshedToken,
+          request: structuredClone(pendingReq),
+        });
+      }
+
+      return res.json(200, {
+        ok: true,
+        status: 'rejected',
+        error: 'Yêu cầu của em chưa được duyệt hoặc đã bị từ chối.',
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/join/approve') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu duyệt yêu cầu không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const approveAll = payload.approveAll === true;
+    const requestId = String(payload.requestId || '').trim();
+    const filterClass = String(payload.className || '').trim();
+    const filterClassNorm =
+      filterClass && !IGNORED_CLASS_TOKENS.has(filterClass.toLowerCase())
+        ? normalizeClassToken(filterClass)
+        : '';
+
+    if (!approveAll && !requestId) {
+      return res.json(400, { ok: false, error: 'Thiếu requestId hoặc approveAll.' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          if (!Array.isArray(db.joinRequests)) db.joinRequests = [];
+          if (!Array.isArray(db.students)) db.students = [];
+
+          const toApprove = [];
+          const remaining = [];
+          for (const req of db.joinRequests) {
+            if (!isPlainObject(req)) continue;
+            const matches = approveAll
+              ? !filterClassNorm || normalizeClassToken(req.className) === filterClassNorm
+              : String(req.id || '') === requestId;
+            if (matches) {
+              toApprove.push(req);
+            } else {
+              remaining.push(req);
+            }
+          }
+
+          if (!approveAll && toApprove.length === 0) {
+            return {
+              abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy yêu cầu chờ duyệt.' }),
+            };
+          }
+
+          const nowMs = Date.now();
+          const nowStr = formatDateTimeVN();
+          const studentsAdded = [];
+          for (let i = 0; i < toApprove.length; i += 1) {
+            const req = toApprove[i];
+            const reqEmail = String(req.email || '').trim().toLowerCase();
+            if (!reqEmail) continue;
+            const reqName =
+              String(req.name || '').trim() ||
+              (reqEmail.includes('@') ? reqEmail.split('@')[0] : 'Học sinh');
+            const reqAvatar = sanitizeAvatarUrl(req.avatarUrl) || '';
+            const reqClass = String(req.className || '').trim();
+
+            const existingStu = findStudentByEmail(db.students, reqEmail);
+            if (existingStu) {
+              if (existingStu.status === 'pending' || !existingStu.name) {
+                existingStu.name = reqName || existingStu.name;
+              }
+              existingStu.email = reqEmail;
+              if (reqClass && !existingStu.className) existingStu.className = reqClass;
+              if (!existingStu.status || existingStu.status === 'pending') {
+                existingStu.status = 'never_logged_in';
+              }
+              existingStu.claimedBy = {
+                provider: 'google',
+                socialId: reqEmail,
+                displayName: reqName,
+                avatarUrl: reqAvatar || String(existingStu.claimedBy?.avatarUrl || '').trim(),
+                claimedAt: String(existingStu.claimedBy?.claimedAt || '').trim() || nowStr,
+              };
+              const cleanStu = structuredClone(existingStu);
+              delete cleanStu.password;
+              studentsAdded.push(cleanStu);
+            } else {
+              const newStu = {
+                id: `stu-${nowMs + i}-${randomHex(3)}`,
+                code: generateStudentCode(db.students),
+                name: reqName,
+                email: reqEmail,
+                className: reqClass,
+                sbd: '',
+                status: 'never_logged_in',
+                claimedBy: {
+                  provider: 'google',
+                  socialId: reqEmail,
+                  displayName: reqName,
+                  avatarUrl: reqAvatar,
+                  claimedAt: nowStr,
+                },
+                createdAt: nowStr,
+              };
+              db.students.push(newStu);
+              studentsAdded.push(structuredClone(newStu));
+            }
+          }
+
+          db.joinRequests = remaining;
+          return {
+            approvedCount: studentsAdded.length,
+            studentsAdded,
+            joinRequests: structuredClone(db.joinRequests),
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        approvedCount: cas.result.approvedCount,
+        studentsAdded: cas.result.studentsAdded,
+        joinRequests: cas.result.joinRequests,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/join/reject') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu từ chối yêu cầu không hợp lệ.' });
+    }
+    const requestId = String(parsed.payload.requestId || '').trim();
+    if (!requestId) {
+      return res.json(400, { ok: false, error: 'Thiếu mã yêu cầu (requestId).' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          if (!Array.isArray(db.joinRequests)) db.joinRequests = [];
+          const beforeLen = db.joinRequests.length;
+          db.joinRequests = db.joinRequests.filter(
+            (r) => !isPlainObject(r) || String(r.id || '') !== requestId
+          );
+          if (db.joinRequests.length === beforeLen) {
+            return {
+              abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy yêu cầu chờ duyệt.' }),
+            };
+          }
+          return { joinRequests: structuredClone(db.joinRequests) };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, { ok: true, joinRequests: cas.result.joinRequests });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/class/join-code') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const className = String(payload.className || '').trim();
+    if (!className || className.length > 80 || FORBIDDEN_KEYS.has(className)) {
+      return res.json(400, { ok: false, error: 'Tên lớp (className) không hợp lệ.' });
+    }
+
+    const action = String(payload.action || 'ensure').trim().toLowerCase();
+    if (action !== 'regenerate' && action !== 'update' && action !== 'ensure') {
+      return res.json(400, { ok: false, error: 'Hành động (action) không hợp lệ.' });
+    }
+
+    let parsedMaxUses = undefined;
+    if (hasOwn(payload, 'maxUses')) {
+      const rawMax = payload.maxUses;
+      if (rawMax === null || rawMax === '') {
+        parsedMaxUses = 0;
+      } else {
+        const n = Number(rawMax);
+        if (!Number.isInteger(n) || n < 0 || n > 10000) {
+          return res.json(400, { ok: false, error: 'Giới hạn lượt sử dụng (maxUses) không hợp lệ.' });
+        }
+        parsedMaxUses = n;
+      }
+    }
+
+    let hasExpiresUpdate = false;
+    let computedExpiresAt = null;
+    if (hasOwn(payload, 'expiresInDays')) {
+      hasExpiresUpdate = true;
+      const rawDays = payload.expiresInDays;
+      if (rawDays === null || rawDays === '' || rawDays === 0 || rawDays === '0') {
+        computedExpiresAt = null;
+      } else {
+        const d = Number(rawDays);
+        if (!Number.isFinite(d) || d < 0 || d > 3650) {
+          return res.json(400, { ok: false, error: 'Số ngày hết hạn (expiresInDays) không hợp lệ.' });
+        }
+        computedExpiresAt = d === 0 ? null : formatDateTimeVN(new Date(Date.now() + d * 86400 * 1000));
+      }
+    } else if (hasOwn(payload, 'expiresAt')) {
+      hasExpiresUpdate = true;
+      const rawExp = payload.expiresAt;
+      computedExpiresAt = rawExp === null || rawExp === '' ? null : String(rawExp).trim().slice(0, 64);
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          if (!isPlainObject(db.classJoinCodes)) db.classJoinCodes = {};
+          const existing =
+            hasOwn(db.classJoinCodes, className) && isPlainObject(db.classJoinCodes[className])
+              ? db.classJoinCodes[className]
+              : null;
+
+          const nowStr = formatDateTimeVN();
+          let entry;
+
+          if (action === 'ensure' && existing && existing.code) {
+            entry = {
+              code: String(existing.code),
+              active: existing.active !== false,
+              requireApproval: existing.requireApproval !== false,
+              maxUses: Number.isInteger(existing.maxUses) ? existing.maxUses : 100,
+              usedCount: Number.isFinite(Number(existing.usedCount)) ? Number(existing.usedCount) : 0,
+              expiresAt: existing.expiresAt ?? null,
+              createdAt: String(existing.createdAt || nowStr),
+            };
+          } else if (action === 'regenerate' || !existing || !existing.code) {
+            const baseActive =
+              typeof payload.active === 'boolean'
+                ? payload.active
+                : existing
+                  ? existing.active !== false
+                  : true;
+            const baseRequireApproval =
+              typeof payload.requireApproval === 'boolean'
+                ? payload.requireApproval
+                : existing
+                  ? existing.requireApproval !== false
+                  : true;
+            const baseMaxUses =
+              parsedMaxUses !== undefined
+                ? parsedMaxUses
+                : existing && Number.isInteger(existing.maxUses)
+                  ? existing.maxUses
+                  : 100;
+            const baseExpiresAt = hasExpiresUpdate
+              ? computedExpiresAt
+              : existing
+                ? existing.expiresAt ?? null
+                : null;
+            entry = {
+              code: generateClassJoinCode(className, db.classJoinCodes),
+              active: baseActive,
+              requireApproval: baseRequireApproval,
+              maxUses: baseMaxUses,
+              usedCount: 0,
+              expiresAt: baseExpiresAt,
+              createdAt: nowStr,
+            };
+          } else {
+            entry = {
+              code: String(existing.code),
+              active: typeof payload.active === 'boolean' ? payload.active : existing.active !== false,
+              requireApproval:
+                typeof payload.requireApproval === 'boolean'
+                  ? payload.requireApproval
+                  : existing.requireApproval !== false,
+              maxUses:
+                parsedMaxUses !== undefined
+                  ? parsedMaxUses
+                  : Number.isInteger(existing.maxUses)
+                    ? existing.maxUses
+                    : 100,
+              usedCount: Number.isFinite(Number(existing.usedCount)) ? Number(existing.usedCount) : 0,
+              expiresAt: hasExpiresUpdate ? computedExpiresAt : existing.expiresAt ?? null,
+              createdAt: String(existing.createdAt || nowStr),
+            };
+          }
+
+          db.classJoinCodes[className] = entry;
+          return {
+            joinCode: structuredClone(entry),
+            classJoinCodes: structuredClone(db.classJoinCodes),
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        className,
+        joinCode: cas.result.joinCode,
+        classJoinCodes: cas.result.classJoinCodes,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/students/remind-login') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const className = typeof payload.className === 'string' ? payload.className.trim().slice(0, 80) : '';
+    const filterClassNorm =
+      className && !IGNORED_CLASS_TOKENS.has(className.toLowerCase())
+        ? normalizeClassToken(className)
+        : '';
+
+    let explicitEmails = null;
+    if (hasOwn(payload, 'studentEmails') && payload.studentEmails !== null && payload.studentEmails !== undefined) {
+      if (
+        !Array.isArray(payload.studentEmails) ||
+        payload.studentEmails.length > 500 ||
+        !payload.studentEmails.every((e) => typeof e === 'string' && e.trim().length <= 160)
+      ) {
+        return res.json(400, { ok: false, error: 'Danh sách email học sinh (studentEmails) không hợp lệ.' });
+      }
+      const seen = new Set();
+      explicitEmails = [];
+      for (const rawEmail of payload.studentEmails) {
+        const clean = rawEmail.trim().toLowerCase();
+        if (!clean || seen.has(clean)) continue;
+        seen.add(clean);
+        explicitEmails.push(clean);
+      }
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          if (!Array.isArray(db.loginReminders)) db.loginReminders = [];
+          let targetEmails = explicitEmails;
+          if (!targetEmails || targetEmails.length === 0) {
+            const seen = new Set();
+            targetEmails = [];
+            for (const s of Array.isArray(db.students) ? db.students : []) {
+              if (!isPlainObject(s)) continue;
+              if (filterClassNorm && normalizeClassToken(s.className) !== filterClassNorm) continue;
+              const st = String(s.status || '').trim().toLowerCase();
+              const isNeverLoggedIn = st === 'never_logged_in' || (!s.lastLoginAt && st !== 'active');
+              if (!isNeverLoggedIn) continue;
+              const em = String(s.email || s.claimedBy?.socialId || '').trim().toLowerCase();
+              if (em && !seen.has(em)) {
+                seen.add(em);
+                targetEmails.push(em);
+              }
+            }
+          }
+          const nowMs = Date.now();
+          const reminder = {
+            id: `lrem-${nowMs}-${randomHex(3)}`,
+            className: className || 'ALL',
+            studentEmails: targetEmails,
+            count: targetEmails.length,
+            sentBy: String(sessObj.user.code || '').trim() || 'COMAI',
+            sentAt: formatDateTimeVN(),
+            createdAtMs: nowMs,
+          };
+          db.loginReminders.push(reminder);
+          if (db.loginReminders.length > MAX_LOGIN_REMINDERS) {
+            db.loginReminders = db.loginReminders.slice(-MAX_LOGIN_REMINDERS);
+          }
+          return { count: targetEmails.length, reminder };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        count: cas.result.count,
+        reminder: cas.result.reminder,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/account/avatar') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
+    }
+
+    const contentType = request.headers.get('Content-Type') || '';
+    let storedName = '';
+    try {
+      let origName = 'avatar.png';
+      let b64 = '';
+      let rawBytes = null;
+
+      if (contentType.includes('application/json')) {
+        const parsed = await readJsonObject(request);
+        if (!parsed.ok) {
+          return res.json(400, { ok: false, error: 'Dữ liệu ảnh JSON không hợp lệ.' });
+        }
+        const payload = parsed.payload;
+        origName = String(payload.filename || 'avatar.png').trim();
+        let raw = payload.dataUrl || payload.base64 || '';
+        if (typeof raw !== 'string' || !raw.trim()) {
+          return res.json(400, { ok: false, error: 'Dữ liệu ảnh trống.' });
+        }
+        if (raw.startsWith('data:') && raw.includes(',')) {
+          raw = raw.slice(raw.indexOf(',') + 1);
+        }
+        const checked = validateAndPadBase64(raw);
+        if (!checked.ok || !checked.b64) {
+          return res.json(400, { ok: false, error: 'Không thể đọc dữ liệu ảnh đại diện.' });
+        }
+        if (checked.byteLength > MAX_AVATAR_BYTES) {
+          return res.json(413, { ok: false, error: 'Ảnh đại diện vượt quá giới hạn tối đa 5MB.' });
+        }
+        b64 = checked.b64;
+        try {
+          rawBytes = base64ToBytes(b64);
+        } catch {
+          return res.json(400, { ok: false, error: 'Không thể đọc dữ liệu ảnh đại diện.' });
+        }
+      } else if (contentType.includes('multipart/form-data')) {
+        let formData;
+        try {
+          formData = await request.formData();
+        } catch {
+          return res.json(400, { ok: false, error: 'Không thể đọc dữ liệu ảnh đại diện.' });
+        }
+        let uploadedFile = null;
+        for (const val of formData.values()) {
+          if (val && typeof val === 'object' && typeof val.arrayBuffer === 'function') {
+            uploadedFile = val;
+            break;
+          }
+        }
+        if (!uploadedFile) {
+          return res.json(400, { ok: false, error: 'Không tìm thấy tệp ảnh tải lên.' });
+        }
+        if (typeof uploadedFile.size === 'number' && uploadedFile.size > MAX_AVATAR_BYTES) {
+          return res.json(413, { ok: false, error: 'Ảnh đại diện vượt quá giới hạn tối đa 5MB.' });
+        }
+        origName = uploadedFile.name || 'avatar.png';
+        const buf = await uploadedFile.arrayBuffer();
+        rawBytes = new Uint8Array(buf);
+        b64 = arrayBufferToBase64(buf);
+      } else {
+        return res.json(400, { ok: false, error: 'Định dạng tải lên không được hỗ trợ.' });
+      }
+
+      const invalid = validateAvatarBytes(rawBytes, origName);
+      if (invalid) {
+        return res.json(invalid.status, { ok: false, error: invalid.error });
+      }
+
+      const session = sessObj.user;
+      const role = session.role;
+      const codeUpper = String(session.code || '').trim().toUpperCase();
+
+      // Verify student exists BEFORE writing binary upload rows
+      const preDb = await loadDb(env);
+      if (role !== 'teacher') {
+        const existsStu = (preDb.students || []).some(
+          (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === codeUpper
+        );
+        if (!existsStu) {
+          return res.json(404, { ok: false, error: 'Không tìm thấy hồ sơ học sinh.' });
+        }
+      }
+
+      const safeName = sanitizeFilename(origName);
+      const now = Date.now();
+      storedName = `avatar_${now}_${randomHex(4)}_${safeName}`;
+      const byteLength = rawBytes.byteLength;
+      const resolvedType = guessContentType(origName);
+
+      await writeUploadToD1(env, storedName, resolvedType, b64, byteLength, now);
+
+      const avatarUrl = `/uploads/${storedName}`;
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          let targetRec = null;
+          if (role === 'teacher') {
+            if (!isPlainObject(db.teacherAccount)) db.teacherAccount = createDefaultDb().teacherAccount;
+            targetRec = db.teacherAccount;
+          } else {
+            targetRec = (db.students || []).find(
+              (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === codeUpper
+            );
+            if (!targetRec) {
+              return {
+                abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy hồ sơ học sinh.' }),
+              };
+            }
+          }
+          const prevAvatarUrl = String(targetRec.avatarUrl || '').trim();
+          targetRec.avatarUrl = avatarUrl;
+          return { profile: extractUserProfile(targetRec), prevAvatarUrl };
+        },
+        res
+      );
+      if (cas.aborted) {
+        try {
+          await deleteUploadFromD1(env, storedName);
+        } catch {}
+        return cas.response;
+      }
+
+      const { profile, prevAvatarUrl } = cas.result;
+      if (
+        prevAvatarUrl &&
+        prevAvatarUrl !== avatarUrl &&
+        prevAvatarUrl.startsWith('/uploads/avatar_')
+      ) {
+        const oldName = prevAvatarUrl.slice('/uploads/'.length);
+        if (oldName && !oldName.includes('/') && !oldName.includes('..') && !oldName.includes('#')) {
+          try {
+            await deleteUploadFromD1(env, oldName);
+          } catch {}
+        }
+      }
+
+      const updatedUser = { ...session, ...profile };
+      await syncUserSessions(env, role, codeUpper, (u) => ({ ...u, ...profile }));
+      return res.json(200, { ok: true, url: avatarUrl, user: updatedUser });
+    } catch {
+      if (storedName) {
+        try {
+          await deleteUploadFromD1(env, storedName);
+        } catch {}
+      }
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/account/update') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu gửi lên không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    const newName = String(payload.name || '').trim();
+    const currentPw = String(payload.currentPassword || '').trim();
+    const newPw = String(payload.newPassword || '').trim();
+    if (hasOwn(payload, 'name') && !newName) {
+      return res.json(400, { ok: false, error: 'Vui lòng nhập họ và tên hiển thị.' });
+    }
+    if (newName.length > 100) {
+      return res.json(400, { ok: false, error: 'Họ và tên quá dài (tối đa 100 ký tự).' });
+    }
+    if (currentPw.length > 128) {
+      return res.json(403, { ok: false, error: 'Mật khẩu hiện tại chưa chính xác.' });
+    }
+
+    const { updates: profileUpdates, error: profErr } = normalizeProfilePayload(payload);
+    if (profErr) {
+      return res.json(400, { ok: false, error: profErr });
+    }
+
+    const hasProfileUpdates = Boolean(profileUpdates && Object.keys(profileUpdates).length > 0);
+    if (!newName && !newPw && !hasProfileUpdates) {
+      return res.json(400, { ok: false, error: 'Không có thông tin mới để cập nhật.' });
+    }
+    if (newPw && (newPw.length < 4 || newPw.length > 128)) {
+      return res.json(400, { ok: false, error: 'Mật khẩu mới cần có từ 4 đến 128 ký tự.' });
+    }
+
+    const session = sessObj.user;
+    const role = session.role;
+    const codeUpper = String(session.code || '').trim().toUpperCase();
+
+    try {
+      const hashedTeacherPw = role === 'teacher' && newPw ? await hashPasswordPbkdf2(newPw) : '';
+
+      const cas = await mutateDbWithCas(
+        env,
+        async (db) => {
+          let targetRec = null;
+          if (role === 'teacher') {
+            if (!isPlainObject(db.teacherAccount)) db.teacherAccount = createDefaultDb().teacherAccount;
+            targetRec = db.teacherAccount;
+            if (newPw) {
+              const okPw = await verifyPassword(currentPw, String(targetRec.password || '').trim());
+              if (!okPw) {
+                return {
+                  abortResponse: res.json(403, {
+                    ok: false,
+                    error: 'Mật khẩu hiện tại chưa chính xác.',
+                  }),
+                };
+              }
+              targetRec.password = hashedTeacherPw;
+            }
+          } else {
+            targetRec = (db.students || []).find(
+              (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === codeUpper
+            );
+            if (!targetRec) {
+              return {
+                abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy hồ sơ học sinh.' }),
+              };
+            }
+            if (newPw) {
+              const okPw = await verifyPassword(currentPw, String(targetRec.password || '').trim());
+              if (!okPw) {
+                return {
+                  abortResponse: res.json(403, {
+                    ok: false,
+                    error: 'Mật khẩu hiện tại chưa chính xác.',
+                  }),
+                };
+              }
+              targetRec.password = newPw;
+            }
+          }
+
+          if (newName) targetRec.name = newName;
+          Object.assign(targetRec, profileUpdates || {});
+          const updatedName = targetRec.name || session.name || '';
+          const profile = extractUserProfile(targetRec);
+          return { updatedName, profile };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      const { updatedName, profile } = cas.result;
+      if (newPw) {
+        // Revoke all other sessions on password change while keeping caller's session active
+        await revokeUserSessions(env, role, codeUpper, sessObj.token);
+      }
+      await syncUserSessions(env, role, codeUpper, (u) => ({
+        ...u,
+        name: updatedName,
+        ...profile,
+      }));
+      const updatedUser = { ...session, name: updatedName, ...profile };
+      return res.json(200, { ok: true, user: updatedUser });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/submit') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) return res.json(401, { ok: false, error: 'Unauthorized' });
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu nộp bài không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const session = sessObj.user;
+    const examId = String(payload.examId || '').trim();
+    const answers = isPlainObject(payload.answers) ? payload.answers : {};
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        async (db) => {
+          const exam = (db.exams || []).find((ex) => isPlainObject(ex) && ex.id === examId);
+          if (!exam) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy đề thi.' }) };
+          }
+
+          const nowMs = Date.now();
+          let targetStudentCode;
+          if (session.role === 'teacher') {
+            targetStudentCode =
+              String(payload.studentCode || '').trim() || String(session.code || '').trim() || 'COMAI';
+          } else {
+            const stuCodeUpper = String(session.code || '').trim().toUpperCase();
+            const stuRec = (db.students || []).find(
+              (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === stuCodeUpper
+            );
+            if (!stuRec) {
+              return {
+                abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy hồ sơ học sinh.' }),
+              };
+            }
+            const policyErr = await checkStudentExamPolicies(db, exam, stuRec, payload, nowMs);
+            if (policyErr) {
+              return {
+                abortResponse: res.json(policyErr.status, { ok: false, error: policyErr.error }),
+              };
+            }
+            targetStudentCode = stuRec.code;
+          }
+
+          const questions = Array.isArray(exam.questions) ? exam.questions : [];
+          const total = questions.length;
+          let correctCount = 0;
+          let totalPoints = 0;
+          let earnedPoints = 0;
+          let earnedRatioSum = 0;
+
+          const isTeacher = session.role === 'teacher';
+          const canRevealScore = isTeacher || canRevealExamScore(exam, nowMs);
+          const canReveal = isTeacher || (canRevealScore && canRevealExamAnswers(exam, nowMs));
+          const showExplanations = isTeacher || exam.showExplanations !== false;
+          const details = [];
+
+          questions.forEach((q, idx) => {
+            const qObj = isPlainObject(q) ? q : {};
+            const rawPicked = hasOwn(answers, String(idx)) ? answers[String(idx)] : undefined;
+            const graded = gradeExamQuestion(qObj, rawPicked);
+            if (graded.isCorrect) correctCount += 1;
+            earnedRatioSum += Number(graded.earnedRatio || 0);
+            if (graded.points > 0) {
+              totalPoints += graded.points;
+              earnedPoints += Number(graded.earnedPoints || 0);
+            }
+
+            if (canReveal) {
+              const qText = hasOwn(qObj, 'q') ? qObj.q : qObj.question || '';
+              const detailItem = {
+                id: qObj.id ?? idx + 1,
+                type: graded.qType,
+                points: graded.points,
+                q: qText,
+                question: qText,
+                picked: graded.pickedDisplay,
+                chosen: graded.pickedDisplay,
+                correct: graded.correctDisplay,
+                explanation: showExplanations ? qObj.explanation || '' : '',
+                isCorrect: graded.isCorrect,
+                isRight: graded.isCorrect,
+              };
+              if (graded.qType === 'tf_group') {
+                detailItem.earnedPoints = graded.earnedPoints;
+                detailItem.correctSubCount = graded.correctSubCount;
+                detailItem.totalSubCount = graded.totalSubCount;
+                detailItem.statementDetails = graded.statementDetails;
+              }
+              details.push(detailItem);
+            }
+          });
+
+          const rawScore =
+            totalPoints > 0
+              ? (earnedPoints / totalPoints) * 10
+              : total > 0
+                ? (earnedRatioSum / total) * 10
+                : 0;
+          const score = roundHalfUp1(rawScore);
+
+          let proctorWarnings = 0;
+          if (typeof payload.proctorWarnings === 'number' && Number.isFinite(payload.proctorWarnings)) {
+            proctorWarnings = Math.max(0, Math.min(999, Math.trunc(payload.proctorWarnings)));
+          } else if (
+            typeof payload.proctorWarnings === 'string' &&
+            payload.proctorWarnings.trim() !== ''
+          ) {
+            const parsedPw = Number(payload.proctorWarnings.trim());
+            if (Number.isFinite(parsedPw)) {
+              proctorWarnings = Math.max(0, Math.min(999, Math.trunc(parsedPw)));
+            }
+          }
+
+          let durationSeconds = 0;
+          if (typeof payload.durationSeconds === 'number' && Number.isFinite(payload.durationSeconds)) {
+            durationSeconds = Math.max(0, Math.min(86400, Math.round(payload.durationSeconds)));
+          } else if (
+            typeof payload.durationSeconds === 'string' &&
+            payload.durationSeconds.trim() !== ''
+          ) {
+            const parsedDur = Number(payload.durationSeconds.trim());
+            if (Number.isFinite(parsedDur)) {
+              durationSeconds = Math.max(0, Math.min(86400, Math.round(parsedDur)));
+            }
+          }
+
+          const submission = {
+            id: `sub-${nowMs}-${randomHex(4)}`,
+            studentCode: targetStudentCode,
+            examId: exam.id,
+            examTitle: exam.title || '',
+            score,
+            correctCount,
+            total,
+            proctorWarnings,
+            durationSeconds,
+            submittedAt: formatDateTimeVN(),
+          };
+
+          if (!Array.isArray(db.submissions)) db.submissions = [];
+          db.submissions.push(submission);
+
+          const clientSubmission = canRevealScore
+            ? submission
+            : {
+                ...submission,
+                score: null,
+                correctCount: null,
+                scoreHidden: true,
+              };
+
+          return {
+            submission: clientSubmission,
+            result: {
+              score: canRevealScore ? score : null,
+              correctCount: canRevealScore ? correctCount : null,
+              total,
+              revealScore: canRevealScore,
+              scoreHidden: !canRevealScore,
+              revealAnswers: canReveal,
+              details,
+              proctorWarnings,
+              durationSeconds,
+            },
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        submission: cas.result.submission,
+        result: cas.result.result,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/course/progress') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    const rawCourseId = payload.courseId;
+    const courseId = typeof rawCourseId === 'string' ? rawCourseId.trim() : '';
+    if (!courseId || courseId.length > 120 || FORBIDDEN_KEYS.has(courseId)) {
+      return res.json(400, { ok: false, error: 'Thiếu hoặc sai mã khóa học (courseId).' });
+    }
+
+    const rawItemId = payload.itemId;
+    let itemId = '';
+    if (rawItemId !== undefined && rawItemId !== null) {
+      if (typeof rawItemId !== 'string') {
+        return res.json(400, { ok: false, error: 'itemId không hợp lệ.' });
+      }
+      itemId = rawItemId.trim();
+      if (itemId.length > 120 || (itemId && FORBIDDEN_KEYS.has(itemId))) {
+        return res.json(400, { ok: false, error: 'itemId không hợp lệ.' });
+      }
+    }
+
+    if (!itemId && typeof payload.bookmarked !== 'boolean') {
+      return res.json(400, { ok: false, error: 'Thiếu thông tin cập nhật tiến độ.' });
+    }
+
+    let pctVal = 0;
+    let completedVal = false;
+    let validatedScore = undefined;
+    if (itemId) {
+      const rawPct = payload.pct;
+      let hasNumericPct = false;
+      let numericPct = 0;
+      if (typeof rawPct === 'number' && Number.isFinite(rawPct)) {
+        hasNumericPct = true;
+        numericPct = rawPct;
+      } else if (typeof rawPct === 'string' && rawPct.trim() !== '') {
+        const parsedPct = Number(rawPct.trim());
+        if (Number.isFinite(parsedPct)) {
+          hasNumericPct = true;
+          numericPct = parsedPct;
+        }
+      }
+
+      pctVal = hasNumericPct
+        ? Math.max(0, Math.min(100, numericPct))
+        : payload.completed !== false
+          ? 100
+          : 0;
+
+      const hasCompleted = payload.completed !== undefined && payload.completed !== null;
+      completedVal = Boolean(hasCompleted ? payload.completed : pctVal >= 100);
+
+      if (hasOwn(payload, 'score')) {
+        if (payload.score === null) {
+          validatedScore = null;
+        } else if (
+          typeof payload.score === 'number' &&
+          Number.isFinite(payload.score) &&
+          payload.score >= 0 &&
+          payload.score <= 100
+        ) {
+          validatedScore = payload.score;
+        } else {
+          return res.json(400, { ok: false, error: 'Giá trị điểm số (score) không hợp lệ.' });
+        }
+      }
+    }
+
+    const session = sessObj.user;
+    const role = session.role;
+    const codeUpper = String(session.code || '').trim().toUpperCase();
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          let targetRec = null;
+          if (role === 'teacher') {
+            if (!isPlainObject(db.teacherAccount)) db.teacherAccount = createDefaultDb().teacherAccount;
+            targetRec = db.teacherAccount;
+          } else {
+            targetRec = (db.students || []).find(
+              (s) => isPlainObject(s) && codeUpper && String(s.code || '').trim().toUpperCase() === codeUpper
+            );
+            if (!targetRec) {
+              return {
+                abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy hồ sơ học sinh.' }),
+              };
+            }
+          }
+
+          const course = (Array.isArray(db.courses) ? db.courses : []).find(
+            (c) => isPlainObject(c) && String(c.id || '').trim() === courseId
+          );
+          if (!course) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy khóa học.' }) };
+          }
+
+          let matchedItem = null;
+          if (role !== 'teacher') {
+            const access = evaluateCourseAccessForStudent(course, targetRec.className || '', Date.now());
+            if (!access.visible) {
+              return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy khóa học.' }) };
+            }
+            if (access.previewOnly && itemId) {
+              return {
+                abortResponse: res.json(403, { ok: false, error: 'Khóa học chưa đến thời gian mở.' }),
+              };
+            }
+          }
+
+          if (itemId) {
+            matchedItem = findCourseItem(course, itemId, role !== 'teacher');
+            if (!matchedItem) {
+              return {
+                abortResponse: res.json(404, {
+                  ok: false,
+                  error: 'Không tìm thấy bài học trong khóa học.',
+                }),
+              };
+            }
+          }
+
+          if (!isPlainObject(targetRec.courseProgress)) {
+            targetRec.courseProgress = {};
+          }
+          const hasCourseEntry = hasOwn(targetRec.courseProgress, courseId);
+          if (
+            !hasCourseEntry &&
+            Object.keys(targetRec.courseProgress).length >= MAX_COURSE_PROGRESS_COURSES
+          ) {
+            return {
+              abortResponse: res.json(400, { ok: false, error: 'Đã đạt giới hạn lưu trữ tiến độ khóa học.' }),
+            };
+          }
+
+          let cp = hasCourseEntry ? targetRec.courseProgress[courseId] : null;
+          if (!isPlainObject(cp)) {
+            cp = { items: {}, lastItemId: '', bookmarked: false };
+            targetRec.courseProgress[courseId] = cp;
+          }
+          if (!isPlainObject(cp.items)) cp.items = {};
+          if (typeof cp.lastItemId !== 'string') cp.lastItemId = '';
+          if (typeof cp.bookmarked !== 'boolean') cp.bookmarked = Boolean(cp.bookmarked);
+
+          if (typeof payload.bookmarked === 'boolean') {
+            cp.bookmarked = payload.bookmarked;
+          }
+
+          if (itemId) {
+            const hasItemEntry = hasOwn(cp.items, itemId);
+            if (!hasItemEntry && Object.keys(cp.items).length >= MAX_COURSE_PROGRESS_ITEMS) {
+              return {
+                abortResponse: res.json(400, { ok: false, error: 'Đã đạt giới hạn mục tiến độ.' }),
+              };
+            }
+            const prevItem = hasItemEntry && isPlainObject(cp.items[itemId]) ? cp.items[itemId] : null;
+            const prevScore = prevItem && prevItem.score !== undefined ? prevItem.score : null;
+            let finalScore = validatedScore !== undefined ? validatedScore : prevScore;
+
+            // For students on graded exam items, derive score authoritatively from server submissions
+            if (role !== 'teacher' && matchedItem && matchedItem.type === 'exam' && matchedItem.examId) {
+              const linkedExamId = String(matchedItem.examId).trim();
+              const linkedExam = (Array.isArray(db.exams) ? db.exams : []).find(
+                (ex) => isPlainObject(ex) && String(ex.id || '').trim() === linkedExamId
+              );
+              const stuExamSubs = (Array.isArray(db.submissions) ? db.submissions : []).filter(
+                (s) =>
+                  isPlainObject(s) &&
+                  String(s.examId || '').trim() === linkedExamId &&
+                  String(s.studentCode || '').trim().toUpperCase() === codeUpper
+              );
+              if (linkedExam && !canRevealExamScore(linkedExam, Date.now())) {
+                finalScore = null;
+              } else if (stuExamSubs.length > 0) {
+                const policy = String(linkedExam?.scorePolicy || 'latest').trim().toLowerCase();
+                if (policy === 'highest' || policy === 'best') {
+                  finalScore = Math.max(...stuExamSubs.map((s) => Number(s.score || 0)));
+                } else if (policy === 'first') {
+                  finalScore = Number(stuExamSubs[0].score || 0);
+                } else if (policy === 'average') {
+                  const sum = stuExamSubs.reduce((acc, s) => acc + Number(s.score || 0), 0);
+                  finalScore = roundHalfUp1(sum / stuExamSubs.length);
+                } else {
+                  const latestSub = stuExamSubs[stuExamSubs.length - 1];
+                  finalScore = Number(latestSub.score || 0);
+                }
+              } else {
+                finalScore = prevScore;
+              }
+            }
+
+            cp.items[itemId] = {
+              pct: pctVal,
+              completed: completedVal,
+              score: finalScore,
+              updatedAt: Date.now(),
+            };
+            cp.lastItemId = itemId;
+          }
+
+          return { courseProgress: structuredClone(targetRec.courseProgress) };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, { ok: true, courseProgress: cas.result.courseProgress });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/course/remind') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    const rawCourseId = payload.courseId;
+    const courseId = typeof rawCourseId === 'string' ? rawCourseId.trim() : '';
+    if (!courseId || courseId.length > 120) {
+      return res.json(400, { ok: false, error: 'Thiếu hoặc sai mã khóa học (courseId).' });
+    }
+
+    const rawStudentCodes = payload.studentCodes;
+    if (
+      !Array.isArray(rawStudentCodes) ||
+      rawStudentCodes.length === 0 ||
+      rawStudentCodes.length > 500 ||
+      !rawStudentCodes.every((c) => typeof c === 'string' && c.trim().length <= 80)
+    ) {
+      return res.json(400, { ok: false, error: 'Danh sách mã học sinh (studentCodes) không hợp lệ.' });
+    }
+
+    const uniqueCodes = [];
+    const seenCodes = new Set();
+    for (const rawCode of rawStudentCodes) {
+      const trimmed = rawCode.trim();
+      const upper = trimmed.toUpperCase();
+      if (!trimmed || seenCodes.has(upper)) continue;
+      seenCodes.add(upper);
+      uniqueCodes.push({ trimmed, upper });
+    }
+    if (uniqueCodes.length === 0) {
+      return res.json(400, { ok: false, error: 'Cần chọn ít nhất một học sinh để gửi nhắc nhở.' });
+    }
+
+    const rawMessage = typeof payload.message === 'string' ? payload.message.trim() : '';
+    const rawReason = typeof payload.reason === 'string' ? payload.reason.trim() : '';
+    if (rawMessage.length > 1000) {
+      return res.json(400, { ok: false, error: 'Nội dung nhắc nhở quá dài (tối đa 1000 ký tự).' });
+    }
+    if (rawReason.length > 200) {
+      return res.json(400, { ok: false, error: 'Lý do nhắc nhở quá dài (tối đa 200 ký tự).' });
+    }
+    const messageText = rawMessage || 'Cô Mai nhắc em tiếp tục hoàn thành bài học trong khóa học nhé!';
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const course = (Array.isArray(db.courses) ? db.courses : []).find(
+            (c) => isPlainObject(c) && String(c.id || '').trim() === courseId
+          );
+          if (!course) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy khóa học.' }) };
+          }
+
+          const studentsByCode = new Map();
+          for (const s of Array.isArray(db.students) ? db.students : []) {
+            if (!isPlainObject(s)) continue;
+            const k = String(s.code || '').trim().toUpperCase();
+            if (k) studentsByCode.set(k, s);
+          }
+
+          if (!Array.isArray(db.courseReminders)) {
+            db.courseReminders = [];
+          }
+
+          const ts = Date.now();
+          const randTag = randomHex(3);
+          const sentAt = formatDateTimeVN();
+          const sentBy = String(sessObj.user.code || '').trim() || 'COMAI';
+          const courseTitle = String(course.title || '');
+          const createdList = uniqueCodes.map(({ trimmed, upper }, idx) => {
+            const stu = studentsByCode.get(upper);
+            const studentCode = stu && stu.code ? String(stu.code).trim() : trimmed;
+            const studentName = stu && stu.name ? String(stu.name).trim() : studentCode;
+            return {
+              id: `rem-${ts}-${idx}-${randTag}`,
+              courseId,
+              courseTitle,
+              studentCode,
+              studentName,
+              reason: rawReason || '',
+              message: messageText,
+              sentBy,
+              sentAt,
+              readAt: null,
+            };
+          });
+
+          db.courseReminders.push(...createdList);
+          if (db.courseReminders.length > 1000) {
+            db.courseReminders = db.courseReminders.slice(-1000);
+          }
+          return { createdList, courseReminders: structuredClone(db.courseReminders) };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        sentCount: cas.result.createdList.length,
+        reminders: cas.result.createdList,
+        courseReminders: cas.result.courseReminders,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/exam/ocr') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+    const rawImages = payload.images;
+    if (!Array.isArray(rawImages) || rawImages.length === 0 || rawImages.length > MAX_OCR_IMAGES) {
+      return res.json(400, {
+        ok: false,
+        error: `Danh sách ảnh OCR phải có từ 1 đến ${MAX_OCR_IMAGES} ảnh.`,
+      });
+    }
+
+    const preparedImages = [];
+    for (const item of rawImages) {
+      if (!isPlainObject(item) || typeof item.dataUrl !== 'string' || !item.dataUrl.trim()) {
+        return res.json(400, { ok: false, error: 'Mục ảnh OCR không hợp lệ.' });
+      }
+      const rawUrl = item.dataUrl.trim();
+      let mimeType = 'image/png';
+      let b64Part = rawUrl;
+      if (rawUrl.startsWith('data:')) {
+        const m = rawUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([\s\S]+)$/i);
+        if (!m) {
+          return res.json(400, {
+            ok: false,
+            error: 'Định dạng ảnh OCR không hợp lệ (chỉ hỗ trợ PNG, JPEG, WEBP, GIF).',
+          });
+        }
+        mimeType = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+        b64Part = m[2];
+      }
+      const checked = validateAndPadBase64(b64Part);
+      if (!checked.ok || !checked.b64 || checked.byteLength === 0) {
+        return res.json(400, { ok: false, error: 'Dữ liệu base64 ảnh OCR không hợp lệ.' });
+      }
+      if (checked.byteLength > MAX_OCR_IMAGE_BYTES) {
+        return res.json(413, { ok: false, error: 'Mỗi ảnh OCR không được vượt quá 5MB.' });
+      }
+      preparedImages.push({
+        name: String(item.name || `page_${preparedImages.length + 1}.png`).trim().slice(0, 140),
+        mimeType,
+        data: checked.b64,
+      });
+    }
+
+    const apiKey = String(env?.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.json(200, {
+        ok: false,
+        fallbackToClient: true,
+        reason: 'no_server_ocr_key',
+      });
+    }
+
+    try {
+      const geminiParts = [{ text: GEMINI_OCR_PROMPT }];
+      for (const img of preparedImages) {
+        geminiParts.push({
+          inlineData: {
+            mimeType: img.mimeType,
+            data: img.data,
+          },
+        });
+      }
+      const fetchOpts = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: geminiParts }],
+          generationConfig: { temperature: 0.1 },
+        }),
+      };
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        fetchOpts.signal = AbortSignal.timeout(25000);
+      }
+      const upstream = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        fetchOpts
+      );
+      if (!upstream.ok) {
+        return res.json(200, {
+          ok: false,
+          fallbackToClient: true,
+          reason: 'upstream_ocr_failed',
+        });
+      }
+      const gJson = await upstream.json();
+      const candParts = gJson?.candidates?.[0]?.content?.parts;
+      let rawText = Array.isArray(candParts)
+        ? candParts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('\n').trim()
+        : '';
+      rawText = rawText.replace(/^```[a-zA-Z]*\r?\n/, '').replace(/\r?\n```$/, '').trim();
+      if (!rawText) {
+        return res.json(200, {
+          ok: false,
+          fallbackToClient: true,
+          reason: 'upstream_ocr_failed',
+        });
+      }
+      return res.json(200, {
+        ok: true,
+        engine: 'gemini-vision',
+        rawText,
+      });
+    } catch {
+      return res.json(200, {
+        ok: false,
+        fallbackToClient: true,
+        reason: 'upstream_ocr_failed',
+      });
+    }
+  }
+
+  if (path === '/api/exam/remind') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    const rawExamId = payload.examId;
+    const examId = typeof rawExamId === 'string' ? rawExamId.trim() : '';
+    if (!examId || examId.length > 120) {
+      return res.json(400, { ok: false, error: 'Thiếu hoặc sai mã đề thi (examId).' });
+    }
+
+    let hasTargetClass =
+      hasOwn(payload, 'targetClass') && payload.targetClass !== null && payload.targetClass !== undefined;
+    let targetClassClean = '';
+    if (hasTargetClass) {
+      if (typeof payload.targetClass !== 'string' || payload.targetClass.trim().length > 200) {
+        return res.json(400, { ok: false, error: 'Lớp nhận thông báo (targetClass) không hợp lệ.' });
+      }
+      targetClassClean = payload.targetClass.trim();
+    } else if (Array.isArray(payload.targetClasses) && payload.targetClasses.length > 0) {
+      if (!payload.targetClasses.every((c) => typeof c === 'string' && c.trim().length <= 80)) {
+        return res.json(400, { ok: false, error: 'Danh sách lớp nhận thông báo không hợp lệ.' });
+      }
+      targetClassClean = payload.targetClasses.map((c) => c.trim()).filter(Boolean).join(', ');
+      if (targetClassClean.length > 200) {
+        return res.json(400, { ok: false, error: 'Lớp nhận thông báo (targetClass) quá dài.' });
+      }
+      if (targetClassClean) hasTargetClass = true;
+    }
+
+    const hasStudentCodes =
+      hasOwn(payload, 'studentCodes') && payload.studentCodes !== null && payload.studentCodes !== undefined;
+    const uniqueStudentCodes = [];
+    if (hasStudentCodes) {
+      if (
+        !Array.isArray(payload.studentCodes) ||
+        payload.studentCodes.length > 500 ||
+        !payload.studentCodes.every((c) => typeof c === 'string' && c.trim().length <= 80)
+      ) {
+        return res.json(400, { ok: false, error: 'Danh sách mã học sinh (studentCodes) không hợp lệ.' });
+      }
+      const seenCodes = new Set();
+      for (const rawCode of payload.studentCodes) {
+        const upper = rawCode.trim().toUpperCase();
+        if (!upper || seenCodes.has(upper)) continue;
+        seenCodes.add(upper);
+        uniqueStudentCodes.push(upper);
+      }
+    }
+
+    if (!hasTargetClass && uniqueStudentCodes.length === 0) {
+      return res.json(400, {
+        ok: false,
+        error: 'Vui lòng chọn lớp (targetClass) hoặc danh sách học sinh (studentCodes).',
+      });
+    }
+
+    if (
+      hasOwn(payload, 'message') &&
+      payload.message !== null &&
+      payload.message !== undefined &&
+      typeof payload.message !== 'string'
+    ) {
+      return res.json(400, { ok: false, error: 'Nội dung thông báo (message) không hợp lệ.' });
+    }
+    const rawMessage = typeof payload.message === 'string' ? payload.message.trim() : '';
+    if (rawMessage.length > 1000) {
+      return res.json(400, { ok: false, error: 'Nội dung nhắc nhở quá dài (tối đa 1000 ký tự).' });
+    }
+    const messageText = rawMessage || 'Cô Mai nhắc em vào làm bài thi đúng hạn nhé!';
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const exam = (Array.isArray(db.exams) ? db.exams : []).find(
+            (ex) => isPlainObject(ex) && String(ex.id || '').trim() === examId
+          );
+          if (!exam) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy đề thi.' }) };
+          }
+          if (!Array.isArray(db.examReminders)) {
+            db.examReminders = [];
+          }
+          const ts = Date.now();
+          const reminder = {
+            id: `exrem-${ts}-${randomHex(3)}`,
+            examId,
+            examTitle: String(exam.title || ''),
+            targetClass: targetClassClean,
+            studentCodes: uniqueStudentCodes,
+            message: messageText,
+            sentBy: String(sessObj.user.code || '').trim() || 'COMAI',
+            sentAt: formatDateTimeVN(),
+            createdAt: ts,
+          };
+          db.examReminders.push(reminder);
+          db.examReminders = capLatestExamReminders(db.examReminders, MAX_EXAM_REMINDERS);
+          return { reminder, examReminders: structuredClone(db.examReminders) };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        reminder: cas.result.reminder,
+        examReminders: cas.result.examReminders,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/state') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Invalid state' });
+    }
+    const rawState = hasOwn(parsed.payload, 'state') ? parsed.payload.state : parsed.payload;
+    if (!isPlainObject(rawState)) {
+      return res.json(400, { ok: false, error: 'Invalid state' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (existingDb) => {
+          const state = structuredClone(rawState);
+          const existingTeacher = isPlainObject(existingDb.teacherAccount)
+            ? existingDb.teacherAccount
+            : createDefaultDb().teacherAccount;
+          const existingPw = existingTeacher.password || '123456';
+
+          if (!isPlainObject(state.teacherAccount)) {
+            state.teacherAccount = structuredClone(existingTeacher);
+          } else {
+            if (!state.teacherAccount.password) {
+              state.teacherAccount.password = existingPw;
+            }
+            if (!state.teacherAccount.email && existingTeacher.email) {
+              state.teacherAccount.email = existingTeacher.email;
+            }
+            if (!state.teacherAccount.allowedEmails && Array.isArray(existingTeacher.allowedEmails)) {
+              state.teacherAccount.allowedEmails = structuredClone(existingTeacher.allowedEmails);
+            }
+            if (isPlainObject(existingTeacher.courseProgress) || isPlainObject(state.teacherAccount.courseProgress)) {
+              state.teacherAccount.courseProgress = mergeCourseProgress(
+                existingTeacher.courseProgress,
+                state.teacherAccount.courseProgress
+              );
+            }
+          }
+
+          const existingStuPasswords = new Map();
+          const existingStuClaims = new Map();
+          const existingStuProgress = new Map();
+          const existingStuMeta = new Map();
+          const existingStudentCodes = new Set();
+          for (const s of Array.isArray(existingDb.students) ? existingDb.students : []) {
+            if (!isPlainObject(s)) continue;
+            const k = String(s.code || '').trim().toUpperCase();
+            if (!k) continue;
+            existingStudentCodes.add(k);
+            existingStuPasswords.set(k, s.password || '123456');
+            if (s.claimedBy) existingStuClaims.set(k, structuredClone(s.claimedBy));
+            if (isPlainObject(s.courseProgress)) {
+              existingStuProgress.set(k, structuredClone(s.courseProgress));
+            }
+            existingStuMeta.set(k, {
+              status: s.status || '',
+              lastLoginAt: s.lastLoginAt || '',
+              email: s.email || '',
+            });
+          }
+
+          const survivingCodes = new Set();
+          const activeStudentEmails = new Set();
+          for (const s of Array.isArray(state.students) ? state.students : []) {
+            if (!isPlainObject(s)) continue;
+            const k = String(s.code || '').trim().toUpperCase();
+            if (k) survivingCodes.add(k);
+            if (!s.password) s.password = existingStuPasswords.get(k) || '123456';
+            if (!s.claimedBy && existingStuClaims.has(k)) s.claimedBy = existingStuClaims.get(k);
+            const meta = existingStuMeta.get(k);
+            if (meta) {
+              if (!s.status && meta.status) s.status = meta.status;
+              if (!s.lastLoginAt && meta.lastLoginAt) s.lastLoginAt = meta.lastLoginAt;
+              if (!hasOwn(s, 'email') && meta.email) s.email = meta.email;
+            }
+            if (existingStuProgress.has(k) || isPlainObject(s.courseProgress)) {
+              s.courseProgress = mergeCourseProgress(existingStuProgress.get(k), s.courseProgress);
+            }
+            const stuEmail = String(s.email || s.claimedBy?.socialId || '').trim().toLowerCase();
+            if (stuEmail && String(s.status || '').trim().toLowerCase() !== 'pending') {
+              activeStudentEmails.add(stuEmail);
+            }
+          }
+
+          // Preserve concurrent student submissions, reminders, joinRequests & classJoinCodes
+          state.submissions = mergeArrayById(existingDb.submissions, state.submissions);
+          const mergedReminders = mergeArrayById(existingDb.courseReminders, state.courseReminders);
+          state.courseReminders =
+            mergedReminders.length > 1000 ? mergedReminders.slice(-1000) : mergedReminders;
+          const mergedExamReminders = mergeArrayById(existingDb.examReminders, state.examReminders);
+          state.examReminders = capLatestExamReminders(mergedExamReminders, MAX_EXAM_REMINDERS);
+
+          const existingJoinReqs = Array.isArray(existingDb.joinRequests) ? existingDb.joinRequests : [];
+          state.joinRequests = existingJoinReqs
+            .filter((r) => {
+              if (!isPlainObject(r)) return false;
+              const em = String(r.email || '').trim().toLowerCase();
+              return !em || !activeStudentEmails.has(em);
+            })
+            .map((r) => structuredClone(r));
+
+          const mergedJoinCodes = {};
+          if (isPlainObject(state.classJoinCodes)) {
+            for (const [k, v] of Object.entries(state.classJoinCodes)) {
+              if (!k || FORBIDDEN_KEYS.has(k) || !isPlainObject(v)) continue;
+              mergedJoinCodes[k] = structuredClone(v);
+            }
+          }
+          if (isPlainObject(existingDb.classJoinCodes)) {
+            for (const [k, v] of Object.entries(existingDb.classJoinCodes)) {
+              if (!k || FORBIDDEN_KEYS.has(k) || !isPlainObject(v)) continue;
+              mergedJoinCodes[k] = structuredClone(v);
+            }
+          }
+          state.classJoinCodes = mergedJoinCodes;
+
+          const mergedLoginReminders = mergeArrayById(existingDb.loginReminders, state.loginReminders);
+          state.loginReminders =
+            mergedLoginReminders.length > MAX_LOGIN_REMINDERS
+              ? mergedLoginReminders.slice(-MAX_LOGIN_REMINDERS)
+              : mergedLoginReminders;
+
+          if (!hasOwn(rawState, 'publicHtmlItems') || !Array.isArray(state.publicHtmlItems)) {
+            state.publicHtmlItems = Array.isArray(existingDb.publicHtmlItems)
+              ? structuredClone(existingDb.publicHtmlItems)
+              : [];
+          }
+
+          // Time-shortening guard on exams that already have >= 1 student submission
+          const teacherCodeUpper = String(existingTeacher.code || 'COMAI').trim().toUpperCase();
+          const examsWithStudentSubs = new Set();
+          for (const sub of Array.isArray(existingDb.submissions) ? existingDb.submissions : []) {
+            if (!isPlainObject(sub)) continue;
+            const exId = String(sub.examId || '').trim();
+            const sc = String(sub.studentCode || '').trim().toUpperCase();
+            if (exId && sc !== teacherCodeUpper) {
+              examsWithStudentSubs.add(exId);
+            }
+          }
+          const existingExamsById = new Map();
+          for (const ex of Array.isArray(existingDb.exams) ? existingDb.exams : []) {
+            if (isPlainObject(ex) && ex.id) {
+              existingExamsById.set(String(ex.id).trim(), ex);
+            }
+          }
+          if (Array.isArray(state.exams)) {
+            for (const ex of state.exams) {
+              if (!isPlainObject(ex) || !ex.id) continue;
+              const exId = String(ex.id).trim();
+              if (!examsWithStudentSubs.has(exId) || !existingExamsById.has(exId)) continue;
+              const prevEx = existingExamsById.get(exId);
+              const prevDur = Number(prevEx.durationMinutes);
+              const nextDur = Number(ex.durationMinutes);
+              if (Number.isFinite(prevDur) && prevDur > 0 && (!Number.isFinite(nextDur) || nextDur < prevDur)) {
+                ex.durationMinutes = prevEx.durationMinutes;
+              }
+              const prevCloseMs = parseDateTimeVNMs(prevEx.closeAt, 'end');
+              const nextCloseMs = parseDateTimeVNMs(ex.closeAt, 'end');
+              if (prevCloseMs !== null && nextCloseMs !== null && nextCloseMs < prevCloseMs) {
+                ex.closeAt = prevEx.closeAt;
+              }
+            }
+          }
+
+          delete state.classLeaderboard;
+          delete state.examLeaderboards;
+          delete state.examAttemptCounts;
+
+          const deletedStudentCodes = [];
+          for (const code of existingStudentCodes) {
+            if (!survivingCodes.has(code)) deletedStudentCodes.push(code);
+          }
+
+          return { replaceDb: state, deletedStudentCodes };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      for (const delCode of cas.result.deletedStudentCodes || []) {
+        await revokeUserSessions(env, 'student', delCode);
+      }
+      return res.json(200, { ok: true });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/upload') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const contentType = request.headers.get('Content-Type') || '';
+    let storedName = '';
+    try {
+      let origName = 'document.bin';
+      let b64 = '';
+      let byteLength = 0;
+
+      if (contentType.includes('application/json')) {
+        const parsed = await readJsonObject(request);
+        if (!parsed.ok) {
+          return res.json(400, { ok: false, error: 'Invalid JSON payload' });
+        }
+        const payload = parsed.payload;
+        origName = String(payload.filename || 'document.bin').trim();
+        let raw = payload.dataUrl || payload.base64 || '';
+        if (typeof raw !== 'string') {
+          return res.json(400, { ok: false, error: 'Invalid file payload' });
+        }
+        if (raw.startsWith('data:') && raw.includes(',')) {
+          raw = raw.slice(raw.indexOf(',') + 1);
+        }
+        const checked = validateAndPadBase64(raw);
+        if (!checked.ok) {
+          return res.json(400, { ok: false, error: 'Invalid base64 payload' });
+        }
+        if (!checked.b64 || checked.byteLength === 0) {
+          return res.json(400, { ok: false, error: 'Empty file data' });
+        }
+        b64 = checked.b64;
+        byteLength = checked.byteLength;
+      } else if (contentType.includes('multipart/form-data')) {
+        let formData;
+        try {
+          formData = await request.formData();
+        } catch {
+          return res.json(400, { ok: false, error: 'Invalid multipart form data' });
+        }
+        let uploadedFile = null;
+        for (const val of formData.values()) {
+          if (val && typeof val === 'object' && typeof val.arrayBuffer === 'function') {
+            uploadedFile = val;
+            break;
+          }
+        }
+        if (!uploadedFile) {
+          return res.json(400, { ok: false, error: 'No file part found' });
+        }
+        if (typeof uploadedFile.size === 'number' && uploadedFile.size > MAX_UPLOAD_BYTES) {
+          return res.json(413, { ok: false, error: 'File too large (max 15 MB)' });
+        }
+        origName = uploadedFile.name || 'upload.bin';
+        const buf = await uploadedFile.arrayBuffer();
+        byteLength = buf.byteLength;
+        if (byteLength === 0) {
+          return res.json(400, { ok: false, error: 'Empty file data' });
+        }
+        if (byteLength > MAX_UPLOAD_BYTES) {
+          return res.json(413, { ok: false, error: 'File too large (max 15 MB)' });
+        }
+        b64 = arrayBufferToBase64(buf);
+      } else {
+        return res.json(400, { ok: false, error: 'Unsupported Content-Type' });
+      }
+
+      if (byteLength > MAX_UPLOAD_BYTES) {
+        return res.json(413, { ok: false, error: 'File too large (max 15 MB)' });
+      }
+      if (!isAllowedUploadExtension(origName)) {
+        return res.json(400, { ok: false, error: 'Định dạng tệp không được hỗ trợ tải lên.' });
+      }
+
+      const safeName = sanitizeFilename(origName);
+      const now = Date.now();
+      storedName = `${now}_${randomHex(4)}_${safeName}`;
+      const resolvedType = guessContentType(origName);
+
+      await writeUploadToD1(env, storedName, resolvedType, b64, byteLength, now);
+
+      return res.json(200, {
+        ok: true,
+        url: `/uploads/${storedName}`,
+        filename: origName,
+        storedName,
+        size: byteLength,
+      });
+    } catch {
+      if (storedName) {
+        try {
+          await deleteUploadFromD1(env, storedName);
+        } catch {}
+      }
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi tải tệp lên. Vui lòng thử lại.' });
+    }
+  }
+
+  if (path === '/api/html-apps/upload-batch') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    const appKey = payload.appKey;
+    if (!isValidAppKey(appKey)) {
+      return res.json(400, { ok: false, error: 'appKey không hợp lệ.' });
+    }
+
+    const files = payload.files;
+    if (!Array.isArray(files) || files.length < 1 || files.length > 25) {
+      return res.json(400, { ok: false, error: 'Danh sách files phải có từ 1 đến 25 mục.' });
+    }
+
+    const preparedMap = new Map();
+    let totalBatchBytes = 0;
+    for (const item of files) {
+      if (!isPlainObject(item)) {
+        return res.json(400, { ok: false, error: 'Mục file không hợp lệ.' });
+      }
+      const relPath = normalizeBundlePath(item.path);
+      if (!relPath) {
+        return res.json(400, { ok: false, error: 'Đường dẫn file trong gói không hợp lệ.' });
+      }
+      if (isBlockedAppExtension(relPath)) {
+        return res.json(400, { ok: false, error: 'Loại file không được phép trong gói ứng dụng' });
+      }
+      if (typeof item.base64 !== 'string') {
+        return res.json(400, { ok: false, error: 'Thiếu dữ liệu base64.' });
+      }
+
+      const stripped = item.base64.trimStart().replace(/^data:[^,]*;base64,/i, '');
+      const checked = validateAndPadBase64(stripped);
+      if (!checked.ok) {
+        return res.json(400, { ok: false, error: 'Dữ liệu base64 không hợp lệ.' });
+      }
+      if (checked.byteLength > MAX_APP_FILE_BYTES) {
+        return res.json(413, { ok: false, error: 'File vượt quá giới hạn 10 MB.' });
+      }
+      totalBatchBytes += checked.byteLength;
+      if (totalBatchBytes > MAX_APP_BATCH_BYTES) {
+        return res.json(413, { ok: false, error: 'Tổng dung lượng gói tải lên vượt quá giới hạn 20 MB.' });
+      }
+
+      const resolvedType = guessContentType(relPath);
+      preparedMap.set(relPath, {
+        storedName: `app/${appKey}/${relPath}`,
+        resolvedType,
+        cleanB64: checked.b64,
+        byteLength: checked.byteLength,
+      });
+    }
+
+    const now = Date.now();
+    const isReset = payload.reset === true;
+    const appPrefix = `app/${appKey}/`;
+    const appUpper = prefixUpperBound(appPrefix);
+
+    try {
+      if (isReset) {
+        await env.DB.prepare(
+          'DELETE FROM uploads WHERE name >= ? AND name < ? AND substr(name, 1, ?) = ?'
+        )
+          .bind(appPrefix, appUpper, appPrefix.length, appPrefix)
+          .run();
+      }
+
+      const ops = [];
+      for (const entry of preparedMap.values()) {
+        const { storedName, resolvedType, cleanB64, byteLength } = entry;
+        if (!isReset) {
+          const chunkPrefix = `${storedName}#chunk_`;
+          const chunkUpper = prefixUpperBound(chunkPrefix);
+          ops.push({
+            stmt: env.DB.prepare(
+              'DELETE FROM uploads WHERE name = ? OR (name >= ? AND name < ? AND substr(name, 1, ?) = ?)'
+            ).bind(storedName, chunkPrefix, chunkUpper, chunkPrefix.length, chunkPrefix),
+            estChars: 128,
+          });
+        }
+
+        if (cleanB64.length <= CHUNK_SIZE) {
+          ops.push({
+            stmt: env.DB.prepare(
+              'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+            ).bind(storedName, resolvedType, cleanB64, byteLength, now),
+            estChars: cleanB64.length,
+          });
+        } else {
+          const totalChunks = Math.ceil(cleanB64.length / CHUNK_SIZE);
+          for (let i = 0; i < totalChunks; i += 1) {
+            const chunkB64 = cleanB64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+            const chunkPad = chunkB64.endsWith('==') ? 2 : chunkB64.endsWith('=') ? 1 : 0;
+            const chunkBytes = Math.max(0, Math.floor((chunkB64.length * 3) / 4) - chunkPad);
+            ops.push({
+              stmt: env.DB.prepare(
+                'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+              ).bind(`${storedName}#chunk_${i}`, resolvedType, chunkB64, chunkBytes, now),
+              estChars: chunkB64.length,
+            });
+          }
+          // Header row written LAST after all chunks
+          ops.push({
+            stmt: env.DB.prepare(
+              'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+            ).bind(storedName, resolvedType, `__CHUNKED__:${totalChunks}`, byteLength, now),
+            estChars: 64,
+          });
+        }
+      }
+
+      await flushByteBudgetedBatch(env, ops);
+
+      return res.json(200, {
+        ok: true,
+        appKey,
+        savedCount: preparedMap.size,
+        baseUrl: `/html-apps/${appKey}/`,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi lưu gói ứng dụng.' });
+    }
+  }
+
+  if (path === '/api/public-html/save') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    if (typeof payload.title !== 'string') {
+      return res.json(400, { ok: false, error: 'Tiêu đề không được để trống.' });
+    }
+    const title = payload.title.trim().slice(0, 160);
+    if (!title) {
+      return res.json(400, { ok: false, error: 'Tiêu đề không được để trống.' });
+    }
+
+    const fileCheck = validatePublicHtmlFileAndAppKey(payload.file, payload.appKey);
+    if (!fileCheck.ok) {
+      return res.json(400, { ok: false, error: fileCheck.error });
+    }
+
+    const category = normalizePublicHtmlCategory(payload.category);
+    const categoryLabel = getPublicHtmlCategoryLabel(category);
+    const tone = normalizePublicHtmlTone(payload.tone, category);
+    const cover = normalizePublicHtmlCover(payload.cover, category);
+    const summary = String(payload.summary || '').trim().slice(0, 320);
+    const tags = normalizePublicHtmlTags(payload.tags);
+    const fileName = derivePublicHtmlFileName(payload.fileName, fileCheck.file);
+    const fileSize = String(payload.fileSize || '').trim().slice(0, 40);
+    const reqId = String(payload.id || '').trim();
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const items = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
+          const existingIdx = reqId
+            ? items.findIndex((it) => isPlainObject(it) && String(it.id || '').trim() === reqId)
+            : -1;
+
+          const nowMs = Date.now();
+          let oldAppKey = '';
+          let itemId = '';
+          let createdAtMs = nowMs;
+          let createdAt = '';
+
+          if (existingIdx >= 0) {
+            const existingItem = items[existingIdx];
+            oldAppKey = extractItemAppKey(existingItem);
+            itemId = String(existingItem.id || '').trim();
+            const rawMs = existingItem.createdAtMs;
+            createdAtMs =
+              typeof rawMs === 'number' && Number.isFinite(rawMs) && rawMs > 0
+                ? Math.trunc(rawMs)
+                : nowMs;
+            createdAt =
+              String(existingItem.createdAt || '').trim() || formatPublicHtmlCreatedAtVN(createdAtMs);
+          } else {
+            itemId = `pub-html-${nowMs}-${randomHex(3)}`;
+            createdAtMs = nowMs;
+            createdAt = formatPublicHtmlCreatedAtVN(nowMs);
+          }
+
+          const savedItem = {
+            id: itemId,
+            title,
+            category,
+            categoryLabel,
+            status: 'live',
+            tone,
+            file: fileCheck.file,
+            appKey: fileCheck.appKey,
+            fileName,
+            fileSize,
+            cover,
+            summary,
+            tags,
+            createdAt,
+            createdAtMs,
+          };
+
+          const nextItems = items.slice();
+          if (existingIdx >= 0) {
+            nextItems[existingIdx] = savedItem;
+          } else {
+            nextItems.push(savedItem);
+          }
+
+          const sortedItems = sortPublicHtmlItemsDesc(nextItems);
+          db.publicHtmlItems = sortedItems;
+
+          const oldAppKeyToDelete =
+            oldAppKey && oldAppKey !== fileCheck.appKey && !isAppKeyReferencedInDb(db, oldAppKey)
+              ? oldAppKey
+              : '';
+
+          return { savedItem, sortedItems, oldAppKeyToDelete };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      if (cas.result.oldAppKeyToDelete) {
+        try {
+          await deleteHtmlAppBundleFromD1(env, cas.result.oldAppKeyToDelete);
+        } catch {}
+      }
+
+      return res.json(200, {
+        ok: true,
+        item: cas.result.savedItem,
+        items: cas.result.sortedItems,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/public-html/delete') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+
+    const targetId = String(parsed.payload.id || '').trim();
+    if (!targetId) {
+      return res.json(400, { ok: false, error: 'Thiếu mã mục HTML (id).' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const items = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
+          let targetItem = null;
+          const nextItems = [];
+          for (const it of items) {
+            if (!targetItem && isPlainObject(it) && String(it.id || '').trim() === targetId) {
+              targetItem = it;
+              continue;
+            }
+            if (isPlainObject(it)) {
+              nextItems.push(it);
+            }
+          }
+
+          if (!targetItem) {
+            return {
+              abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy mục HTML.' }),
+            };
+          }
+
+          const oldAppKey = extractItemAppKey(targetItem);
+          const sortedItems = sortPublicHtmlItemsDesc(nextItems);
+          db.publicHtmlItems = sortedItems;
+
+          const oldAppKeyToDelete =
+            oldAppKey && !isAppKeyReferencedInDb(db, oldAppKey) ? oldAppKey : '';
+
+          return { sortedItems, oldAppKeyToDelete };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      if (cas.result.oldAppKeyToDelete) {
+        try {
+          await deleteHtmlAppBundleFromD1(env, cas.result.oldAppKeyToDelete);
+        } catch {}
+      }
+
+      return res.json(200, {
+        ok: true,
+        deletedId: targetId,
+        items: cas.result.sortedItems,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/html-apps/delete') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+
+    const appKey = parsed.payload.appKey;
+    if (!isValidAppKey(appKey)) {
+      return res.json(400, { ok: false, error: 'appKey không hợp lệ.' });
+    }
+
+    try {
+      await deleteHtmlAppBundleFromD1(env, appKey);
+      return res.json(200, { ok: true });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi xóa gói ứng dụng.' });
+    }
+  }
+
+  return res.json(404, { ok: false, error: 'Endpoint not found' });
+}

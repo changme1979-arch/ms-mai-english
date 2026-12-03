@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Ms. Mai Huynh English — Cổng Học Tập &amp; Bảng Điều Khiển</title>
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" />
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      color: #1c244b;
+      background-color: #eef4fb;
+    }
+    a { color: #b31b21; text-decoration: none; }
+    a:hover { color: #8e1419; }
+    .dc-hero-bg {
+      background-image: url('/_blob/d36a866ac637ec63dd7f33a346670a8a');
+      background-size: cover;
+      background-position: center center;
+      background-repeat: no-repeat;
+    }
+    .dc-hero-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .dc-hero-grid {
+        grid-template-columns: minmax(0, 4.9fr) minmax(0, 4.1fr) minmax(0, 3fr);
+      }
+    }
+    .dc-dash-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+    }
+    .dc-dash-main {
+      flex: 999 1 560px;
+      min-width: 0;
+    }
+  </style>
+</helmet>
+
+<div style="min-height: 100%; background: linear-gradient(180deg, #b8d7f6 0%, #dbeafe 42%, #eef4fb 100%); font-family: 'Be Vietnam Pro', system-ui, sans-serif; color: #1c244b; box-sizing: border-box;">
+  <!-- Top Navigation -->
+  <header style="background-color: #fafcff; border-bottom: 1px solid #d9e4f1; box-shadow: 0 4px 16px -4px rgba(28, 36, 75, 0.08);">
+    <div style="max-width: 1152px; margin: 0 auto; padding: 0 24px; min-height: 64px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+      <div style="display: flex; align-items: center; gap: 10px; white-space: nowrap;">
+        <svg viewBox="0 0 32 32" fill="none" style="width: 30px; height: 30px; color: {{accent}};" aria-hidden="true">
+          <path d="M4 7.5C4 6.12 5.12 5 6.5 5H13.5C14.88 5 16 6.12 16 7.5V26C16 24.9 15.1 24 14 24H6.5C5.12 24 4 22.88 4 21.5V7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+          <path d="M28 7.5C28 6.12 26.88 5 25.5 5H18.5C17.12 5 16 6.12 16 7.5V26C16 24.9 16.9 24 18 24H25.5C26.88 24 28 22.88 28 21.5V7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+          <path d="M12.5 11.5V17.5M12.5 11.5L16 14L19.5 11.5M19.5 11.5V17.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div>
+          <div style="font-size: 15px; font-weight: 800; color: #1c244b; line-height: 1.2;">Ms. Mai Huynh</div>
+          <div style="font-size: 11px; font-weight: 600; color: #475569; line-height: 1.2;">English Class</div>
+        </div>
+      </div>
+
+      <nav aria-label="Menu chính" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px;">
+        <sc-for list="{{tabs}}" as="tab" hint-placeholder-count="5">
+          <button type="button" onClick="{{tab.select}}" style="{{tab.navStyle}}">
+            <span>{{tab.label}}</span>
+          </button>
+        </sc-for>
+      </nav>
+
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <a href="TeacherPortal.dc.html" style="padding: 8px 14px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; font-size: 12px; font-weight: 600;">Quản lý lớp (Cô Mai)</a>
+        <span style="padding: 8px 16px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 12px; font-weight: 700;">HS12A1-023</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero 3-Zone Stage (Left copy + Center Login + Clear Right Schoolhouse) -->
+  <section class="dc-hero-bg" style="padding: 32px 24px 36px 24px;">
+    <div class="dc-hero-grid" style="max-width: 1152px; margin: 0 auto;">
+      <!-- Left Upper Sky Zone -->
+      <div style="display: flex; flex-direction: column; gap: 14px; padding-top: 8px; padding-bottom: 48px;">
+        <h1 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 40px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: #1c244b;">
+          Chào mừng các em học sinh đến với lớp học của <span style="color: {{accent}};">cô Mai</span>
+        </h1>
+        <p style="margin: 0; font-size: 16px; font-weight: 500; color: #1e293b;">
+          Tri thức là chìa khóa mở ra tương lai.
+        </p>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; padding-top: 4px;">
+          <a href="ExamRoom.dc.html" style="display: inline-flex; align-items: center; padding: 10px 22px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 14px; font-weight: 700; box-shadow: 0 8px 18px -6px rgba(142, 20, 25, 0.34);">
+            Bắt đầu học ngay
+          </a>
+        </div>
+
+        <div style="display: inline-flex; flex-direction: column; gap: 8px; background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 16px; padding: 10px 14px; box-shadow: 0 8px 20px -8px rgba(28, 36, 75, 0.1); align-self: flex-start;">
+          <div style="font-size: 11px; font-weight: 600; color: #475569;">Chuyển nhanh tài khoản mẫu để thử web:</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <span style="padding: 4px 10px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 11px; font-weight: 700;">HS An (HS12A1-023)</span>
+            <span style="padding: 4px 10px; border-radius: 9999px; background-color: #ffffff; border: 1px solid #cbd5e1; color: #334155; font-size: 11px; font-weight: 600;">HS Minh Anh</span>
+            <a href="TeacherPortal.dc.html" style="padding: 4px 10px; border-radius: 9999px; background-color: #1e293b; color: #ffffff; font-size: 11px; font-weight: 600;">Cô Mai (Quản trị)</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Login Card -->
+      <sc-if value="{{showLoginGate}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; justify-content: center;">
+          <div style="width: 100%; max-width: 356px; background-color: #ffffff; border-radius: 24px; padding: 22px; box-shadow: 0 14px 22px -10px rgba(28, 36, 75, 0.16); box-sizing: border-box;">
+            <div style="text-align: center; margin-bottom: 12px;">
+              <div style="font-size: 12px; font-weight: 800; color: #1c244b;">Ms. Mai Huynh English</div>
+              <h2 style="margin: 6px 0 2px 0; font-size: 20px; font-weight: 700; color: #1c244b;">Đăng nhập</h2>
+              <p style="margin: 0; font-size: 12px; color: #475569;">Dành cho học sinh lớp cô Mai.</p>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+              <button type="button" style="width: 100%; padding: 8px 14px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #1c244b; font-size: 13px; font-weight: 600; cursor: pointer;">
+                Tiếp tục với Google
+              </button>
+              <button type="button" style="width: 100%; padding: 8px 14px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #1c244b; font-size: 13px; font-weight: 600; cursor: pointer;">
+                Tiếp tục với Facebook
+              </button>
+            </div>
+
+            <div style="font-size: 11px; color: #475569; text-align: center; margin: 10px 0;">Hoặc đăng nhập bằng mã học sinh</div>
+
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <div>
+                <label for="dc-stu-code" style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Mã học sinh</label>
+                <input id="dc-stu-code" type="text" value="HS12A1-023" style="width: 100%; padding: 9px 14px; border-radius: 9999px; border: 1.5px solid #d9e4f1; background-color: #eef4fb; font-size: 13px; color: #1c244b; box-sizing: border-box;" />
+              </div>
+              <div>
+                <label for="dc-stu-pass" style="display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 4px;">Mật khẩu</label>
+                <input id="dc-stu-pass" type="password" value="123456" style="width: 100%; padding: 9px 14px; border-radius: 9999px; border: 1.5px solid #d9e4f1; background-color: #eef4fb; font-size: 13px; color: #1c244b; box-sizing: border-box;" />
+              </div>
+              <button type="button" style="width: 100%; padding: 10px; border-radius: 9999px; border: none; background-color: {{accent}}; color: #ffffff; font-size: 14px; font-weight: 700; cursor: pointer;">
+                Đăng nhập
+              </button>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- Open Right Scenic Column for Clock-Tower Schoolhouse -->
+      <div aria-hidden="true" style="min-height: 20px;"></div>
+    </div>
+  </section>
+
+  <!-- Student Dashboard Shell -->
+  <main style="max-width: 1152px; margin: 0 auto; padding: 20px 24px 48px 24px;">
+    <div class="dc-dash-row" style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 24px; box-shadow: 0 14px 22px -10px rgba(28, 36, 75, 0.16); overflow: hidden;">
+      <!-- Crimson Sidebar -->
+      <aside style="width: 240px; flex: 1 1 220px; background: linear-gradient(180deg, #a31c22 0%, #7c1419 100%); color: #ffffff; padding: 22px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box;">
+        <div>
+          <div style="padding-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.18); margin-bottom: 16px;">
+            <div style="font-size: 14px; font-weight: 800;">Ms. Mai Huynh</div>
+            <div style="font-size: 11px; opacity: 0.85;">English Class</div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <sc-for list="{{tabs}}" as="tab" hint-placeholder-count="5">
+              <button type="button" onClick="{{tab.select}}" style="{{tab.sideStyle}}">
+                <span>{{tab.label}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.18);">
+          <div style="font-size: 11px; opacity: 0.85;">Đang đăng nhập</div>
+          <div style="font-size: 14px; font-weight: 700; margin-top: 2px;">Nguyễn Văn An</div>
+          <div style="font-size: 11px; opacity: 0.85;">HS12A1-023 | Lớp 12A1</div>
+        </div>
+      </aside>
+
+      <!-- Main Porcelain Stage -->
+      <div class="dc-dash-main" style="background-color: #eef4fb; padding: {{panelPadding}}; box-sizing: border-box;">
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 20px;">
+          <div>
+            <h2 style="margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: 28px; font-weight: 800; color: #8e1419;">
+              Xin chào, Nguyễn Văn An
+            </h2>
+            <p style="margin: 4px 0 0 0; font-size: 14px; color: #475569;">Chúc các em học tập thật tốt!</p>
+          </div>
+          <span style="padding: 6px 14px; border-radius: 9999px; background-color: #fff1f2; border: 1px solid #fecdd3; font-size: 12px; font-weight: 700; color: {{accent}};">
+            Lớp 12A1 · HS12A1-023
+          </span>
+        </div>
+
+        <!-- 3 Stat Cards -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 14px; margin-bottom: 22px;">
+          <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 18px;">
+            <div style="font-size: 28px; font-weight: 800; color: #1c244b; font-variant-numeric: tabular-nums;">3</div>
+            <div style="font-size: 13px; color: #475569; margin-top: 4px;">Khóa học</div>
+          </div>
+          <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 18px;">
+            <div style="font-size: 28px; font-weight: 800; color: #1c244b; font-variant-numeric: tabular-nums;">14</div>
+            <div style="font-size: 13px; color: #475569; margin-top: 4px;">Đề thi</div>
+          </div>
+          <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 18px;">
+            <div style="font-size: 28px; font-weight: 800; color: #1c244b; font-variant-numeric: tabular-nums;">7,2</div>
+            <div style="font-size: 13px; color: #475569; margin-top: 4px;">Điểm trung bình</div>
+          </div>
+        </div>
+
+        <!-- Dynamic Tab Content -->
+        <sc-if value="{{isHome}}" hint-placeholder-val="{{true}}">
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+              <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: #8e1419;">Danh sách khóa học</h3>
+              <button type="button" onClick="{{goCourses}}" style="padding: 6px 14px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer;">Xem tất cả</button>
+            </div>
+            <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;">
+              <div style="display: flex; align-items: center; gap: 14px;">
+                <img src="/_blob/8d71695ab31c40a104a8454258170e67" alt="Khóa học Ngữ pháp Tiếng Anh Cơ bản" style="width: 112px; height: 64px; border-radius: 12px; object-fit: cover;" />
+                <div>
+                  <div style="font-size: 16px; font-weight: 800; color: #1c244b;">Ngữ pháp Tiếng Anh Cơ bản</div>
+                  <div style="font-size: 13px; color: #475569; margin-top: 2px;">Ôn tập ngữ pháp từ cơ bản đến nâng cao</div>
+                </div>
+              </div>
+              <button type="button" onClick="{{goCourses}}" style="padding: 10px 20px; border-radius: 9999px; border: none; background-color: {{accent}}; color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;">Học ngay</button>
+            </div>
+
+            <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 16px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+              <div>
+                <div style="font-size: 12px; font-weight: 700; color: {{accent}};">Bài tập và đề thi mới từ Cô Mai</div>
+                <div style="font-size: 15px; font-weight: 700; color: #1c244b; margin-top: 2px;">Đề kiểm tra nhanh: Mệnh đề quan hệ &amp; Câu điều kiện</div>
+                <div style="font-size: 12px; color: #475569; margin-top: 4px; font-variant-numeric: tabular-nums;">3 câu hỏi / 15 phút</div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <button type="button" onClick="{{goMaterials}}" style="padding: 8px 14px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer;">Kho tài liệu (4)</button>
+                <a href="ExamRoom.dc.html" style="padding: 8px 16px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 12px; font-weight: 700;">Làm đề ngay</a>
+              </div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isOtherTab}}" hint-placeholder-val="{{false}}">
+          <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 20px;">
+            <h3 style="margin: 0 0 8px 0; font-size: 18px; font-weight: 800; color: #8e1419;">{{activeTabTitle}}</h3>
+            <p style="margin: 0 0 14px 0; font-size: 14px; color: #475569;">{{activeTabDesc}}</p>
+            <a href="ExamRoom.dc.html" style="display: inline-flex; padding: 8px 18px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 13px; font-weight: 700;">Mở phòng luyện đề tương tác</a>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </main>
+
+  <footer style="background-color: #fafcff; border-top: 1px solid #d9e4f1; color: #475569; padding: 18px 24px; font-size: 12px;">
+    <div style="max-width: 1152px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;">
+      <span>Ms. Mai Huynh English: Cổng học tập nội bộ lớp Tiếng Anh Cô Mai Huỳnh.</span>
+      <span>Hỗ trợ học sinh lớp 10, 11, 12 luyện đề và ôn tập trực tuyến.</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#b31b21","options":["#b31b21","#8e1419","#1c244b","#0f766e"]},"showLoginGate":{"editor":"boolean","default":true},"density":{"editor":"enum","default":"thoang","options":["gon","thoang"]},"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { activeTab: 'home' };
+  }
+  renderVals() {
+    var accent = this.props.accent ?? '#b31b21';
+    var showLoginGate = this.props.showLoginGate ?? true;
+    var density = this.props.density ?? 'thoang';
+    var active = this.state.activeTab;
+    var defs = [
+      { key: 'home', label: 'Trang chủ', title: 'Tổng quan Học tập', desc: 'Theo dõi tiến độ khóa học và đề thi mới nhất.' },
+      { key: 'materials', label: 'Tài liệu', title: 'Kho Tài liệu Tiếng Anh', desc: 'Tổng hợp file PDF, Word, Listening Audio theo từng chuyên đề.' },
+      { key: 'exams', label: 'Đề thi', title: 'Phòng Luyện Đề Trực Tuyến', desc: 'Làm đề trắc nghiệm chuẩn và đề PDF kèm phiếu tô OMR tự chấm.' },
+      { key: 'courses', label: 'Khóa học', title: 'Lộ trình Khóa học Lớp Cô Mai', desc: 'Ngữ pháp cơ bản đến luyện đề chuyên sâu khối 10, 11, 12.' },
+      { key: 'results', label: 'Kết quả', title: 'Bảng Kết quả Học tập', desc: 'Lưu lịch sử điểm từng bài thi và điểm trung bình tích lũy.' }
+    ];
+    var self = this;
+    var tabs = defs.map(function (d) {
+      var isAct = d.key === active;
+      return {
+        key: d.key,
+        label: d.label,
+        select: function () { self.setState({ activeTab: d.key }); },
+        navStyle: isAct
+          ? 'padding: 8px 12px; border: none; border-bottom: 2px solid ' + accent + '; background: transparent; color: ' + accent + '; font-size: 14px; font-weight: 700; cursor: pointer;'
+          : 'padding: 8px 12px; border: none; background: transparent; color: #334155; font-size: 14px; font-weight: 500; cursor: pointer;',
+        sideStyle: isAct
+          ? 'padding: 10px 14px; border-radius: 12px; border: none; background: rgba(255,255,255,0.22); color: #ffffff; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer;'
+          : 'padding: 10px 14px; border-radius: 12px; border: none; background: transparent; color: rgba(255,255,255,0.88); font-size: 14px; font-weight: 500; text-align: left; cursor: pointer;'
+      };
+    });
+    var activeItem = defs.find(function (d) { return d.key === active; }) || defs[0];
+    return {
+      accent: accent,
+      showLoginGate: showLoginGate,
+      panelPadding: density === 'gon' ? '20px' : '28px',
+      tabs: tabs,
+      isHome: active === 'home',
+      isOtherTab: active !== 'home',
+      activeTabTitle: activeItem.title,
+      activeTabDesc: activeItem.desc,
+      goCourses: function () { self.setState({ activeTab: 'courses' }); },
+      goMaterials: function () { self.setState({ activeTab: 'materials' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

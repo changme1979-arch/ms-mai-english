@@ -1,0 +1,607 @@
+/* ==========================================================================
+   Ms. Mai Huynh English — Interactive HTML Docs & Games Hub (js/html-hub.js)
+   Extensible catalog renderer for [data-html-hub] + Live Viewer Modal.
+   ========================================================================== */
+
+(() => {
+  'use strict';
+
+  /* ========================================================================
+     DANH MỤC MẶC ĐỊNH TRỐNG (dữ liệu hiển thị hoàn toàn từ /api/public/html-library).
+     ======================================================================== */
+  const DEFAULT_HTML_LIBRARY_ITEMS = [];
+
+  const ALLOWED_COVERS = new Set([
+    '/assets/card-html-game.svg',
+    '/assets/card-sky-emerald-pattern.svg',
+    '/assets/card-gold-orange-pattern.svg',
+    '/assets/card-pink-plum-pattern.svg'
+  ]);
+
+  const DEFAULT_COVER_BY_CATEGORY = {
+    game: 'assets/card-html-game.svg',
+    doc: 'assets/card-sky-emerald-pattern.svg'
+  };
+
+  const ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
+
+  let htmlLibraryItems = DEFAULT_HTML_LIBRARY_ITEMS.slice();
+
+  // Expose catalog for easy inspection or extensions
+  window.DEFAULT_HTML_LIBRARY_ITEMS = DEFAULT_HTML_LIBRARY_ITEMS;
+  window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
+
+  const FILTERS = [
+    { key: 'all', label: 'Tất cả' },
+    { key: 'game', label: 'Game vui HTML' },
+    { key: 'doc', label: 'Tài liệu HTML' }
+  ];
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function hasUnsafeUrlChars(str) {
+    return (
+      !str ||
+      /^\/\//.test(str) ||
+      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(str) ||
+      str.includes('\\') ||
+      str.includes('..') ||
+      /[\x00-\x1f]/.test(str)
+    );
+  }
+
+  function normalizeSafeCover(rawCover, category) {
+    const fallback = DEFAULT_COVER_BY_CATEGORY[category === 'game' ? 'game' : 'doc'];
+    const str = String(rawCover || '').trim();
+    if (hasUnsafeUrlChars(str)) return fallback;
+    const canonical = '/' + str.replace(/^\/+/, '');
+    if (!ALLOWED_COVERS.has(canonical)) return fallback;
+    return str.startsWith('/') ? canonical : canonical.slice(1);
+  }
+
+  function normalizeSafeFileUrl(rawFile) {
+    const str = String(rawFile || '').trim();
+    if (hasUnsafeUrlChars(str)) return '';
+    const canonical = '/' + str.replace(/^\/+/, '');
+    if (!canonical.startsWith('/html-apps/') && !canonical.startsWith('/html-docs/')) {
+      return '';
+    }
+    return str.startsWith('/') ? canonical : canonical.slice(1);
+  }
+
+  function getDownloadFilename(item) {
+    const rawCandidate =
+      (item && item.fileName ? String(item.fileName).trim() : '') ||
+      (item && item.file ? String(item.file).split('?')[0].split('#')[0].split('/').pop() : '') ||
+      `${(item && item.id) || 'tai-lieu'}.html`;
+    const base = rawCandidate
+      .split(/[\\/]/)
+      .pop()
+      .replace(/[\x00-\x1f<>:"/\\|?*]+/g, '-')
+      .replace(/^\.+/, '')
+      .trim();
+    const fallbackId = String((item && item.id) || 'tai-lieu').replace(/[^a-zA-Z0-9_-]/g, '-') || 'tai-lieu';
+    const safeBase = base || fallbackId;
+    return /\.(html|htm)$/i.test(safeBase) ? safeBase : `${safeBase}.html`;
+  }
+
+  function normalizeLibraryItem(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id || '').trim();
+    if (!id) return null;
+    const category = raw.category === 'game' ? 'game' : 'doc';
+    const status = raw.status === 'soon' ? 'soon' : 'live';
+    const file = normalizeSafeFileUrl(raw.file);
+    if (status === 'live' && !file) return null;
+    const tone = ALLOWED_TONES.has(raw.tone)
+      ? raw.tone
+      : category === 'game'
+        ? 'crimson'
+        : 'cobalt';
+    const categoryLabel =
+      String(raw.categoryLabel || '').trim() ||
+      (category === 'game' ? 'Game vui HTML' : 'Tài liệu HTML');
+    const title = String(raw.title || '').trim() || 'Tài liệu HTML';
+    const summary = String(raw.summary || '').trim();
+    const cover = normalizeSafeCover(raw.cover, category);
+    const fileName = String(raw.fileName || '').trim();
+    const fileSize = String(raw.fileSize || '').trim();
+    const tags = Array.isArray(raw.tags)
+      ? raw.tags.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 8)
+      : [];
+    const createdAtMs = Number(raw.createdAtMs) || 0;
+    const createdAt = String(raw.createdAt || '').trim();
+
+    return {
+      id,
+      title,
+      category,
+      categoryLabel,
+      status,
+      tone,
+      file,
+      fileName,
+      fileSize,
+      cover,
+      summary,
+      tags,
+      createdAt,
+      createdAtMs
+    };
+  }
+
+  function mergeLibraryItems(dynamicItems) {
+    const seenIds = new Set();
+    const normalizedDynamic = (Array.isArray(dynamicItems) ? dynamicItems : [])
+      .map(normalizeLibraryItem)
+      .filter(Boolean)
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+    const dynamicList = [];
+    for (const item of normalizedDynamic) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      dynamicList.push(item);
+    }
+
+    const builtInLive = [];
+    const builtInSoon = [];
+    for (const item of DEFAULT_HTML_LIBRARY_ITEMS) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      if (item.status === 'soon') {
+        builtInSoon.push(item);
+      } else {
+        builtInLive.push(item);
+      }
+    }
+
+    return [...dynamicList, ...builtInLive, ...builtInSoon];
+  }
+
+  function normalizeText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd');
+  }
+
+  function matchesFilter(item, filterKey) {
+    if (filterKey === 'all') return true;
+    if (filterKey === 'soon') return item.status === 'soon';
+    return item.category === filterKey;
+  }
+
+  function matchesQuery(item, query) {
+    if (!query) return true;
+    const q = normalizeText(query.trim());
+    if (!q) return true;
+    const haystack = normalizeText(
+      [item.title, item.categoryLabel, item.summary, ...(item.tags || [])].join(' ')
+    );
+    return haystack.includes(q);
+  }
+
+  function renderHandCutButton(label, variantClass, attrs = '') {
+    return `
+      <button type="button" class="hd-btn ${variantClass}" ${attrs}>
+        <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
+        </svg>
+        <span class="hd-btn-label">${escapeHtml(label)}</span>
+      </button>
+    `;
+  }
+
+  function getMotionTier() {
+    return document.documentElement.dataset.motion || window.hdMotionTier || 'full';
+  }
+
+  function renderCard(item, index = 0, animateEntry = false) {
+    const tone = ALLOWED_TONES.has(item.tone) ? item.tone : 'cobalt';
+    const safeCover = normalizeSafeCover(item.cover, item.category);
+    const safeFile = normalizeSafeFileUrl(item.file);
+    const isLive = item.status === 'live' && Boolean(safeFile);
+    const tier = getMotionTier();
+    const enterClass = animateEntry ? ' hd-card-enter' : '';
+    const enterStyle = animateEntry
+      ? ` style="animation-delay:${tier === 'full' ? Math.min(index, 6) * 45 : 0}ms"`
+      : '';
+
+    if (isLive) {
+      const actionLabel = item.category === 'game' ? 'Mở chơi ngay' : 'Xem ngay';
+      const btnVariant = tone === 'emerald' ? 'hd-btn--moss' : tone === 'cobalt' ? 'hd-btn--cobalt' : 'hd-btn--crimson';
+      const statusText = item.category === 'game' ? 'Chơi trực tiếp · HTML5' : 'Mở xem · HTML5';
+      const filename = getDownloadFilename({ ...item, file: safeFile });
+      const tags = Array.isArray(item.tags) ? item.tags : [];
+
+      return `
+        <article class="hd-html-card hd-html-card--live hd-html-card--${escapeHtml(tone)}${enterClass}"${enterStyle}>
+          <div class="hd-html-card-media">
+            <img src="${escapeHtml(safeCover)}" alt="${escapeHtml(item.title)}" width="600" height="450" loading="lazy">
+            <span class="hd-html-status-pill hd-html-status-pill--live">
+              <span class="hd-live-dot" aria-hidden="true"></span>
+              <span>${escapeHtml(statusText)}</span>
+            </span>
+          </div>
+          <div class="hd-html-card-body">
+            <div class="hd-html-card-top">
+              <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
+              <span class="hd-html-file-chip">.HTML</span>
+            </div>
+            <h3>${escapeHtml(item.title)}</h3>
+            <p>${escapeHtml(item.summary)}</p>
+            <div class="hd-html-tags">
+              ${tags.map((t) => `<span class="hd-peach-pill">${escapeHtml(t)}</span>`).join('')}
+            </div>
+            <div class="hd-html-actions">
+              ${renderHandCutButton(actionLabel, btnVariant, `data-open-html="${escapeHtml(item.id)}"`)}
+              <div class="hd-html-secondary-links">
+                <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener">Mở tab mới</a>
+                <a class="hd-html-link-pill hd-html-link-pill--download" href="${escapeHtml(safeFile)}" download="${escapeHtml(filename)}">Tải file .html</a>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    // Stylish Hatching Dragons editorial "Sắp ra mắt" slot card
+    return `
+      <article class="hd-html-card hd-html-card--soon hd-html-card--${escapeHtml(tone)}${enterClass}"${enterStyle}>
+        <div class="hd-editorial-frame hd-html-soon-frame">
+          <img class="hd-editorial-bg" src="${escapeHtml(safeCover)}" alt="" aria-hidden="true" width="600" height="450" loading="lazy">
+          <div class="hd-editorial-inner">
+            <div class="hd-editorial-top">
+              <span class="hd-editorial-kicker">${escapeHtml(item.categoryLabel)}</span>
+              <span class="hd-editorial-badge">Cô Mai</span>
+            </div>
+            <div class="hd-editorial-headline">${escapeHtml(item.title)}</div>
+            <div class="hd-editorial-pills">
+              <span class="hd-soon-badge">Sắp ra mắt</span>
+              <span class="hd-peach-pill">.HTML</span>
+            </div>
+          </div>
+        </div>
+        <div class="hd-html-card-body">
+          <div class="hd-html-card-top">
+            <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
+            <span class="hd-soon-badge">Sắp ra mắt</span>
+          </div>
+          <h3>${escapeHtml(item.title)}</h3>
+          <p>${escapeHtml(item.summary)}</p>
+          <div class="hd-html-soon-note">Cô Mai đang biên soạn — sẽ sớm mở tại đây.</div>
+        </div>
+      </article>
+    `;
+  }
+
+  /* ========================================================================
+     Live Interactive HTML Viewer Modal (<dialog id="hd-html-viewer">)
+     ======================================================================== */
+  function ensureViewerDialog() {
+    let dialog = document.getElementById('hd-html-viewer');
+    if (dialog) return dialog;
+
+    dialog = document.createElement('dialog');
+    dialog.id = 'hd-html-viewer';
+    dialog.className = 'hd-html-viewer';
+    dialog.setAttribute('aria-labelledby', 'hd-viewer-title');
+    dialog.innerHTML = `
+      <div class="hd-viewer-shell">
+        <header class="hd-viewer-bar">
+          <div class="hd-viewer-meta">
+            <span id="hd-viewer-category" class="hd-html-kicker">Game vui HTML</span>
+            <h2 id="hd-viewer-title">Trình xem tương tác HTML</h2>
+          </div>
+          <div class="hd-viewer-controls">
+            <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
+            <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
+            <a id="hd-viewer-download" class="hd-viewer-btn hd-viewer-btn--emerald" href="#" download>Tải file .html</a>
+            <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
+          </div>
+        </header>
+        <div class="hd-viewer-stage">
+          <iframe id="hd-viewer-frame" class="hd-viewer-frame" title="Nội dung tương tác HTML" src="about:blank"></iframe>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dialog);
+    return dialog;
+  }
+
+  function createViewerController() {
+    const dialog = ensureViewerDialog();
+    const shell = dialog.querySelector('.hd-viewer-shell');
+    const elTitle = dialog.querySelector('#hd-viewer-title');
+    const elCat = dialog.querySelector('#hd-viewer-category');
+    const btnFullscreen = dialog.querySelector('#hd-viewer-fullscreen');
+    const linkNewTab = dialog.querySelector('#hd-viewer-newtab');
+    const linkDownload = dialog.querySelector('#hd-viewer-download');
+    const btnClose = dialog.querySelector('#hd-viewer-close');
+    const iframe = dialog.querySelector('#hd-viewer-frame');
+
+    let lastTrigger = null;
+    let isClosing = false;
+    let closeTimer = null;
+
+    function syncFullscreenLabel() {
+      if (!btnFullscreen) return;
+      const isFs = Boolean(document.fullscreenElement) || dialog.classList.contains('is-expanded');
+      btnFullscreen.textContent = isFs ? 'Thu gọn' : 'Toàn màn hình';
+    }
+
+    function cleanupViewer() {
+      if (closeTimer) {
+        window.clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      isClosing = false;
+      dialog.classList.remove('is-open', 'is-closing', 'is-expanded');
+      if (iframe) iframe.src = 'about:blank';
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      syncFullscreenLabel();
+      if (lastTrigger && typeof lastTrigger.focus === 'function') {
+        lastTrigger.focus();
+      }
+      lastTrigger = null;
+    }
+
+    function closeViewer() {
+      if (!dialog.open || isClosing) return;
+      if (getMotionTier() === 'full') {
+        isClosing = true;
+        dialog.classList.remove('is-open');
+        dialog.classList.add('is-closing');
+        closeTimer = window.setTimeout(() => {
+          if (dialog.open) dialog.close();
+          else cleanupViewer();
+        }, 160);
+      } else {
+        dialog.close();
+      }
+    }
+
+    function openViewer(item, triggerEl) {
+      const safeFile = normalizeSafeFileUrl(item && item.file);
+      if (!item || !safeFile) return;
+      if (closeTimer) {
+        window.clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      isClosing = false;
+      lastTrigger = triggerEl || null;
+      const filename = getDownloadFilename({ ...item, file: safeFile });
+
+      if (elTitle) elTitle.textContent = item.title || '';
+      if (elCat) elCat.textContent = item.categoryLabel || '';
+      if (linkNewTab) linkNewTab.href = safeFile;
+      if (linkDownload) {
+        linkDownload.href = safeFile;
+        linkDownload.setAttribute('download', filename);
+      }
+      if (iframe) {
+        iframe.title = item.title || 'Nội dung tương tác HTML';
+        iframe.src = safeFile;
+      }
+
+      dialog.classList.remove('is-closing', 'is-open');
+      if (!dialog.open) dialog.showModal();
+      requestAnimationFrame(() => {
+        dialog.classList.add('is-open');
+      });
+      syncFullscreenLabel();
+      btnClose?.focus();
+    }
+
+    btnClose?.addEventListener('click', closeViewer);
+
+    btnFullscreen?.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+          dialog.classList.remove('is-expanded');
+        } else if (shell && shell.requestFullscreen) {
+          await shell.requestFullscreen();
+        } else {
+          dialog.classList.toggle('is-expanded');
+        }
+      } catch (_) {
+        dialog.classList.toggle('is-expanded');
+      }
+      syncFullscreenLabel();
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenLabel);
+
+    // Click on backdrop closes modal cleanly
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) closeViewer();
+    });
+
+    // Escape key triggers native 'close' event -> stop iframe audio/timers
+    dialog.addEventListener('close', cleanupViewer);
+
+    return { openViewer, closeViewer };
+  }
+
+  async function fetchPublicHtmlLibrary() {
+    try {
+      const response = await fetch('/api/public/html-library', { cache: 'no-store' });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (data && data.ok === true && Array.isArray(data.items)) {
+        return data.items;
+      }
+    } catch (_) {
+      // Static/offline fallback: keep DEFAULT_HTML_LIBRARY_ITEMS
+    }
+    return null;
+  }
+
+  /* ========================================================================
+     Mount Every [data-html-hub] Container
+     ======================================================================== */
+  function initHtmlHubs() {
+    const hubs = document.querySelectorAll('[data-html-hub]');
+    if (!hubs.length) return;
+
+    const libraryPromise = fetchPublicHtmlLibrary();
+    const viewer = createViewerController();
+    const hubControllers = [];
+
+    hubs.forEach((hub, hubIndex) => {
+      const mode = hub.dataset.hubMode || 'home';
+      const showSearch = mode === 'full';
+      let activeFilter = 'all';
+      let query = '';
+
+      const searchId = `hd-hub-search-${hubIndex + 1}`;
+      hub.classList.add('hd-html-hub');
+
+      hub.innerHTML = `
+        <div class="hd-hub-toolbar">
+          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi HTML">
+            ${FILTERS.map((f) => {
+              const count = htmlLibraryItems.filter((it) => matchesFilter(it, f.key)).length;
+              return `
+                <button type="button" class="hd-hub-filter-btn${f.key === 'all' ? ' is-active' : ''}" data-filter="${f.key}" aria-pressed="${f.key === 'all' ? 'true' : 'false'}">
+                  <span>${escapeHtml(f.label)}</span>
+                  <span class="hd-hub-count">${count}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${showSearch ? `
+            <div class="hd-hub-search">
+              <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game HTML</label>
+              <svg class="hd-hub-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+              </svg>
+              <input id="${searchId}" type="search" placeholder="Tìm game vui hoặc tài liệu HTML..." autocomplete="off">
+            </div>
+          ` : ''}
+        </div>
+        <div class="hd-hub-grid" data-hub-grid></div>
+      `;
+
+      const grid = hub.querySelector('[data-hub-grid]');
+      const filterBtns = hub.querySelectorAll('.hd-hub-filter-btn');
+      const searchInput = hub.querySelector(`#${searchId}`);
+
+      function updateCounts() {
+        filterBtns.forEach((btn) => {
+          const filterKey = btn.dataset.filter || 'all';
+          const countEl = btn.querySelector('.hd-hub-count');
+          if (countEl) {
+            countEl.textContent = String(
+              htmlLibraryItems.filter((it) => matchesFilter(it, filterKey)).length
+            );
+          }
+        });
+      }
+
+      function renderGrid(animateEntry = false) {
+        const filtered = htmlLibraryItems.filter(
+          (item) => matchesFilter(item, activeFilter) && matchesQuery(item, query)
+        );
+
+        if (htmlLibraryItems.length === 0) {
+          grid.innerHTML = `
+            <div class="hd-hub-empty hd-card-enter">
+              <p><strong>Kho Tài liệu &amp; Game HTML hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới cô Mai đăng tải sẽ hiển thị tự động ngay tại đây.</p>
+            </div>
+          `;
+          return;
+        }
+
+        if (!filtered.length) {
+          grid.innerHTML = `
+            <div class="hd-hub-empty hd-card-enter">
+              <p>Chưa tìm thấy mục phù hợp với từ khóa của bạn.</p>
+              <button type="button" class="hd-hub-filter-btn is-active" data-reset-hub>Xem tất cả mục HTML</button>
+            </div>
+          `;
+          return;
+        }
+
+        grid.innerHTML = filtered.map((item, idx) => renderCard(item, idx, animateEntry)).join('');
+        if (typeof window.hdObserveMotion === 'function') {
+          window.hdObserveMotion(grid);
+        }
+      }
+
+      filterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter || 'all';
+          filterBtns.forEach((b) => {
+            const active = b.dataset.filter === activeFilter;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          renderGrid(true);
+        });
+      });
+
+      searchInput?.addEventListener('input', () => {
+        query = searchInput.value;
+        renderGrid(true);
+      });
+
+      grid.addEventListener('click', (event) => {
+        const resetBtn = event.target.closest('[data-reset-hub]');
+        if (resetBtn) {
+          activeFilter = 'all';
+          query = '';
+          if (searchInput) searchInput.value = '';
+          filterBtns.forEach((b) => {
+            const active = b.dataset.filter === 'all';
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+          });
+          renderGrid(true);
+          return;
+        }
+
+        const openBtn = event.target.closest('[data-open-html]');
+        if (!openBtn) return;
+        const targetId = openBtn.dataset.openHtml;
+        const item = htmlLibraryItems.find((it) => it.id === targetId);
+        if (item) viewer.openViewer(item, openBtn);
+      });
+
+      renderGrid(false);
+      hubControllers.push({ updateCounts, renderGrid });
+    });
+
+    libraryPromise.then((dynamicItems) => {
+      if (!dynamicItems) return;
+      const merged = mergeLibraryItems(dynamicItems);
+      const changed = JSON.stringify(merged) !== JSON.stringify(htmlLibraryItems);
+      htmlLibraryItems = merged;
+      window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
+      if (!changed) return;
+
+      hubControllers.forEach(({ updateCounts, renderGrid }) => {
+        updateCounts();
+        renderGrid(true);
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initHtmlHubs);
+  } else {
+    initHtmlHubs();
+  }
+})();

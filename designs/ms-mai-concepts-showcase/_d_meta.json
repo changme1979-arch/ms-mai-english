@@ -1,0 +1,18 @@
+{
+  "type": "design",
+  "designSystems": [],
+  "primaryDesignSystem": null,
+  "assets": {
+    "THPT Vibrant Concepts Showcase": {
+      "versions": [
+        {
+          "path": "index.html",
+          "createdAt": "2026-11-13T12:15:32.006Z",
+          "status": "needs-review"
+        }
+      ]
+    }
+  },
+  "createdAt": "2026-11-13T12:15:32.007Z",
+  "updatedAt": "2026-11-13T12:15:32.007Z"
+}

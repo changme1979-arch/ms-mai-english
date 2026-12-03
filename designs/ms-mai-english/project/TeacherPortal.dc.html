@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Ms. Mai Huynh English — Cổng Quản Lý Giáo Viên</title>
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" />
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      color: #1c244b;
+      background-color: #eef4fb;
+    }
+    a { color: #b31b21; text-decoration: none; }
+    a:hover { color: #8e1419; }
+    .dc-teacher-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+    @media (min-width: 1024px) {
+      .dc-teacher-grid {
+        grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      }
+    }
+  </style>
+</helmet>
+
+<div style="min-height: 100%; background: linear-gradient(180deg, #dbeafe 0%, #eef4fb 100%); font-family: 'Be Vietnam Pro', system-ui, sans-serif; color: #1c244b; box-sizing: border-box;">
+  <!-- Top Admin Nav -->
+  <header style="background-color: #fafcff; border-bottom: 1px solid #d9e4f1; padding: 12px 24px;">
+    <div style="max-width: 1152px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <svg viewBox="0 0 32 32" fill="none" style="width: 28px; height: 28px; color: {{accent}};" aria-hidden="true">
+          <path d="M4 7.5C4 6.12 5.12 5 6.5 5H13.5C14.88 5 16 6.12 16 7.5V26C16 24.9 15.1 24 14 24H6.5C5.12 24 4 22.88 4 21.5V7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+          <path d="M28 7.5C28 6.12 26.88 5 25.5 5H18.5C17.12 5 16 6.12 16 7.5V26C16 24.9 16.9 24 18 24H25.5C26.88 24 28 22.88 28 21.5V7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+        </svg>
+        <div>
+          <div style="font-size: 14px; font-weight: 800; color: #1c244b;">Ms. Mai Huynh</div>
+          <div style="font-size: 11px; color: #475569;">Quản trị lớp học</div>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <a href="Main.dc.html" style="padding: 8px 16px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; font-size: 12px; font-weight: 700;">Xem giao diện Học sinh</a>
+        <span style="padding: 8px 16px; border-radius: 9999px; background-color: #1c244b; color: #ffffff; font-size: 12px; font-weight: 700;">Cô Mai Huỳnh (COMAI)</span>
+      </div>
+    </div>
+  </header>
+
+  <main style="max-width: 1152px; margin: 0 auto; padding: 28px 24px 48px 24px;">
+    <!-- Crimson Teacher Banner -->
+    <section style="background: linear-gradient(115deg, #8e1419 0%, #a31c22 55%, #7c1419 100%); color: #ffffff; border-radius: 24px; padding: 26px 28px; box-shadow: 0 14px 22px -10px rgba(28, 36, 75, 0.16); margin-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;">
+      <div style="max-width: 560px;">
+        <div style="font-size: 12px; font-weight: 700; color: #ffe4e6;">Cổng Quản Lý Giáo Viên (Chỉ Cô Mai Sử Dụng)</div>
+        <h1 style="margin: 6px 0; font-family: 'Playfair Display', Georgia, serif; font-size: 30px; font-weight: 700;">Bảng Điều Khiển Lớp Học Cô Mai</h1>
+        <p style="margin: 0; font-size: 14px; color: #ffe4e6;">Cấp mã học sinh, tải tài liệu PDF/Word/Audio, tách đề tự động chấm điểm và quản lý điểm lớp.</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(78px, 1fr)); gap: 10px;">
+        <div style="background-color: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">6</div>
+          <div style="font-size: 11px; color: #ffe4e6;">Học sinh</div>
+        </div>
+        <div style="background-color: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">4</div>
+          <div style="font-size: 11px; color: #ffe4e6;">Tài liệu</div>
+        </div>
+        <div style="background-color: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">5</div>
+          <div style="font-size: 11px; color: #ffe4e6;">Bộ đề</div>
+        </div>
+        <div style="background-color: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 10px 12px; text-align: center;">
+          <div style="font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;">16</div>
+          <div style="font-size: 11px; color: #ffe4e6;">Bài đã nộp</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Teacher Subtabs -->
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px;">
+      <sc-for list="{{tTabs}}" as="tab" hint-placeholder-count="4">
+        <button type="button" onClick="{{tab.pick}}" style="{{tab.style}}">
+          {{tab.label}}
+        </button>
+      </sc-for>
+    </div>
+
+    <!-- Main Admin Grid -->
+    <div class="dc-teacher-grid">
+      <!-- Left Quick Form Card -->
+      <section style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 20px;">
+        <h2 style="margin: 0 0 12px 0; font-size: 16px; font-weight: 800; color: #1c244b;">{{formTitle}}</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div>
+            <label for="dc-stu-name" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Họ và tên học sinh</label>
+            <input id="dc-stu-name" type="text" placeholder="VD: Nguyễn Thị Lan" style="width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid #cbd5e1; font-size: 13px; box-sizing: border-box;" />
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+            <div>
+              <label for="dc-stu-cls" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Lớp</label>
+              <input id="dc-stu-cls" type="text" value="12A1" style="width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid #cbd5e1; font-size: 13px; box-sizing: border-box;" />
+            </div>
+            <div>
+              <label for="dc-stu-id" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 4px;">Mã học sinh</label>
+              <input id="dc-stu-id" type="text" value="HS12A1-030" style="width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid #cbd5e1; font-size: 13px; font-weight: 700; color: {{accent}}; box-sizing: border-box;" />
+            </div>
+          </div>
+          <button type="button" style="margin-top: 6px; width: 100%; padding: 10px; border-radius: 9999px; border: none; background-color: {{accent}}; color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;">
+            + Cấp mã học sinh
+          </button>
+        </div>
+      </section>
+
+      <!-- Right Class Table -->
+      <section style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 20px; overflow-x: auto;">
+        <h2 style="margin: 0 0 14px 0; font-size: 16px; font-weight: 800; color: #1c244b;">Danh sách Học sinh Lớp Cô Mai (6 em)</h2>
+        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+          <thead>
+            <tr style="background-color: #f8fafc; border-bottom: 1px solid #d9e4f1; color: #475569; font-size: 12px;">
+              <th style="padding: 10px 12px;">Mã HS</th>
+              <th style="padding: 10px 12px;">Họ tên</th>
+              <th style="padding: 10px 12px;">Lớp</th>
+              <th style="padding: 10px 12px;">Đề / TB</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+              <td style="padding: 10px 12px; font-weight: 700; color: {{accent}}; font-variant-numeric: tabular-nums;">HS12A1-023</td>
+              <td style="padding: 10px 12px; font-weight: 600;">Nguyễn Văn An</td>
+              <td style="padding: 10px 12px; color: #475569;">12A1</td>
+              <td style="padding: 10px 12px; font-weight: 700; font-variant-numeric: tabular-nums;">14 đề / 7,2</td>
+            </tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+              <td style="padding: 10px 12px; font-weight: 700; color: {{accent}}; font-variant-numeric: tabular-nums;">HS12A1-001</td>
+              <td style="padding: 10px 12px; font-weight: 600;">Trần Minh Anh</td>
+              <td style="padding: 10px 12px; color: #475569;">12A1</td>
+              <td style="padding: 10px 12px; font-weight: 700; font-variant-numeric: tabular-nums;">4 đề / 8,9</td>
+            </tr>
+            <tr>
+              <td style="padding: 10px 12px; font-weight: 700; color: {{accent}}; font-variant-numeric: tabular-nums;">HS12A1-012</td>
+              <td style="padding: 10px 12px; font-weight: 600;">Lê Hoàng Phúc</td>
+              <td style="padding: 10px 12px; color: #475569;">12A1</td>
+              <td style="padding: 10px 12px; font-weight: 700; font-variant-numeric: tabular-nums;">3 đề / 8,1</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#b31b21","options":["#b31b21","#8e1419","#1c244b"]},"$preview":{"width":1440,"height":1020}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { subtab: 'students' };
+  }
+  renderVals() {
+    var accent = this.props.accent ?? '#b31b21';
+    var cur = this.state.subtab;
+    var self = this;
+    var defs = [
+      { key: 'students', label: '1. Học sinh & Cấp mã', formTitle: 'Thêm 1 Học sinh & Cấp mã' },
+      { key: 'materials', label: '2. Tải Tài liệu lên', formTitle: 'Đăng Tài liệu Tiếng Anh mới' },
+      { key: 'exams', label: '3. Tải Đề thi & Đáp án', formTitle: 'Tách câu từ Word (.docx) / Đề PDF' },
+      { key: 'grades', label: '4. Khóa học & Bảng điểm', formTitle: 'Tạo Khóa học Lớp Cô Mai' }
+    ];
+    var tTabs = defs.map(function (d) {
+      var act = d.key === cur;
+      return {
+        label: d.label,
+        pick: function () { self.setState({ subtab: d.key }); },
+        style: act
+          ? 'padding: 10px 18px; border-radius: 9999px; border: 1px solid ' + accent + '; background-color: ' + accent + '; color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;'
+          : 'padding: 10px 18px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; font-size: 13px; font-weight: 700; cursor: pointer;'
+      };
+    });
+    var chosen = defs.find(function (d) { return d.key === cur; }) || defs[0];
+    return {
+      accent: accent,
+      tTabs: tTabs,
+      formTitle: chosen.formTitle
+    };
+  }
+}
+</script>
+</body>
+</html>

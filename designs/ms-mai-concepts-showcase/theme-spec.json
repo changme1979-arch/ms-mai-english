@@ -1,0 +1,174 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "Ms. Mai Huynh English — Gen-Z THPT Redesign",
+  "defaultTheme": "pop-campus",
+  "themes": {
+    "pop-campus": {
+      "id": "pop-campus",
+      "label": "Pop Campus Bento",
+      "aesthetic": "Duolingo x Prep.vn sunny tactile campus",
+      "heroAsset": "./assets/bg-concept-pop-campus.jpg",
+      "mode": "light",
+      "tokens": {
+        "paper": "#FFFBF2",
+        "ink": "#1E1B4B",
+        "accent": "#FF5F1F",
+        "accent2": "#4F46E5",
+        "accent3": "#FACC15",
+        "mint": "#10B981",
+        "fontDisplay": "'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif",
+        "fontBody": "'Be Vietnam Pro', 'Plus Jakarta Sans', sans-serif",
+        "radiusCard": "20px",
+        "shadowCard": "0 6px 0 #1E1B4B"
+      },
+      "contrastPairs": {
+        "inkOnPaper": "#1E1B4B on #FFFBF2",
+        "ctaText": "#FFFFFF on #FF5F1F (or #1E1B4B on #FACC15)",
+        "cardBorder": "2px solid #1E1B4B"
+      }
+    },
+    "shinkai-sunset": {
+      "id": "shinkai-sunset",
+      "label": "Shinkai Sunset",
+      "aesthetic": "Golden-hour anime sky & frosted candy glass",
+      "heroAsset": "./assets/bg-concept-anime-sunset.jpg",
+      "mode": "light",
+      "tokens": {
+        "paper": "#FFF7FA",
+        "ink": "#1E1B4B",
+        "accent": "#EC4899",
+        "accent2": "#7C3AED",
+        "accent3": "#0EA5E9",
+        "mint": "#10B981",
+        "fontDisplay": "'Plus Jakarta Sans', 'Be Vietnam Pro', sans-serif",
+        "fontBody": "'Be Vietnam Pro', 'Plus Jakarta Sans', sans-serif",
+        "radiusCard": "24px",
+        "shadowCard": "0 12px 32px rgba(124, 58, 237, 0.14)"
+      },
+      "contrastPairs": {
+        "inkOnPaper": "#1E1B4B on #FFF7FA",
+        "frostedSurface": "rgba(255, 255, 255, 0.88)",
+        "cardBorder": "1px solid rgba(124, 58, 237, 0.22)"
+      }
+    },
+    "neon-arcade": {
+      "id": "neon-arcade",
+      "label": "Neon Arcade Sticker",
+      "aesthetic": "Midnight study lounge & neo-pop sticker badges",
+      "heroAsset": "./assets/bg-concept-arcade-pop.jpg",
+      "mode": "dark",
+      "tokens": {
+        "paper": "#0F172A",
+        "ink": "#F8FAFC",
+        "accent": "#A3E635",
+        "accent2": "#F43F5E",
+        "accent3": "#22D3EE",
+        "mint": "#34D399",
+        "fontDisplay": "'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif",
+        "fontBody": "'Plus Jakarta Sans', 'Be Vietnam Pro', sans-serif",
+        "radiusCard": "16px",
+        "shadowCard": "4px 4px 0 #A3E635"
+      },
+      "contrastPairs": {
+        "inkOnPaper": "#F8FAFC on #0F172A",
+        "inkOnAccent": "#0F172A on #A3E635",
+        "cardSurface": "#1E1B4B",
+        "cardBorder": "2px solid #22D3EE"
+      }
+    }
+  },
+  "gamification": {
+    "source": "data/db.json -> submissions[] filtered by studentCode (case-insensitive)",
+    "integrityRule": "All progress values MUST be computed strictly from real submission records; never fabricate streaks, XP, or leaderboard claims.",
+    "metrics": {
+      "completedCount": {
+        "type": "integer",
+        "formula": "count(submissions where sub.studentCode.upper() == session.code.upper())"
+      },
+      "avgScore": {
+        "type": "number",
+        "precision": 1,
+        "formula": "round(sum(sub.score for sub in student_submissions) / completedCount, 1) if completedCount > 0 else 0.0"
+      },
+      "xpPoints": {
+        "type": "integer",
+        "formula": "sum((int(sub.correctCount or 0) * 10) + 20 for sub in student_submissions)",
+        "breakdown": {
+          "perCorrectAnswer": 10,
+          "perCompletedExam": 20
+        }
+      },
+      "rankTier": {
+        "type": "string",
+        "tiers": [
+          {
+            "id": "tan-binh",
+            "label": "Tân binh",
+            "minXp": 0,
+            "maxXp": 199
+          },
+          {
+            "id": "si-tu-but-pha",
+            "label": "Sĩ tử Bứt phá",
+            "minXp": 200,
+            "maxXp": 599
+          },
+          {
+            "id": "a-quan-12a1",
+            "label": "Á quân 12A1",
+            "minXp": 600,
+            "maxXp": 1199
+          },
+          {
+            "id": "thu-khoa",
+            "label": "Thủ khoa",
+            "minXp": 1200,
+            "maxXp": null
+          }
+        ]
+      },
+      "streakDays": {
+        "type": "integer",
+        "formula": "Extract unique YYYY-MM-DD dates from sub.submittedAt[:10], sort descending; count consecutive calendar days (delta == 1 day) starting from the most recent submission date (returns 0 if no submissions)."
+      }
+    },
+    "verifiedSampleFromDb": {
+      "studentCode": "HS12A1-023",
+      "completedCount": 15,
+      "avgScore": 6.8,
+      "xpPoints": 2220,
+      "rankTier": "Thủ khoa",
+      "streakDays": 2,
+      "mostRecentSubmissionDates": [
+        "2026-11-13",
+        "2026-11-12",
+        "2026-11-10"
+      ]
+    }
+  },
+  "sessionPreferences": {
+    "field": "preferredTheme",
+    "allowedValues": [
+      "pop-campus",
+      "shinkai-sunset",
+      "neon-arcade"
+    ],
+    "default": "pop-campus",
+    "persistence": {
+      "sessionStore": "SESSIONS[token]['preferredTheme'] (optional per-session preference, defaults to 'pop-campus')",
+      "proposedEndpoint": {
+        "method": "POST",
+        "path": "/api/session/theme",
+        "auth": "Bearer <token> (student or teacher)",
+        "requestBody": {
+          "theme": "pop-campus | shinkai-sunset | neon-arcade"
+        },
+        "responseBody": {
+          "ok": true,
+          "preferredTheme": "pop-campus"
+        }
+      },
+      "clientFallback": "sessionStorage / localStorage key 'ms_mai_preferred_theme' for immediate pre-paint theme application"
+    }
+  }
+}

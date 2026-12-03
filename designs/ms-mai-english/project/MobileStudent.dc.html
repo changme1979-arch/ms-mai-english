@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Ms. Mai Huynh English — Mobile 390×844</title>
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" />
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      color: #1c244b;
+      background-color: #eef4fb;
+    }
+    a { color: #b31b21; text-decoration: none; }
+    a:hover { color: #8e1419; }
+    .dc-mob-hero {
+      background-image: url('/_blob/d36a866ac637ec63dd7f33a346670a8a');
+      background-size: cover;
+      background-position: right center;
+      background-repeat: no-repeat;
+    }
+  </style>
+</helmet>
+
+<div style="width: 100%; min-height: 100%; background-color: #eef4fb; font-family: 'Be Vietnam Pro', system-ui, sans-serif; color: #1c244b; box-sizing: border-box;">
+  <!-- Clean Mobile Header (No fake iOS status bar) -->
+  <header style="background-color: #fafcff; border-bottom: 1px solid #d9e4f1; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <svg viewBox="0 0 32 32" fill="none" style="width: 26px; height: 26px; color: {{accent}};" aria-hidden="true">
+        <path d="M4 7.5C4 6.12 5.12 5 6.5 5H13.5C14.88 5 16 6.12 16 7.5V26C16 24.9 15.1 24 14 24H6.5C5.12 24 4 22.88 4 21.5V7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+        <path d="M28 7.5C28 6.12 26.88 5 25.5 5H18.5C17.12 5 16 6.12 16 7.5V26C16 24.9 16.9 24 18 24H25.5C26.88 24 28 22.88 28 21.5V7.5Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
+      </svg>
+      <div>
+        <div style="font-size: 13px; font-weight: 800; color: #1c244b; line-height: 1.2;">Ms. Mai Huynh</div>
+        <div style="font-size: 11px; color: #475569; line-height: 1.2;">HS12A1-023</div>
+      </div>
+    </div>
+    <a href="Main.dc.html" style="min-height: 44px; padding: 0 14px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center;">
+      Bản Desktop
+    </a>
+  </header>
+
+  <!-- Compact Mobile Hero -->
+  <section class="dc-mob-hero" style="padding: 20px 16px;">
+    <div style="background-color: rgba(255, 255, 255, 0.94); border: 1px solid #d9e4f1; border-radius: 20px; padding: 18px; box-shadow: 0 8px 20px -8px rgba(28, 36, 75, 0.12);">
+      <h1 style="margin: 0 0 6px 0; font-family: 'Playfair Display', Georgia, serif; font-size: 24px; font-weight: 700; line-height: 1.2; color: #1c244b;">
+        Lớp học của <span style="color: {{accent}};">cô Mai</span>
+      </h1>
+      <p style="margin: 0 0 14px 0; font-size: 13px; color: #334155;">Xin chào Nguyễn Văn An — Lớp 12A1</p>
+      <a href="ExamRoom.dc.html" style="width: 100%; min-height: 44px; border-radius: 9999px; background-color: {{accent}}; color: #ffffff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-sizing: border-box;">
+        Làm đề thi ngay
+      </a>
+    </div>
+  </section>
+
+  <!-- Mobile Tab Bar (>=44px touch targets) -->
+  <div style="padding: 4px 16px 12px 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+    <sc-for list="{{mobTabs}}" as="t" hint-placeholder-count="3">
+      <button type="button" onClick="{{t.pick}}" style="{{t.style}}">
+        {{t.label}}
+      </button>
+    </sc-for>
+  </div>
+
+  <!-- Mobile Content Cards -->
+  <main style="padding: 0 16px 28px 16px; display: flex; flex-direction: column; gap: 12px;">
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+      <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 14px; padding: 12px; text-align: center;">
+        <div style="font-size: 20px; font-weight: 800; color: #1c244b; font-variant-numeric: tabular-nums;">3</div>
+        <div style="font-size: 11px; color: #475569;">Khóa học</div>
+      </div>
+      <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 14px; padding: 12px; text-align: center;">
+        <div style="font-size: 20px; font-weight: 800; color: #1c244b; font-variant-numeric: tabular-nums;">14</div>
+        <div style="font-size: 11px; color: #475569;">Đề thi</div>
+      </div>
+      <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 14px; padding: 12px; text-align: center;">
+        <div style="font-size: 20px; font-weight: 800; color: {{accent}}; font-variant-numeric: tabular-nums;">7,2</div>
+        <div style="font-size: 11px; color: #475569;">Điểm TB</div>
+      </div>
+    </div>
+
+    <div style="background-color: #ffffff; border: 1px solid #d9e4f1; border-radius: 18px; padding: 16px;">
+      <div style="font-size: 12px; font-weight: 700; color: {{accent}}; margin-bottom: 4px;">{{cardEyebrow}}</div>
+      <div style="font-size: 15px; font-weight: 800; color: #1c244b; margin-bottom: 6px;">{{cardTitle}}</div>
+      <p style="margin: 0 0 12px 0; font-size: 13px; color: #475569; line-height: 1.5;">{{cardDesc}}</p>
+      <a href="ExamRoom.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 9999px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #1c244b; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center;">
+        Mở chi tiết
+      </a>
+    </div>
+  </main>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#b31b21","options":["#b31b21","#8e1419","#1c244b"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'home' };
+  }
+  renderVals() {
+    var accent = this.props.accent ?? '#b31b21';
+    var cur = this.state.tab;
+    var self = this;
+    var defs = [
+      { key: 'home', label: 'Trang chủ', eyebrow: 'Khóa học đang học', title: 'Ngữ pháp Tiếng Anh Cơ bản', desc: 'Ôn tập trọng tâm 12 thì, câu điều kiện và mệnh đề quan hệ.' },
+      { key: 'materials', label: 'Tài liệu', eyebrow: 'Tài liệu mới đăng', title: 'Tổng hợp 12 Thì Tiếng Anh (PDF)', desc: 'Sơ đồ công thức, dấu hiệu nhận biết và 40 bài tập tự luyện.' },
+      { key: 'exams', label: 'Đề thi', eyebrow: 'Đề luyện tập', title: 'Đề thi thử Tiếng Anh THPT (Đề 04)', desc: 'Chế độ xem đề PDF và phiếu tô đáp án A, B, C, D trực tiếp.' }
+    ];
+    var mobTabs = defs.map(function (d) {
+      var act = d.key === cur;
+      return {
+        label: d.label,
+        pick: function () { self.setState({ tab: d.key }); },
+        style: act
+          ? 'min-height: 44px; border-radius: 12px; border: none; background-color: ' + accent + '; color: #ffffff; font-size: 12px; font-weight: 700; cursor: pointer;'
+          : 'min-height: 44px; border-radius: 12px; border: 1px solid #cbd5e1; background-color: #ffffff; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer;'
+      };
+    });
+    var chosen = defs.find(function (d) { return d.key === cur; }) || defs[0];
+    return {
+      accent: accent,
+      mobTabs: mobTabs,
+      cardEyebrow: chosen.eyebrow,
+      cardTitle: chosen.title,
+      cardDesc: chosen.desc
+    };
+  }
+}
+</script>
+</body>
+</html>

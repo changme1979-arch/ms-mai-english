@@ -1,0 +1,19 @@
+# Local runtime data & uploads
+data/
+uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python & Node caches
+__pycache__/
+*.pyc
+node_modules/
+
+# Cloudflare Wrangler local state
+.wrangler/
+.dev.vars
+
+# OS / Editor
+.DS_Store
+Thumbs.db

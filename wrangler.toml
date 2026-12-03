@@ -1,0 +1,8 @@
+name = "ms-mai-english"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ms-mai-db"
+database_id = "65794922-b55b-48db-a831-d96d874e9e90"
