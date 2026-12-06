@@ -1,700 +1,26 @@
-(function (global) {
-  'use strict';
-
-  const PAGE_SIZE = 8;
-  const AVATAR_TONE_COUNT = 8;
-
-  const ACC_ICONS = {
-    users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"/></svg>`,
-    hourglass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3h10.5M6.75 21h10.5M8.25 3v3.25c0 1.48.72 2.86 1.93 3.71L12 11.25l1.82-1.29a4.53 4.53 0 0 0 1.93-3.71V3M8.25 21v-3.25c0-1.48.72-2.86 1.93-3.71L12 12.75l1.82 1.29a4.53 4.53 0 0 1 1.93 3.71V21"/></svg>`,
-    folder: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z"/></svg>`,
-    excel: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 9.5 14.5 14.5M14.5 9.5 9.5 14.5"/></svg>`,
-    excelBig: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6 shrink-0" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 9.5 14.5 14.5M14.5 9.5 9.5 14.5"/></svg>`,
-    plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>`,
-    search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/></svg>`,
-    more: `<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>`,
-    copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
-    download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>`,
-    upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></svg>`,
-    check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>`,
-    chevronLeft: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>`,
-    chevronRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>`,
-    edit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z"/></svg>`,
-    trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></svg>`,
-    switchClass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>`,
-    key: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z"/></svg>`,
-  };
-
-  let docMenuOutsideHandler = null;
-  const ensuredJoinCodeAttempted = new Set();
-
-  function createInitialImportState() {
-    return {
-      step: 1,
-      fileName: '',
-      sheetCount: 1,
-      rawRows: [],
-      headers: [],
-      hasHeaderRow: true,
-      targetClass: '',
-      updateExisting: true,
-      sendLoginReminder: false,
-      columnMap: {},
-      resolvedRows: [],
-      skippedRows: {},
-    };
-  }
-
-  function createInitialState() {
-    return {
-      view: 'main', // 'main' | 'import'
-      tab: 'students', // 'students' | 'pending' | 'classes' (NO 'teachers' tab!)
-      selectedClass: 'ALL',
-      search: '',
-      page: 1,
-      selectedIds: [],
-      openMenuStudentId: null,
-      pendingCodeClass: '',
-      importState: createInitialImportState(),
-    };
-  }
-
-  function ensureStudioState(ctx) {
-    if (!ctx.appState.accountsStudio || typeof ctx.appState.accountsStudio !== 'object') {
-      ctx.appState.accountsStudio = createInitialState();
-    }
-    const st = ctx.appState.accountsStudio;
-    if (!['main', 'import'].includes(st.view)) st.view = 'main';
-    if (!['students', 'pending', 'classes'].includes(st.tab)) st.tab = 'students';
-    if (!Array.isArray(st.selectedIds)) st.selectedIds = [];
-    if (!st.importState || typeof st.importState !== 'object') {
-      st.importState = createInitialImportState();
-    }
-    if (!st.importState.skippedRows || typeof st.importState.skippedRows !== 'object') {
-      st.importState.skippedRows = {};
-    }
-    if (!st.importState.columnMap || typeof st.importState.columnMap !== 'object') {
-      st.importState.columnMap = {};
-    }
-    return st;
-  }
-
-  function esc(ctx, val) {
-    if (ctx && typeof ctx.escapeHtml === 'function') return ctx.escapeHtml(val);
-    return String(val ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function normalizeText(str) {
-    return String(str || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd')
-      .replace(/Đ/g, 'D')
-      .toLowerCase()
-      .trim();
-  }
-
-  function normalizeEmail(str) {
-    return String(str || '').trim().toLowerCase();
-  }
-
-  function isValidEmail(email) {
-    const e = normalizeEmail(email);
-    if (!e || e.length > 254) return false;
-    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
-  }
-
-  function formatVnDateTime(date = new Date()) {
-    const d = date instanceof Date ? date : new Date(date);
-    if (Number.isNaN(d.getTime())) return '';
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-
-  function formatRelativeTimeVi(createdAtMs, createdAtStr) {
-    let ts = Number(createdAtMs || 0);
-    if (!ts && createdAtStr) {
-      const m = String(createdAtStr).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
-      if (m) {
-        ts = new Date(
-          Number(m[3]),
-          Number(m[2]) - 1,
-          Number(m[1]),
-          Number(m[4] || 0),
-          Number(m[5] || 0)
-        ).getTime();
-      } else {
-        const parsed = Date.parse(createdAtStr);
-        if (!Number.isNaN(parsed)) ts = parsed;
-      }
-    }
-    if (!ts) return 'Vừa xong';
-    const diffMs = Math.max(0, Date.now() - ts);
-    const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return 'Vừa xong';
-    if (diffMin < 60) return `${diffMin} phút trước`;
-    const diffHours = Math.floor(diffMin / 60);
-    if (diffHours < 24) return `${diffHours} giờ trước`;
-    const diffDays = Math.floor(diffHours / 24);
-    if (diffDays === 1) return 'Hôm qua';
-    return `${diffDays} ngày trước`;
-  }
-
-  function getInitials(name) {
-    const parts = String(name || '')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    if (!parts.length) return 'HS';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    const last = parts[parts.length - 1];
-    const first = parts[0];
-    return `${last[0] || ''}${first[0] || ''}`.toUpperCase();
-  }
-
-  function getAvatarToneClass(seedStr) {
-    const s = String(seedStr || 'hs');
-    let hash = 0;
-    for (let i = 0; i < s.length; i += 1) {
-      hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-    }
-    return `is-tone-${hash % AVATAR_TONE_COUNT}`;
-  }
-
-  function getManagedClasses(data) {
-    const seen = new Set();
-    const list = [];
-    const pushCls = (raw) => {
-      const name = String(raw || '').trim();
-      if (!name) return;
-      const key = name.toUpperCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        list.push(name);
-      }
-    };
-    const baseA = Array.isArray(data?.classInfo?.classes) ? data.classInfo.classes : [];
-    const baseB = Array.isArray(data?.classes) ? data.classes : [];
-    baseA.forEach(pushCls);
-    baseB.forEach(pushCls);
-    (Array.isArray(data?.students) ? data.students : []).forEach((s) => pushCls(s?.className));
-    (Array.isArray(data?.joinRequests) ? data.joinRequests : []).forEach((r) => pushCls(r?.className));
-    if (data?.classJoinCodes && typeof data.classJoinCodes === 'object') {
-      Object.keys(data.classJoinCodes).forEach(pushCls);
-    }
-    return list;
-  }
-
-  function ensureClassInData(data, className) {
-    const clean = String(className || '').trim();
-    if (!clean || !data) return '';
-    if (!data.classInfo || typeof data.classInfo !== 'object') {
-      data.classInfo = { classes: [] };
-    }
-    if (!Array.isArray(data.classInfo.classes)) {
-      data.classInfo.classes = [];
-    }
-    const exists = data.classInfo.classes.some(
-      (c) => String(c || '').trim().toUpperCase() === clean.toUpperCase()
-    );
-    if (!exists) {
-      data.classInfo.classes.push(clean);
-    }
-    if (Array.isArray(data.classes)) {
-      const existsB = data.classes.some(
-        (c) => String(c || '').trim().toUpperCase() === clean.toUpperCase()
-      );
-      if (!existsB) data.classes.push(clean);
-    }
-    return clean;
-  }
-
-  function getStudentStatus(student) {
-    if (!student) return 'never';
-    if (student.status === 'pending') return 'pending';
-    if (
-      student.status === 'active' ||
-      Boolean(student.lastLoginAt) ||
-      Boolean(student.claimedBy && student.claimedBy.claimedAt)
-    ) {
-      return 'active';
-    }
-    return 'never';
-  }
-
-  function getStudentEmail(student) {
-    return normalizeEmail(student?.email || student?.claimedBy?.socialId || '');
-  }
-
-  function getPendingRequests(data) {
-    const list = Array.isArray(data?.joinRequests) ? data.joinRequests : [];
-    return list.filter((r) => r && r.status !== 'approved' && r.status !== 'rejected');
-  }
-
-  function getClassJoinCodeRecord(data, className) {
-    if (!data?.classJoinCodes || typeof data.classJoinCodes !== 'object' || !className) return null;
-    if (data.classJoinCodes[className]) return data.classJoinCodes[className];
-    const targetKey = String(className).trim().toUpperCase();
-    const matchedKey = Object.keys(data.classJoinCodes).find(
-      (k) => String(k).trim().toUpperCase() === targetKey
-    );
-    return matchedKey ? data.classJoinCodes[matchedKey] : null;
-  }
-
-  function createStudentId() {
-    return `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  }
-
-  function generateNextStudentCode(students) {
-    const used = new Set(
-      (Array.isArray(students) ? students : []).map((s) => String(s?.code || '').trim().toUpperCase())
-    );
-    let idx = (Array.isArray(students) ? students.length : 0) + 1;
-    while (idx < 100000) {
-      const candidate = `HS${String(idx).padStart(4, '0')}`;
-      if (!used.has(candidate)) return candidate;
-      idx += 1;
-    }
-    return `HS${Date.now().toString().slice(-5)}`;
-  }
-
-  function generateNextSbd(students) {
-    const used = new Set(
-      (Array.isArray(students) ? students : []).map((s) => String(s?.sbd || '').trim())
-    );
-    let idx = (Array.isArray(students) ? students.length : 0) + 1;
-    while (idx < 100000) {
-      const candidate = String(idx).padStart(8, '0');
-      if (!used.has(candidate)) return candidate;
-      idx += 1;
-    }
-    return String(Date.now()).slice(-8);
-  }
-
-  async function refreshStateFromServer(ctx) {
-    if (ctx && typeof ctx.loadState === 'function') {
-      return ctx.loadState();
-    }
-    if (ctx && typeof ctx.apiFetch === 'function') {
-      const res = await ctx.apiFetch('/api/state');
-      if (res && res.exists && res.state) {
-        ctx.appState.data = res.state;
-        return true;
-      }
-    }
-    return false;
-  }
-
-  async function copyToClipboard(text) {
-    const str = String(text || '');
-    if (!str) return false;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(str);
-        return true;
-      }
-    } catch (_) {}
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = str;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(ta);
-      return Boolean(ok);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  // =========================================================================
-  // BUILT-IN EXCEL (.xlsx) & CSV/TSV PARSER + .xlsx GENERATOR (via JSZip)
-  // =========================================================================
-
-  function indexToColLetters(idx) {
-    let n = Number(idx) || 0;
-    let out = '';
-    while (n >= 0) {
-      out = String.fromCharCode((n % 26) + 65) + out;
-      n = Math.floor(n / 26) - 1;
-    }
-    return out;
-  }
-
-  function colLettersToIndex(letters) {
-    const s = String(letters || '').toUpperCase().replace(/[^A-Z]/g, '');
-    let idx = 0;
-    for (let i = 0; i < s.length; i += 1) {
-      idx = idx * 26 + (s.charCodeAt(i) - 64);
-    }
-    return Math.max(0, idx - 1);
-  }
-
-  function xmlEscape(val) {
-    return String(val ?? '')
-      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
-  }
-
-  function formatExcelSerialDate(serial) {
-    const num = Number(serial);
-    if (!Number.isFinite(num) || num < 10000 || num > 90000) return String(serial);
-    const ms = Date.UTC(1899, 11, 30) + Math.round(num) * 86400000;
-    const d = new Date(ms);
-    if (Number.isNaN(d.getTime())) return String(serial);
-    return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
-  }
-
-  function parseCsvText(text) {
-    const clean = String(text || '').replace(/^\uFEFF/, '');
-    const firstNonEmpty = clean.split(/\r?\n/).find((l) => l.trim().length > 0) || '';
-    const countDelim = (ch) => {
-      let inQ = false;
-      let count = 0;
-      for (let i = 0; i < firstNonEmpty.length; i += 1) {
-        const c = firstNonEmpty[i];
-        if (c === '"') inQ = !inQ;
-        else if (!inQ && c === ch) count += 1;
-      }
-      return count;
-    };
-    const tabCount = countDelim('\t');
-    const semiCount = countDelim(';');
-    const commaCount = countDelim(',');
-    let delim = ',';
-    if (tabCount > commaCount && tabCount >= semiCount) delim = '\t';
-    else if (semiCount > commaCount) delim = ';';
-
-    const rows = [];
-    let row = [];
-    let field = '';
-    let inQuotes = false;
-
-    for (let i = 0; i < clean.length; i += 1) {
-      const ch = clean[i];
-      if (inQuotes) {
-        if (ch === '"') {
-          if (clean[i + 1] === '"') {
-            field += '"';
-            i += 1;
-          } else {
-            inQuotes = false;
-          }
-        } else {
-          field += ch;
-        }
-      } else if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === delim) {
-        row.push(field.trim());
-        field = '';
-      } else if (ch === '\r') {
-        if (clean[i + 1] === '\n') i += 1;
-        row.push(field.trim());
-        rows.push(row);
-        row = [];
-        field = '';
-      } else if (ch === '\n') {
-        row.push(field.trim());
-        rows.push(row);
-        row = [];
-        field = '';
-      } else {
-        field += ch;
-      }
-    }
-    if (field.length > 0 || row.length > 0) {
-      row.push(field.trim());
-      rows.push(row);
-    }
-
-    const nonEmpty = rows.filter((r) => r.some((cell) => String(cell || '').trim() !== ''));
-    const maxCols = nonEmpty.reduce((m, r) => Math.max(m, r.length), 0);
-    return nonEmpty.map((r) => {
-      const padded = r.slice();
-      while (padded.length < maxCols) padded.push('');
-      return padded;
-    });
-  }
-
-  function extractDateStyleIndices(stylesXmlText) {
-    const dateStyles = new Set();
-    if (!stylesXmlText) return dateStyles;
-    try {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(stylesXmlText, 'application/xml');
-      const customDateFmtIds = new Set();
-      const numFmts = doc.getElementsByTagName('numFmt');
-      for (let i = 0; i < numFmts.length; i += 1) {
-        const id = Number(numFmts[i].getAttribute('numFmtId') || 0);
-        const code = String(numFmts[i].getAttribute('formatCode') || '').toLowerCase();
-        if (/[dmy]/.test(code) && !/[#0]\.[0#]/.test(code)) {
-          customDateFmtIds.add(id);
-        }
-      }
-      const builtInDateIds = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
-      const cellXfs = doc.getElementsByTagName('cellXfs')[0];
-      if (cellXfs) {
-        const xfs = cellXfs.getElementsByTagName('xf');
-        for (let i = 0; i < xfs.length; i += 1) {
-          const fmtId = Number(xfs[i].getAttribute('numFmtId') || 0);
-          if (builtInDateIds.has(fmtId) || customDateFmtIds.has(fmtId)) {
-            dateStyles.add(i);
-          }
-        }
-      }
-    } catch (_) {}
-    return dateStyles;
-  }
-
-  async function parseXlsxBuffer(arrayBuffer) {
-    if (!global.JSZip) {
-      throw new Error('Không tìm thấy thư viện đọc Excel (JSZip). Vui lòng tải lại trang hoặc dùng file CSV.');
-    }
-    const zip = await global.JSZip.loadAsync(arrayBuffer);
-    const sheetPaths = Object.keys(zip.files)
-      .filter((p) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(p))
-      .sort((a, b) => {
-        const na = Number((a.match(/sheet(\d+)/i) || [])[1] || 0);
-        const nb = Number((b.match(/sheet(\d+)/i) || [])[1] || 0);
-        return na - nb;
-      });
-    if (!sheetPaths.length) {
-      throw new Error('File Excel không có trang tính hợp lệ.');
-    }
-
-    const parser = new DOMParser();
-
-    const sharedStrings = [];
-    const ssEntry =
-      zip.file('xl/sharedStrings.xml') ||
-      zip.file(Object.keys(zip.files).find((k) => k.toLowerCase() === 'xl/sharedstrings.xml') || '');
-    if (ssEntry) {
-      const ssXml = await ssEntry.async('text');
-      const ssDoc = parser.parseFromString(ssXml, 'application/xml');
-      const siNodes = ssDoc.getElementsByTagName('si');
-      for (let i = 0; i < siNodes.length; i += 1) {
-        const tNodes = siNodes[i].getElementsByTagName('t');
-        let text = '';
-        for (let j = 0; j < tNodes.length; j += 1) {
-          text += tNodes[j].textContent || '';
-        }
-        sharedStrings.push(text);
-      }
-    }
-
-    let dateStyleSet = new Set();
-    const stylesEntry =
-      zip.file('xl/styles.xml') ||
-      zip.file(Object.keys(zip.files).find((k) => k.toLowerCase() === 'xl/styles.xml') || '');
-    if (stylesEntry) {
-      const stylesXml = await stylesEntry.async('text');
-      dateStyleSet = extractDateStyleIndices(stylesXml);
-    }
-
-    const sheetXml = await zip.file(sheetPaths[0]).async('text');
-    const sheetDoc = parser.parseFromString(sheetXml, 'application/xml');
-    const rowNodes = sheetDoc.getElementsByTagName('row');
-    const rawRows = [];
-    let maxCols = 0;
-
-    for (let r = 0; r < rowNodes.length; r += 1) {
-      const cellNodes = rowNodes[r].getElementsByTagName('c');
-      const rowArr = [];
-      let fallbackCol = 0;
-      for (let c = 0; c < cellNodes.length; c += 1) {
-        const cell = cellNodes[c];
-        const ref = cell.getAttribute('r') || '';
-        const colMatch = ref.match(/^([A-Z]+)/i);
-        const colIdx = colMatch ? colLettersToIndex(colMatch[1]) : fallbackCol;
-        fallbackCol = colIdx + 1;
-
-        const type = cell.getAttribute('t') || '';
-        const styleIdx = cell.getAttribute('s');
-        let val = '';
-
-        if (type === 's') {
-          const vNode = cell.getElementsByTagName('v')[0];
-          const ssIdx = vNode ? Number(vNode.textContent) : -1;
-          val = ssIdx >= 0 && ssIdx < sharedStrings.length ? sharedStrings[ssIdx] : '';
-        } else if (type === 'inlineStr') {
-          const tNodes = cell.getElementsByTagName('t');
-          for (let k = 0; k < tNodes.length; k += 1) {
-            val += tNodes[k].textContent || '';
-          }
-        } else if (type === 'b') {
-          const vNode = cell.getElementsByTagName('v')[0];
-          val = vNode && vNode.textContent === '1' ? 'TRUE' : 'FALSE';
-        } else if (type === 'str' || type === 'e') {
-          const vNode = cell.getElementsByTagName('v')[0];
-          val = vNode ? vNode.textContent || '' : '';
-        } else {
-          const vNode = cell.getElementsByTagName('v')[0];
-          const rawV = vNode ? (vNode.textContent || '').trim() : '';
-          if (rawV && styleIdx !== null && dateStyleSet.has(Number(styleIdx))) {
-            val = formatExcelSerialDate(rawV);
-          } else {
-            val = rawV;
-          }
-        }
-
-        rowArr[colIdx] = String(val || '').trim();
-        if (colIdx + 1 > maxCols) maxCols = colIdx + 1;
-      }
-
-      if (rowArr.some((x) => x && String(x).trim() !== '')) {
-        rawRows.push(rowArr);
-      }
-    }
-
-    const normalizedRows = rawRows.map((r) => {
-      const out = [];
-      for (let i = 0; i < maxCols; i += 1) {
-        out.push(r[i] !== undefined ? String(r[i]) : '');
-      }
-      return out;
-    });
-
-    return {
-      sheetCount: sheetPaths.length,
-      rawRows: normalizedRows,
-    };
-  }
-
-  async function parseSpreadsheetFile(file) {
-    if (!file) throw new Error('Chưa chọn file.');
-    const fileName = String(file.name || 'danh-sach.xlsx');
-    const lower = fileName.toLowerCase();
-
-    if (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.txt')) {
-      const text = await file.text();
-      const rawRows = parseCsvText(text);
-      if (!rawRows.length) throw new Error('File trống, không có dữ liệu học sinh.');
-      return { fileName, sheetCount: 1, rawRows };
-    }
-
-    if (lower.endsWith('.xlsx')) {
-      const buf = await file.arrayBuffer();
-      const parsed = await parseXlsxBuffer(buf);
-      if (!parsed.rawRows.length) throw new Error('File Excel trống, không có dữ liệu học sinh.');
-      return {
-        fileName,
-        sheetCount: parsed.sheetCount || 1,
-        rawRows: parsed.rawRows,
-      };
-    }
-
-    throw new Error('Định dạng chưa hỗ trợ. Vui lòng chọn file Excel (.xlsx) hoặc CSV (.csv).');
-  }
-
-  function triggerBlobDownload(blob, fileName) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      try {
-        document.body.removeChild(a);
-      } catch (_) {}
-      URL.revokeObjectURL(url);
-    }, 300);
-  }
-
-  async function buildAndDownloadXlsx(fileName, sheetName, rows) {
-    const safeSheet = xmlEscape(String(sheetName || 'DanhSach').slice(0, 31));
-    if (!global.JSZip) {
-      const csv =
-        '\uFEFF' +
-        rows
-          .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
-          .join('\r\n');
-      triggerBlobDownload(
-        new Blob([csv], { type: 'text/csv;charset=utf-8' }),
-        fileName.replace(/\.xlsx$/i, '.csv')
-      );
-      return;
-    }
-
-    const rowXml = rows
-      .map((row, rIdx) => {
-        const rowNum = rIdx + 1;
-        const styleId = rIdx === 0 ? '1' : '0';
-        const cells = row
-          .map((val, cIdx) => {
-            const ref = `${indexToColLetters(cIdx)}${rowNum}`;
-            return `<c r="${ref}" t="inlineStr" s="${styleId}"><is><t xml:space="preserve">${xmlEscape(val)}</t></is></c>`;
-          })
-          .join('');
-        return `<row r="${rowNum}">${cells}</row>`;
-      })
-      .join('');
-
-    const colWidthsXml = (rows[0] || [])
-      .map((_, cIdx) => {
-        const maxLen = rows.reduce((m, r) => Math.max(m, String(r[cIdx] ?? '').length), 10);
-        const w = Math.min(38, Math.max(12, maxLen + 4));
-        return `<col min="${cIdx + 1}" max="${cIdx + 1}" width="${w}" customWidth="1"/>`;
-      })
-      .join('');
-
-    const zip = new global.JSZip();
-    zip.file(
-      '[Content_Types].xml',
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+(function(j){"use strict";const C={users:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"/></svg>',hourglass:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3h10.5M6.75 21h10.5M8.25 3v3.25c0 1.48.72 2.86 1.93 3.71L12 11.25l1.82-1.29a4.53 4.53 0 0 0 1.93-3.71V3M8.25 21v-3.25c0-1.48.72-2.86 1.93-3.71L12 12.75l1.82 1.29a4.53 4.53 0 0 1 1.93 3.71V21"/></svg>',folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z"/></svg>',excel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 9.5 14.5 14.5M14.5 9.5 9.5 14.5"/></svg>',excelBig:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6 shrink-0" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 9.5 14.5 14.5M14.5 9.5 9.5 14.5"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>',search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/></svg>',more:'<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>',copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>',upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></svg>',check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>',chevronLeft:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>',chevronRight:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>',edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z"/></svg>',trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></svg>',switchClass:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>',key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z"/></svg>'};let D=null;const Q=new Set;function P(){return{step:1,fileName:"",sheetCount:1,rawRows:[],headers:[],hasHeaderRow:!0,targetClass:"",updateExisting:!0,sendLoginReminder:!1,columnMap:{},resolvedRows:[],skippedRows:{}}}function Y(){return{view:"main",tab:"students",selectedClass:"ALL",search:"",page:1,selectedIds:[],openMenuStudentId:null,pendingCodeClass:"",importState:P()}}function H(e){(!e.appState.accountsStudio||typeof e.appState.accountsStudio!="object")&&(e.appState.accountsStudio=Y());const a=e.appState.accountsStudio;return["main","import"].includes(a.view)||(a.view="main"),["students","pending","classes"].includes(a.tab)||(a.tab="students"),Array.isArray(a.selectedIds)||(a.selectedIds=[]),(!a.importState||typeof a.importState!="object")&&(a.importState=P()),(!a.importState.skippedRows||typeof a.importState.skippedRows!="object")&&(a.importState.skippedRows={}),(!a.importState.columnMap||typeof a.importState.columnMap!="object")&&(a.importState.columnMap={}),a}function h(e,a){return e&&typeof e.escapeHtml=="function"?e.escapeHtml(a):String(a??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function U(e){return String(e||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/Đ/g,"D").toLowerCase().trim()}function F(e){return String(e||"").trim().toLowerCase()}function ee(e){const a=F(e);return!a||a.length>254?!1:/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a)}function ae(e=new Date){const a=e instanceof Date?e:new Date(e);if(Number.isNaN(a.getTime()))return"";const t=s=>String(s).padStart(2,"0");return`${t(a.getDate())}/${t(a.getMonth()+1)}/${a.getFullYear()} ${t(a.getHours())}:${t(a.getMinutes())}`}function be(e,a){let t=Number(e||0);if(!t&&a){const c=String(a).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);if(c)t=new Date(Number(c[3]),Number(c[2])-1,Number(c[1]),Number(c[4]||0),Number(c[5]||0)).getTime();else{const p=Date.parse(a);Number.isNaN(p)||(t=p)}}if(!t)return"V\u1EEBa xong";const s=Math.max(0,Date.now()-t),d=Math.floor(s/6e4);if(d<1)return"V\u1EEBa xong";if(d<60)return`${d} ph\xFAt tr\u01B0\u1EDBc`;const o=Math.floor(d/60);if(o<24)return`${o} gi\u1EDD tr\u01B0\u1EDBc`;const n=Math.floor(o/24);return n===1?"H\xF4m qua":`${n} ng\xE0y tr\u01B0\u1EDBc`}function x(e){const a=String(e||"").trim().split(/\s+/).filter(Boolean);if(!a.length)return"HS";if(a.length===1)return a[0].slice(0,2).toUpperCase();const t=a[a.length-1],s=a[0];return`${t[0]||""}${s[0]||""}`.toUpperCase()}function Z(e){const a=String(e||"hs");let t=0;for(let s=0;s<a.length;s+=1)t=t*31+a.charCodeAt(s)>>>0;return`is-tone-${t%8}`}function I(e){const a=new Set,t=[],s=n=>{const c=String(n||"").trim();if(!c)return;const p=c.toUpperCase();a.has(p)||(a.add(p),t.push(c))},d=Array.isArray(e?.classInfo?.classes)?e.classInfo.classes:[],o=Array.isArray(e?.classes)?e.classes:[];return d.forEach(s),o.forEach(s),(Array.isArray(e?.students)?e.students:[]).forEach(n=>s(n?.className)),(Array.isArray(e?.joinRequests)?e.joinRequests:[]).forEach(n=>s(n?.className)),e?.classJoinCodes&&typeof e.classJoinCodes=="object"&&Object.keys(e.classJoinCodes).forEach(s),t}function q(e,a){const t=String(a||"").trim();return!t||!e?"":((!e.classInfo||typeof e.classInfo!="object")&&(e.classInfo={classes:[]}),Array.isArray(e.classInfo.classes)||(e.classInfo.classes=[]),e.classInfo.classes.some(d=>String(d||"").trim().toUpperCase()===t.toUpperCase())||e.classInfo.classes.push(t),Array.isArray(e.classes)&&(e.classes.some(o=>String(o||"").trim().toUpperCase()===t.toUpperCase())||e.classes.push(t)),t)}function G(e){return e?e.status==="pending"?"pending":e.status==="active"||e.lastLoginAt||e.claimedBy&&e.claimedBy.claimedAt?"active":"never":"never"}function N(e){return F(e?.email||e?.claimedBy?.socialId||"")}function O(e){return(Array.isArray(e?.joinRequests)?e.joinRequests:[]).filter(t=>t&&t.status!=="approved"&&t.status!=="rejected")}function L(e,a){if(!e?.classJoinCodes||typeof e.classJoinCodes!="object"||!a)return null;if(e.classJoinCodes[a])return e.classJoinCodes[a];const t=String(a).trim().toUpperCase(),s=Object.keys(e.classJoinCodes).find(d=>String(d).trim().toUpperCase()===t);return s?e.classJoinCodes[s]:null}function te(){return`stu-${Date.now()}-${Math.random().toString(36).slice(2,6)}`}function ne(e){const a=new Set((Array.isArray(e)?e:[]).map(s=>String(s?.code||"").trim().toUpperCase()));let t=(Array.isArray(e)?e.length:0)+1;for(;t<1e5;){const s=`HS${String(t).padStart(4,"0")}`;if(!a.has(s))return s;t+=1}return`HS${Date.now().toString().slice(-5)}`}function se(e){const a=new Set((Array.isArray(e)?e:[]).map(s=>String(s?.sbd||"").trim()));let t=(Array.isArray(e)?e.length:0)+1;for(;t<1e5;){const s=String(t).padStart(8,"0");if(!a.has(s))return s;t+=1}return String(Date.now()).slice(-8)}async function W(e){if(e&&typeof e.loadState=="function")return e.loadState();if(e&&typeof e.apiFetch=="function"){const a=await e.apiFetch("/api/state");if(a&&a.exists&&a.state)return e.appState.data=a.state,!0}return!1}async function ye(e){const a=String(e||"");if(!a)return!1;try{if(navigator.clipboard&&typeof navigator.clipboard.writeText=="function")return await navigator.clipboard.writeText(a),!0}catch{}try{const t=document.createElement("textarea");t.value=a,t.style.position="fixed",t.style.opacity="0",document.body.appendChild(t),t.focus(),t.select();const s=document.execCommand("copy");return document.body.removeChild(t),!!s}catch{return!1}}function J(e){let a=Number(e)||0,t="";for(;a>=0;)t=String.fromCharCode(a%26+65)+t,a=Math.floor(a/26)-1;return t}function we(e){const a=String(e||"").toUpperCase().replace(/[^A-Z]/g,"");let t=0;for(let s=0;s<a.length;s+=1)t=t*26+(a.charCodeAt(s)-64);return Math.max(0,t-1)}function ce(e){return String(e??"").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}function Ce(e){const a=Number(e);if(!Number.isFinite(a)||a<1e4||a>9e4)return String(e);const t=Date.UTC(1899,11,30)+Math.round(a)*864e5,s=new Date(t);return Number.isNaN(s.getTime())?String(e):`${s.getUTCDate()}/${s.getUTCMonth()+1}/${s.getUTCFullYear()}`}function Se(e){const a=String(e||"").replace(/^\uFEFF/,""),t=a.split(/\r?\n/).find(i=>i.trim().length>0)||"",s=i=>{let r=!1,f=0;for(let y=0;y<t.length;y+=1){const v=t[y];v==='"'?r=!r:!r&&v===i&&(f+=1)}return f},d=s("	"),o=s(";"),n=s(",");let c=",";d>n&&d>=o?c="	":o>n&&(c=";");const p=[];let l=[],m="",u=!1;for(let i=0;i<a.length;i+=1){const r=a[i];u?r==='"'?a[i+1]==='"'?(m+='"',i+=1):u=!1:m+=r:r==='"'?u=!0:r===c?(l.push(m.trim()),m=""):r==="\r"?(a[i+1]===`
+`&&(i+=1),l.push(m.trim()),p.push(l),l=[],m=""):r===`
+`?(l.push(m.trim()),p.push(l),l=[],m=""):m+=r}(m.length>0||l.length>0)&&(l.push(m.trim()),p.push(l));const g=p.filter(i=>i.some(r=>String(r||"").trim()!=="")),b=g.reduce((i,r)=>Math.max(i,r.length),0);return g.map(i=>{const r=i.slice();for(;r.length<b;)r.push("");return r})}function $e(e){const a=new Set;if(!e)return a;try{const s=new DOMParser().parseFromString(e,"application/xml"),d=new Set,o=s.getElementsByTagName("numFmt");for(let p=0;p<o.length;p+=1){const l=Number(o[p].getAttribute("numFmtId")||0),m=String(o[p].getAttribute("formatCode")||"").toLowerCase();/[dmy]/.test(m)&&!/[#0]\.[0#]/.test(m)&&d.add(l)}const n=new Set([14,15,16,17,18,19,20,21,22,27,30,36,45,46,47,50,57]),c=s.getElementsByTagName("cellXfs")[0];if(c){const p=c.getElementsByTagName("xf");for(let l=0;l<p.length;l+=1){const m=Number(p[l].getAttribute("numFmtId")||0);(n.has(m)||d.has(m))&&a.add(l)}}}catch{}return a}async function ke(e){if(!j.JSZip)throw new Error("Kh\xF4ng t\xECm th\u1EA5y th\u01B0 vi\u1EC7n \u0111\u1ECDc Excel (JSZip). Vui l\xF2ng t\u1EA3i l\u1EA1i trang ho\u1EB7c d\xF9ng file CSV.");const a=await j.JSZip.loadAsync(e),t=Object.keys(a.files).filter(i=>/^xl\/worksheets\/sheet\d+\.xml$/i.test(i)).sort((i,r)=>{const f=Number((i.match(/sheet(\d+)/i)||[])[1]||0),y=Number((r.match(/sheet(\d+)/i)||[])[1]||0);return f-y});if(!t.length)throw new Error("File Excel kh\xF4ng c\xF3 trang t\xEDnh h\u1EE3p l\u1EC7.");const s=new DOMParser,d=[],o=a.file("xl/sharedStrings.xml")||a.file(Object.keys(a.files).find(i=>i.toLowerCase()==="xl/sharedstrings.xml")||"");if(o){const i=await o.async("text"),f=s.parseFromString(i,"application/xml").getElementsByTagName("si");for(let y=0;y<f.length;y+=1){const v=f[y].getElementsByTagName("t");let w="";for(let S=0;S<v.length;S+=1)w+=v[S].textContent||"";d.push(w)}}let n=new Set;const c=a.file("xl/styles.xml")||a.file(Object.keys(a.files).find(i=>i.toLowerCase()==="xl/styles.xml")||"");if(c){const i=await c.async("text");n=$e(i)}const p=await a.file(t[0]).async("text"),m=s.parseFromString(p,"application/xml").getElementsByTagName("row"),u=[];let g=0;for(let i=0;i<m.length;i+=1){const r=m[i].getElementsByTagName("c"),f=[];let y=0;for(let v=0;v<r.length;v+=1){const w=r[v],$=(w.getAttribute("r")||"").match(/^([A-Z]+)/i),T=$?we($[1]):y;y=T+1;const M=w.getAttribute("t")||"",ve=w.getAttribute("s");let R="";if(M==="s"){const k=w.getElementsByTagName("v")[0],A=k?Number(k.textContent):-1;R=A>=0&&A<d.length?d[A]:""}else if(M==="inlineStr"){const k=w.getElementsByTagName("t");for(let A=0;A<k.length;A+=1)R+=k[A].textContent||""}else if(M==="b"){const k=w.getElementsByTagName("v")[0];R=k&&k.textContent==="1"?"TRUE":"FALSE"}else if(M==="str"||M==="e"){const k=w.getElementsByTagName("v")[0];R=k&&k.textContent||""}else{const k=w.getElementsByTagName("v")[0],A=k?(k.textContent||"").trim():"";A&&ve!==null&&n.has(Number(ve))?R=Ce(A):R=A}f[T]=String(R||"").trim(),T+1>g&&(g=T+1)}f.some(v=>v&&String(v).trim()!=="")&&u.push(f)}const b=u.map(i=>{const r=[];for(let f=0;f<g;f+=1)r.push(i[f]!==void 0?String(i[f]):"");return r});return{sheetCount:t.length,rawRows:b}}async function ie(e){if(!e)throw new Error("Ch\u01B0a ch\u1ECDn file.");const a=String(e.name||"danh-sach.xlsx"),t=a.toLowerCase();if(t.endsWith(".csv")||t.endsWith(".tsv")||t.endsWith(".txt")){const s=await e.text(),d=Se(s);if(!d.length)throw new Error("File tr\u1ED1ng, kh\xF4ng c\xF3 d\u1EEF li\u1EC7u h\u1ECDc sinh.");return{fileName:a,sheetCount:1,rawRows:d}}if(t.endsWith(".xlsx")){const s=await e.arrayBuffer(),d=await ke(s);if(!d.rawRows.length)throw new Error("File Excel tr\u1ED1ng, kh\xF4ng c\xF3 d\u1EEF li\u1EC7u h\u1ECDc sinh.");return{fileName:a,sheetCount:d.sheetCount||1,rawRows:d.rawRows}}throw new Error("\u0110\u1ECBnh d\u1EA1ng ch\u01B0a h\u1ED7 tr\u1EE3. Vui l\xF2ng ch\u1ECDn file Excel (.xlsx) ho\u1EB7c CSV (.csv).")}function oe(e,a){const t=URL.createObjectURL(e),s=document.createElement("a");s.href=t,s.download=a,s.style.display="none",document.body.appendChild(s),s.click(),setTimeout(()=>{try{document.body.removeChild(s)}catch{}URL.revokeObjectURL(t)},300)}async function le(e,a,t){const s=ce(String(a||"DanhSach").slice(0,31));if(!j.JSZip){const p="\uFEFF"+t.map(l=>l.map(m=>`"${String(m??"").replace(/"/g,'""')}"`).join(",")).join(`\r
+`);oe(new Blob([p],{type:"text/csv;charset=utf-8"}),e.replace(/\.xlsx$/i,".csv"));return}const d=t.map((p,l)=>{const m=l+1,u=l===0?"1":"0",g=p.map((b,i)=>`<c r="${`${J(i)}${m}`}" t="inlineStr" s="${u}"><is><t xml:space="preserve">${ce(b)}</t></is></c>`).join("");return`<row r="${m}">${g}</row>`}).join(""),o=(t[0]||[]).map((p,l)=>{const m=t.reduce((g,b)=>Math.max(g,String(b[l]??"").length),10),u=Math.min(38,Math.max(12,m+4));return`<col min="${l+1}" max="${l+1}" width="${u}" customWidth="1"/>`}).join(""),n=new j.JSZip;n.file("[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-</Types>`
-    );
-
-    zip.file(
-      '_rels/.rels',
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+</Types>`),n.file("_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`
-    );
-
-    zip.file(
-      'xl/workbook.xml',
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+</Relationships>`),n.file("xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="${safeSheet}" sheetId="1" r:id="rId1"/>
+    <sheet name="${s}" sheetId="1" r:id="rId1"/>
   </sheets>
-</workbook>`
-    );
-
-    zip.file(
-      'xl/_rels/workbook.xml.rels',
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+</workbook>`),n.file("xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`
-    );
-
-    zip.file(
-      'xl/styles.xml',
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+</Relationships>`),n.file("xl/styles.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="2">
     <font><sz val="11"/><name val="Calibri"/></font>
@@ -714,1095 +40,457 @@
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
   </cellXfs>
-</styleSheet>`
-    );
-
-    zip.file(
-      'xl/worksheets/sheet1.xml',
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+</styleSheet>`),n.file("xl/worksheets/sheet1.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <cols>${colWidthsXml}</cols>
-  <sheetData>${rowXml}</sheetData>
-</worksheet>`
-    );
-
-    const blob = await zip.generateAsync({
-      type: 'blob',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    triggerBlobDownload(blob, fileName);
-  }
-
-  async function downloadSampleStudentExcel() {
-    const rows = [
-      ['Họ và tên', 'Email Google', 'Ngày sinh', 'Giới tính', 'Số báo danh', 'Lớp'],
-      ['Nguyễn Minh An', 'minhan.2009@gmail.com', '16/06/2009', 'Nam', '00000001', '12A1'],
-      ['Trần Gia Bảo', 'giabao0309@gmail.com', '01/12/2009', 'Nam', '00000002', '12A1'],
-      ['Lê Ngọc Châu', 'ngocchau.le@gmail.com', '17/11/2009', 'Nữ', '00000003', '12A1'],
-    ];
-    await buildAndDownloadXlsx('Mau-Danh-Sach-Hoc-Sinh.xlsx', 'DanhSachHocSinh', rows);
-  }
-
-  async function downloadImportErrorsExcel(errorRows) {
-    const rows = [['Dòng', 'Họ và tên', 'Email', 'Lý do lỗi']];
-    (Array.isArray(errorRows) ? errorRows : []).forEach((r) => {
-      rows.push([
-        String(r?.rowNum ?? ''),
-        String(r?.name ?? ''),
-        String(r?.email ?? ''),
-        String(r?.errorText ?? ''),
-      ]);
-    });
-    await buildAndDownloadXlsx('Danh-Sach-Loi-Nhap-Excel.xlsx', 'DanhSachLoi', rows);
-  }
-
-  // =========================================================================
-  // COLUMN AUTO-MAPPING & STEP 3 VALIDATION ENGINE
-  // =========================================================================
-
-  function isSecurityHeader(headerTitle) {
-    const h = normalizeText(headerTitle).replace(/[()_\-./]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!h) return false;
-    return (
-      /\b(phone|sdt|so dien thoai|dien thoai|tel|telephone|mobile|cell|zalo)\b/.test(h) ||
-      /\b(mat khau|password|pass|pwd|mk|passcode)\b/.test(h) ||
-      h === 'dt' ||
-      h === 'sdt'
-    );
-  }
-
-  function isExplicitSkipHeader(headerTitle) {
-    const h = normalizeText(headerTitle).replace(/[()_\-./]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!h) return false;
-    return (
-      /\b(stt|so thu tu|no|index|username|user name|tai khoan|ten dang nhap|login)\b/.test(h) ||
-      h === '#'
-    );
-  }
-
-  function autoMapHeaders(headers) {
-    const map = {};
-    const assigned = new Set();
-
-    const tryAssign = (idx, field) => {
-      if (assigned.has(field)) return false;
-      assigned.add(field);
-      map[String(idx)] = field;
-      return true;
-    };
-
-    headers.forEach((rawHeader, idx) => {
-      const h = normalizeText(rawHeader).replace(/[()_\-./]+/g, ' ').replace(/\s+/g, ' ').trim();
-      if (!h || isSecurityHeader(rawHeader) || isExplicitSkipHeader(rawHeader)) {
-        map[String(idx)] = 'ignore';
-        return;
-      }
-
-      if (/\b(email|gmail|e mail|mail)\b/.test(h)) {
-        if (!tryAssign(idx, 'email')) map[String(idx)] = 'ignore';
-      } else if (/\b(ho va ten|ho ten|full name|fullname|ten hoc sinh|hoc sinh|name|ten)\b/.test(h)) {
-        if (!tryAssign(idx, 'name')) map[String(idx)] = 'ignore';
-      } else if (/\b(ngay sinh|sinh nhat|nam sinh|dob|birth|birthday|date of birth)\b/.test(h)) {
-        if (!tryAssign(idx, 'dob')) map[String(idx)] = 'ignore';
-      } else if (h === 'gt' || /\b(gioi tinh|gender|sex)\b/.test(h)) {
-        if (!tryAssign(idx, 'gender')) map[String(idx)] = 'ignore';
-      } else if (/\b(so bao danh|sbd|ma hs|ma hoc sinh|student id|student code|code|id)\b/.test(h)) {
-        if (!tryAssign(idx, 'sbd')) map[String(idx)] = 'ignore';
-      } else if (/\b(lop|lop hoc|ten lop|class|classname|grade)\b/.test(h)) {
-        if (!tryAssign(idx, 'className')) map[String(idx)] = 'ignore';
-      } else {
-        map[String(idx)] = 'ignore';
-      }
-    });
-
-    return map;
-  }
-
-  function getImportDataRows(imp) {
-    const raw = Array.isArray(imp?.rawRows) ? imp.rawRows : [];
-    if (!raw.length) return [];
-    return imp.hasHeaderRow ? raw.slice(1) : raw;
-  }
-
-  function syncImportHeadersAndMap(imp, forceAutoMap = false) {
-    const raw = Array.isArray(imp.rawRows) ? imp.rawRows : [];
-    if (!raw.length) {
-      imp.headers = [];
-      imp.columnMap = {};
-      return;
-    }
-    const colCount = raw.reduce((m, r) => Math.max(m, r.length), 0);
-    if (imp.hasHeaderRow) {
-      imp.headers = Array.from({ length: colCount }, (_, i) => {
-        const label = String(raw[0][i] || '').trim();
-        return label || `Cột ${indexToColLetters(i)}`;
-      });
-    } else {
-      imp.headers = Array.from({ length: colCount }, (_, i) => `Cột ${indexToColLetters(i)}`);
-    }
-    if (forceAutoMap || Object.keys(imp.columnMap || {}).length !== colCount) {
-      imp.columnMap = autoMapHeaders(imp.headers);
-    }
-  }
-
-  function getMappedColIdx(columnMap, field) {
-    const keys = Object.keys(columnMap || {});
-    for (let i = 0; i < keys.length; i += 1) {
-      if (columnMap[keys[i]] === field) return Number(keys[i]);
-    }
-    return -1;
-  }
-
-  function buildResolvedRowsFromMapping(imp) {
-    const dataRows = getImportDataRows(imp);
-    const colName = getMappedColIdx(imp.columnMap, 'name');
-    const colEmail = getMappedColIdx(imp.columnMap, 'email');
-    const colDob = getMappedColIdx(imp.columnMap, 'dob');
-    const colGender = getMappedColIdx(imp.columnMap, 'gender');
-    const colSbd = getMappedColIdx(imp.columnMap, 'sbd');
-    const colClass = getMappedColIdx(imp.columnMap, 'className');
-
-    const startExcelRow = imp.hasHeaderRow ? 2 : 1;
-    imp.skippedRows = {};
-    imp.resolvedRows = dataRows.map((row, idx) => ({
-      rowNum: startExcelRow + idx,
-      rawIndex: idx,
-      name: colName >= 0 ? String(row[colName] || '').trim() : '',
-      email: colEmail >= 0 ? String(row[colEmail] || '').trim() : '',
-      dob: colDob >= 0 ? String(row[colDob] || '').trim() : '',
-      gender: colGender >= 0 ? String(row[colGender] || '').trim() : '',
-      sbd: colSbd >= 0 ? String(row[colSbd] || '').trim() : '',
-      className: colClass >= 0 ? String(row[colClass] || '').trim() : '',
-    }));
-  }
-
-  function evaluateImportRows(ctx) {
-    const st = ensureStudioState(ctx);
-    const imp = st.importState;
-    const existingEmails = new Set(
-      (Array.isArray(ctx.appState.data?.students) ? ctx.appState.data.students : [])
-        .map((s) => getStudentEmail(s))
-        .filter(Boolean)
-    );
-
-    const seenEmailsInFile = new Map();
-    const validNewRows = [];
-    const validUpdateRows = [];
-    const issueRows = [];
-    let skippedCount = 0;
-
-    (imp.resolvedRows || []).forEach((row) => {
-      if (imp.skippedRows && imp.skippedRows[row.rowNum]) {
-        skippedCount += 1;
-        return;
-      }
-      const name = String(row.name || '').trim();
-      const rawEmail = String(row.email || '').trim();
-      const email = normalizeEmail(rawEmail);
-
-      let errorType = '';
-      let errorText = '';
-      let editField = 'email';
-
-      if (!name) {
-        errorType = 'err';
-        errorText = 'Thiếu họ và tên';
-        editField = 'name';
-      } else if (!email) {
-        errorType = 'err';
-        errorText = 'Email trống';
-        editField = 'email';
-      } else if (!isValidEmail(email)) {
-        errorType = 'warn';
-        errorText = email.includes('@')
-          ? 'Email không đúng định dạng'
-          : 'Email không đúng định dạng (thiếu @)';
-        editField = 'email';
-      } else if (seenEmailsInFile.has(email)) {
-        errorType = 'err';
-        errorText = `Email trùng với dòng ${seenEmailsInFile.get(email)}`;
-        editField = 'email';
-      } else {
-        seenEmailsInFile.set(email, row.rowNum);
-        const isExisting = existingEmails.has(email);
-        if (isExisting && !imp.updateExisting) {
-          errorType = 'warn';
-          errorText = 'Email đã có trong hệ thống';
-          editField = 'email';
-        } else if (isExisting) {
-          validUpdateRows.push({ ...row, name, email, isExisting: true });
-        } else {
-          validNewRows.push({ ...row, name, email, isExisting: false });
-        }
-      }
-
-      if (errorType) {
-        issueRows.push({
-          ...row,
-          name,
-          email: rawEmail,
-          errorType,
-          errorText,
-          editField,
-        });
-      }
-    });
-
-    return {
-      totalRows: (imp.resolvedRows || []).length,
-      activeRows: (imp.resolvedRows || []).length - skippedCount,
-      skippedCount,
-      validNewRows,
-      validUpdateRows,
-      validRows: [...validNewRows, ...validUpdateRows],
-      issueRows,
-    };
-  }
-
-  // =========================================================================
-  // RENDERERS: MAIN HEADER + 3 SUB-TABS (students | pending | classes)
-  // =========================================================================
-
-  function renderMainHeaderAndTabs(ctx, st, classes, students, pendingRequests) {
-    let subtitle = 'Học sinh đăng nhập bằng Google. Thêm email để cho phép vào lớp.';
-    let rightActions = `
+  <cols>${o}</cols>
+  <sheetData>${d}</sheetData>
+</worksheet>`);const c=await n.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});oe(c,e)}async function de(){await le("Mau-Danh-Sach-Hoc-Sinh.xlsx","DanhSachHocSinh",[["H\u1ECD v\xE0 t\xEAn","Email Google","Ng\xE0y sinh","Gi\u1EDBi t\xEDnh","S\u1ED1 b\xE1o danh","L\u1EDBp"],["Nguy\u1EC5n Minh An","minhan.2009@gmail.com","16/06/2009","Nam","00000001","12A1"],["Tr\u1EA7n Gia B\u1EA3o","giabao0309@gmail.com","01/12/2009","Nam","00000002","12A1"],["L\xEA Ng\u1ECDc Ch\xE2u","ngocchau.le@gmail.com","17/11/2009","N\u1EEF","00000003","12A1"]])}async function re(e){const a=[["D\xF2ng","H\u1ECD v\xE0 t\xEAn","Email","L\xFD do l\u1ED7i"]];(Array.isArray(e)?e:[]).forEach(t=>{a.push([String(t?.rowNum??""),String(t?.name??""),String(t?.email??""),String(t?.errorText??"")])}),await le("Danh-Sach-Loi-Nhap-Excel.xlsx","DanhSachLoi",a)}function pe(e){const a=U(e).replace(/[()_\-./]+/g," ").replace(/\s+/g," ").trim();return a?/\b(phone|sdt|so dien thoai|dien thoai|tel|telephone|mobile|cell|zalo)\b/.test(a)||/\b(mat khau|password|pass|pwd|mk|passcode)\b/.test(a)||a==="dt"||a==="sdt":!1}function Ee(e){const a=U(e).replace(/[()_\-./]+/g," ").replace(/\s+/g," ").trim();return a?/\b(stt|so thu tu|no|index|username|user name|tai khoan|ten dang nhap|login)\b/.test(a)||a==="#":!1}function Te(e){const a={},t=new Set,s=(d,o)=>t.has(o)?!1:(t.add(o),a[String(d)]=o,!0);return e.forEach((d,o)=>{const n=U(d).replace(/[()_\-./]+/g," ").replace(/\s+/g," ").trim();if(!n||pe(d)||Ee(d)){a[String(o)]="ignore";return}/\b(email|gmail|e mail|mail)\b/.test(n)?s(o,"email")||(a[String(o)]="ignore"):/\b(ho va ten|ho ten|full name|fullname|ten hoc sinh|hoc sinh|name|ten)\b/.test(n)?s(o,"name")||(a[String(o)]="ignore"):/\b(ngay sinh|sinh nhat|nam sinh|dob|birth|birthday|date of birth)\b/.test(n)?s(o,"dob")||(a[String(o)]="ignore"):n==="gt"||/\b(gioi tinh|gender|sex)\b/.test(n)?s(o,"gender")||(a[String(o)]="ignore"):/\b(so bao danh|sbd|ma hs|ma hoc sinh|student id|student code|code|id)\b/.test(n)?s(o,"sbd")||(a[String(o)]="ignore"):/\b(lop|lop hoc|ten lop|class|classname|grade)\b/.test(n)&&s(o,"className")||(a[String(o)]="ignore")}),a}function V(e){const a=Array.isArray(e?.rawRows)?e.rawRows:[];return a.length?e.hasHeaderRow?a.slice(1):a:[]}function _(e,a=!1){const t=Array.isArray(e.rawRows)?e.rawRows:[];if(!t.length){e.headers=[],e.columnMap={};return}const s=t.reduce((d,o)=>Math.max(d,o.length),0);e.hasHeaderRow?e.headers=Array.from({length:s},(d,o)=>String(t[0][o]||"").trim()||`C\u1ED9t ${J(o)}`):e.headers=Array.from({length:s},(d,o)=>`C\u1ED9t ${J(o)}`),(a||Object.keys(e.columnMap||{}).length!==s)&&(e.columnMap=Te(e.headers))}function E(e,a){const t=Object.keys(e||{});for(let s=0;s<t.length;s+=1)if(e[t[s]]===a)return Number(t[s]);return-1}function Ae(e){const a=V(e),t=E(e.columnMap,"name"),s=E(e.columnMap,"email"),d=E(e.columnMap,"dob"),o=E(e.columnMap,"gender"),n=E(e.columnMap,"sbd"),c=E(e.columnMap,"className"),p=e.hasHeaderRow?2:1;e.skippedRows={},e.resolvedRows=a.map((l,m)=>({rowNum:p+m,rawIndex:m,name:t>=0?String(l[t]||"").trim():"",email:s>=0?String(l[s]||"").trim():"",dob:d>=0?String(l[d]||"").trim():"",gender:o>=0?String(l[o]||"").trim():"",sbd:n>=0?String(l[n]||"").trim():"",className:c>=0?String(l[c]||"").trim():""}))}function z(e){const t=H(e).importState,s=new Set((Array.isArray(e.appState.data?.students)?e.appState.data.students:[]).map(l=>N(l)).filter(Boolean)),d=new Map,o=[],n=[],c=[];let p=0;return(t.resolvedRows||[]).forEach(l=>{if(t.skippedRows&&t.skippedRows[l.rowNum]){p+=1;return}const m=String(l.name||"").trim(),u=String(l.email||"").trim(),g=F(u);let b="",i="",r="email";if(!m)b="err",i="Thi\u1EBFu h\u1ECD v\xE0 t\xEAn",r="name";else if(!g)b="err",i="Email tr\u1ED1ng",r="email";else if(!ee(g))b="warn",i=g.includes("@")?"Email kh\xF4ng \u0111\xFAng \u0111\u1ECBnh d\u1EA1ng":"Email kh\xF4ng \u0111\xFAng \u0111\u1ECBnh d\u1EA1ng (thi\u1EBFu @)",r="email";else if(d.has(g))b="err",i=`Email tr\xF9ng v\u1EDBi d\xF2ng ${d.get(g)}`,r="email";else{d.set(g,l.rowNum);const f=s.has(g);f&&!t.updateExisting?(b="warn",i="Email \u0111\xE3 c\xF3 trong h\u1EC7 th\u1ED1ng",r="email"):f?n.push({...l,name:m,email:g,isExisting:!0}):o.push({...l,name:m,email:g,isExisting:!1})}b&&c.push({...l,name:m,email:u,errorType:b,errorText:i,editField:r})}),{totalRows:(t.resolvedRows||[]).length,activeRows:(t.resolvedRows||[]).length-p,skippedCount:p,validNewRows:o,validUpdateRows:n,validRows:[...o,...n],issueRows:c}}function Ie(e,a,t,s,d){let o="H\u1ECDc sinh \u0111\u0103ng nh\u1EADp b\u1EB1ng Google. Th\xEAm email \u0111\u1EC3 cho ph\xE9p v\xE0o l\u1EDBp.",n=`
       <button type="button" id="btn-acc-open-import" class="accadmin-btn-outline">
-        ${ACC_ICONS.excel}
-        <span>Nhập từ Excel</span>
+        ${C.excel}
+        <span>Nh\u1EADp t\u1EEB Excel</span>
       </button>
       <button type="button" id="btn-acc-add-student" class="accadmin-btn-primary">
-        ${ACC_ICONS.plus}
-        <span>Thêm học sinh</span>
+        ${C.plus}
+        <span>Th\xEAm h\u1ECDc sinh</span>
       </button>
-    `;
-
-    if (st.tab === 'pending') {
-      subtitle = 'Duyệt học sinh xin vào lớp bằng mã tham gia.';
-      const pCount = pendingRequests.length;
-      rightActions = `
-        <button type="button" id="btn-acc-approve-all" class="accadmin-btn-primary" ${pCount === 0 ? 'disabled' : ''}>
-          <span>Duyệt tất cả (${pCount})</span>
+    `;if(a.tab==="pending"){o="Duy\u1EC7t h\u1ECDc sinh xin v\xE0o l\u1EDBp b\u1EB1ng m\xE3 tham gia.";const c=d.length;n=`
+        <button type="button" id="btn-acc-approve-all" class="accadmin-btn-primary" ${c===0?"disabled":""}>
+          <span>Duy\u1EC7t t\u1EA5t c\u1EA3 (${c})</span>
         </button>
-      `;
-    } else if (st.tab === 'classes') {
-      subtitle = 'Quản lý danh sách lớp học và mã tham gia của từng lớp.';
-      rightActions = `
+      `}else a.tab==="classes"&&(o="Qu\u1EA3n l\xFD danh s\xE1ch l\u1EDBp h\u1ECDc v\xE0 m\xE3 tham gia c\u1EE7a t\u1EEBng l\u1EDBp.",n=`
         <button type="button" id="btn-acc-add-class" class="accadmin-btn-primary">
-          ${ACC_ICONS.plus}
-          <span>Thêm lớp mới</span>
+          ${C.plus}
+          <span>Th\xEAm l\u1EDBp m\u1EDBi</span>
         </button>
-      `;
-    }
-
-    // Strictly 3 sub-tabs: Học sinh, Chờ duyệt, Lớp
-    return `
+      `);return`
       <div class="accadmin-header">
         <div class="accadmin-header-copy mob-hide">
-          <h2 class="accadmin-title">Quản lý tài khoản</h2>
-          <p class="accadmin-subtitle">${esc(ctx, subtitle)}</p>
+          <h2 class="accadmin-title">Qu\u1EA3n l\xFD t\xE0i kho\u1EA3n</h2>
+          <p class="accadmin-subtitle">${h(e,o)}</p>
         </div>
-        <div class="accadmin-header-actions">${rightActions}</div>
+        <div class="accadmin-header-actions">${n}</div>
       </div>
 
-      <div class="accadmin-tabs mob-chip-rail" role="tablist" aria-label="Phân mục quản lý tài khoản">
-        <button type="button" role="tab" aria-selected="${st.tab === 'students'}" data-acc-tab="students" class="accadmin-tab ${st.tab === 'students' ? 'is-active' : ''}">
-          ${ACC_ICONS.users}
-          <span>Học sinh</span>
-          <span class="accadmin-tab-badge">${students.length}</span>
+      <div class="accadmin-tabs mob-chip-rail" role="tablist" aria-label="Ph\xE2n m\u1EE5c qu\u1EA3n l\xFD t\xE0i kho\u1EA3n">
+        <button type="button" role="tab" aria-selected="${a.tab==="students"}" data-acc-tab="students" class="accadmin-tab ${a.tab==="students"?"is-active":""}">
+          ${C.users}
+          <span>H\u1ECDc sinh</span>
+          <span class="accadmin-tab-badge">${s.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected="${st.tab === 'pending'}" data-acc-tab="pending" class="accadmin-tab ${st.tab === 'pending' ? 'is-active' : ''}">
-          ${ACC_ICONS.hourglass}
-          <span>Chờ duyệt</span>
-          <span class="accadmin-tab-badge">${pendingRequests.length}</span>
+        <button type="button" role="tab" aria-selected="${a.tab==="pending"}" data-acc-tab="pending" class="accadmin-tab ${a.tab==="pending"?"is-active":""}">
+          ${C.hourglass}
+          <span>Ch\u1EDD duy\u1EC7t</span>
+          <span class="accadmin-tab-badge">${d.length}</span>
         </button>
-        <button type="button" role="tab" aria-selected="${st.tab === 'classes'}" data-acc-tab="classes" class="accadmin-tab ${st.tab === 'classes' ? 'is-active' : ''}">
-          ${ACC_ICONS.folder}
-          <span>Lớp</span>
-          <span class="accadmin-tab-badge">${classes.length}</span>
+        <button type="button" role="tab" aria-selected="${a.tab==="classes"}" data-acc-tab="classes" class="accadmin-tab ${a.tab==="classes"?"is-active":""}">
+          ${C.folder}
+          <span>L\u1EDBp</span>
+          <span class="accadmin-tab-badge">${t.length}</span>
         </button>
       </div>
-    `;
-  }
-
-  // =========================================================================
-  // TAB 1: HỌC SINH (KPIs + Search/Pills + Reminder + Paginated Table/Cards)
-  // =========================================================================
-
-  function computeStudentsViewData(ctx, st) {
-    const data = ctx.appState.data || {};
-    const allStudents = Array.isArray(data.students) ? data.students : [];
-    const pendingRequests = getPendingRequests(data);
-    const classes = getManagedClasses(data);
-
-    if (
-      st.selectedClass &&
-      st.selectedClass !== 'ALL' &&
-      !classes.some((c) => c.toUpperCase() === String(st.selectedClass).toUpperCase())
-    ) {
-      st.selectedClass = 'ALL';
-    }
-
-    const inScopeStudents =
-      st.selectedClass === 'ALL'
-        ? allStudents
-        : allStudents.filter(
-            (s) => String(s?.className || '').trim().toUpperCase() === String(st.selectedClass).toUpperCase()
-          );
-
-    const inScopePendingReqs =
-      st.selectedClass === 'ALL'
-        ? pendingRequests
-        : pendingRequests.filter(
-            (r) => String(r?.className || '').trim().toUpperCase() === String(st.selectedClass).toUpperCase()
-          );
-
-    let activeCount = 0;
-    let neverCount = 0;
-    let pendingStudentCount = 0;
-    const neverEmails = [];
-
-    inScopeStudents.forEach((s) => {
-      const status = getStudentStatus(s);
-      if (status === 'active') activeCount += 1;
-      else if (status === 'pending') pendingStudentCount += 1;
-      else {
-        neverCount += 1;
-        const em = getStudentEmail(s);
-        if (em) neverEmails.push(em);
-      }
-    });
-
-    const totalPendingInScope = pendingStudentCount + inScopePendingReqs.length;
-
-    const q = normalizeText(st.search);
-    const filteredStudents = q
-      ? inScopeStudents.filter((s) => {
-          const hay = normalizeText(
-            `${s?.name || ''} ${getStudentEmail(s)} ${s?.sbd || ''} ${s?.code || ''} ${s?.className || ''}`
-          );
-          return hay.includes(q);
-        })
-      : inScopeStudents;
-
-    const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
-    if (st.page > totalPages) st.page = totalPages;
-    if (st.page < 1) st.page = 1;
-
-    const startIdx = (st.page - 1) * PAGE_SIZE;
-    const pageStudents = filteredStudents.slice(startIdx, startIdx + PAGE_SIZE);
-
-    return {
-      allStudents,
-      classes,
-      pendingRequests,
-      inScopeStudents,
-      activeCount,
-      neverCount,
-      neverEmails,
-      totalPendingInScope,
-      filteredStudents,
-      pageStudents,
-      totalPages,
-      startIdx,
-    };
-  }
-
-  function renderStatusPill(status) {
-    if (status === 'active') {
-      return `<span class="accadmin-st-pill is-active">Đã vào lớp</span>`;
-    }
-    if (status === 'pending') {
-      return `<span class="accadmin-st-pill is-pending">Chờ duyệt</span>`;
-    }
-    return `<span class="accadmin-st-pill is-never">Chưa đăng nhập</span>`;
-  }
-
-  function renderStudentsListZoneHtml(ctx, st, viewData) {
-    const { filteredStudents, pageStudents, totalPages, startIdx } = viewData;
-    const selectedSet = new Set(st.selectedIds || []);
-    const allPageSelected =
-      pageStudents.length > 0 && pageStudents.every((s) => selectedSet.has(s.id));
-
-    const bulkBarHtml =
-      selectedSet.size > 0
-        ? `
+    `}function X(e,a){const t=e.appState.data||{},s=Array.isArray(t.students)?t.students:[],d=O(t),o=I(t);a.selectedClass&&a.selectedClass!=="ALL"&&!o.some(v=>v.toUpperCase()===String(a.selectedClass).toUpperCase())&&(a.selectedClass="ALL");const n=a.selectedClass==="ALL"?s:s.filter(v=>String(v?.className||"").trim().toUpperCase()===String(a.selectedClass).toUpperCase()),c=a.selectedClass==="ALL"?d:d.filter(v=>String(v?.className||"").trim().toUpperCase()===String(a.selectedClass).toUpperCase());let p=0,l=0,m=0;const u=[];n.forEach(v=>{const w=G(v);if(w==="active")p+=1;else if(w==="pending")m+=1;else{l+=1;const S=N(v);S&&u.push(S)}});const g=m+c.length,b=U(a.search),i=b?n.filter(v=>U(`${v?.name||""} ${N(v)} ${v?.sbd||""} ${v?.code||""} ${v?.className||""}`).includes(b)):n,r=Math.max(1,Math.ceil(i.length/8));a.page>r&&(a.page=r),a.page<1&&(a.page=1);const f=(a.page-1)*8,y=i.slice(f,f+8);return{allStudents:s,classes:o,pendingRequests:d,inScopeStudents:n,activeCount:p,neverCount:l,neverEmails:u,totalPendingInScope:g,filteredStudents:i,pageStudents:y,totalPages:r,startIdx:f}}function me(e){return e==="active"?'<span class="accadmin-st-pill is-active">\u0110\xE3 v\xE0o l\u1EDBp</span>':e==="pending"?'<span class="accadmin-st-pill is-pending">Ch\u1EDD duy\u1EC7t</span>':'<span class="accadmin-st-pill is-never">Ch\u01B0a \u0111\u0103ng nh\u1EADp</span>'}function ue(e,a,t){const{filteredStudents:s,pageStudents:d,totalPages:o,startIdx:n}=t,c=new Set(a.selectedIds||[]),p=d.length>0&&d.every(i=>c.has(i.id)),l=c.size>0?`
         <div class="accadmin-bulk-bar">
-          <div>Đã chọn <strong>${selectedSet.size}</strong> học sinh</div>
+          <div>\u0110\xE3 ch\u1ECDn <strong>${c.size}</strong> h\u1ECDc sinh</div>
           <div class="accadmin-bulk-actions">
             <button type="button" id="btn-acc-bulk-move" class="accadmin-btn-outline accadmin-btn-sm">
-              ${ACC_ICONS.switchClass}
-              <span>Đổi lớp</span>
+              ${C.switchClass}
+              <span>\u0110\u1ED5i l\u1EDBp</span>
             </button>
             <button type="button" id="btn-acc-bulk-delete" class="accadmin-btn-danger accadmin-btn-sm">
-              ${ACC_ICONS.trash}
-              <span>Xóa đã chọn</span>
+              ${C.trash}
+              <span>X\xF3a \u0111\xE3 ch\u1ECDn</span>
             </button>
-            <button type="button" id="btn-acc-bulk-clear" class="accadmin-btn-ghost accadmin-btn-sm">Bỏ chọn</button>
+            <button type="button" id="btn-acc-bulk-clear" class="accadmin-btn-ghost accadmin-btn-sm">B\u1ECF ch\u1ECDn</button>
           </div>
         </div>
-      `
-        : '';
-
-    if (!filteredStudents.length) {
-      const emptyMsg = st.search
-        ? `Không tìm thấy học sinh nào khớp với "${esc(ctx, st.search)}".`
-        : st.selectedClass !== 'ALL'
-        ? `Lớp ${esc(ctx, st.selectedClass)} chưa có học sinh nào. Bấm "+ Thêm học sinh" hoặc "Nhập từ Excel" để thêm.`
-        : 'Chưa có học sinh nào trong hệ thống. Bấm "+ Thêm học sinh" hoặc "Nhập từ Excel" để bắt đầu.';
-      return `
-        ${bulkBarHtml}
+      `:"";if(!s.length){const i=a.search?`Kh\xF4ng t\xECm th\u1EA5y h\u1ECDc sinh n\xE0o kh\u1EDBp v\u1EDBi "${h(e,a.search)}".`:a.selectedClass!=="ALL"?`L\u1EDBp ${h(e,a.selectedClass)} ch\u01B0a c\xF3 h\u1ECDc sinh n\xE0o. B\u1EA5m "+ Th\xEAm h\u1ECDc sinh" ho\u1EB7c "Nh\u1EADp t\u1EEB Excel" \u0111\u1EC3 th\xEAm.`:'Ch\u01B0a c\xF3 h\u1ECDc sinh n\xE0o trong h\u1EC7 th\u1ED1ng. B\u1EA5m "+ Th\xEAm h\u1ECDc sinh" ho\u1EB7c "Nh\u1EADp t\u1EEB Excel" \u0111\u1EC3 b\u1EAFt \u0111\u1EA7u.';return`
+        ${l}
         <div class="accadmin-empty">
-          <p>${emptyMsg}</p>
+          <p>${i}</p>
         </div>
-      `;
-    }
-
-    const desktopRows = pageStudents
-      .map((student, idx) => {
-        const stt = startIdx + idx + 1;
-        const email = getStudentEmail(student);
-        const sbd = String(student.sbd || student.code || '—');
-        const status = getStudentStatus(student);
-        const checked = selectedSet.has(student.id);
-        const initials = getInitials(student.name);
-        const toneCls = getAvatarToneClass(student.name || email || student.id);
-        const menuOpen = st.openMenuStudentId === student.id;
-
-        return `
-          <tr data-student-row="${esc(ctx, student.id)}">
+      `}const m=d.map((i,r)=>{const f=n+r+1,y=N(i),v=String(i.sbd||i.code||"\u2014"),w=G(i),S=c.has(i.id),$=x(i.name),T=Z(i.name||y||i.id),M=a.openMenuStudentId===i.id;return`
+          <tr data-student-row="${h(e,i.id)}">
             <td>
-              <input type="checkbox" class="accadmin-check" data-acc-select-id="${esc(ctx, student.id)}" ${checked ? 'checked' : ''} aria-label="Chọn ${esc(ctx, student.name)}" />
+              <input type="checkbox" class="accadmin-check" data-acc-select-id="${h(e,i.id)}" ${S?"checked":""} aria-label="Ch\u1ECDn ${h(e,i.name)}" />
             </td>
-            <td>${stt}</td>
+            <td>${f}</td>
             <td>
               <div class="accadmin-student-cell">
-                <span class="accadmin-avatar ${toneCls}">${esc(ctx, initials)}</span>
-                <span class="accadmin-student-name">${esc(ctx, student.name || 'Chưa có tên')}</span>
+                <span class="accadmin-avatar ${T}">${h(e,$)}</span>
+                <span class="accadmin-student-name">${h(e,i.name||"Ch\u01B0a c\xF3 t\xEAn")}</span>
               </div>
             </td>
             <td>
-              <span class="accadmin-student-email">${email ? esc(ctx, email) : 'Chưa có email'}</span>
+              <span class="accadmin-student-email">${y?h(e,y):"Ch\u01B0a c\xF3 email"}</span>
             </td>
-            <td><span class="accadmin-sbd">${esc(ctx, sbd)}</span></td>
+            <td><span class="accadmin-sbd">${h(e,v)}</span></td>
             <td>
-              <span class="accadmin-cls-pill">${esc(ctx, student.className || 'Chưa xếp lớp')}</span>
+              <span class="accadmin-cls-pill">${h(e,i.className||"Ch\u01B0a x\u1EBFp l\u1EDBp")}</span>
             </td>
-            <td>${renderStatusPill(status)}</td>
+            <td>${me(w)}</td>
             <td style="text-align:right;">
               <div class="accadmin-menu-wrap">
-                <button type="button" class="accadmin-menu-btn" data-acc-menu-toggle="${esc(ctx, student.id)}" aria-label="Tác vụ cho ${esc(ctx, student.name)}" aria-expanded="${menuOpen}">
-                  ${ACC_ICONS.more}
+                <button type="button" class="accadmin-menu-btn" data-acc-menu-toggle="${h(e,i.id)}" aria-label="T\xE1c v\u1EE5 cho ${h(e,i.name)}" aria-expanded="${M}">
+                  ${C.more}
                 </button>
-                ${
-                  menuOpen
-                    ? `
+                ${M?`
                   <div class="accadmin-menu-pop" role="menu">
-                    <button type="button" class="accadmin-menu-item" data-acc-edit-id="${esc(ctx, student.id)}">
-                      ${ACC_ICONS.edit}
-                      <span>Chỉnh sửa</span>
+                    <button type="button" class="accadmin-menu-item" data-acc-edit-id="${h(e,i.id)}">
+                      ${C.edit}
+                      <span>Ch\u1EC9nh s\u1EEDa</span>
                     </button>
-                    <button type="button" class="accadmin-menu-item" data-acc-move-id="${esc(ctx, student.id)}">
-                      ${ACC_ICONS.switchClass}
-                      <span>Đổi lớp</span>
+                    <button type="button" class="accadmin-menu-item" data-acc-move-id="${h(e,i.id)}">
+                      ${C.switchClass}
+                      <span>\u0110\u1ED5i l\u1EDBp</span>
                     </button>
-                    <button type="button" class="accadmin-menu-item is-danger" data-acc-delete-id="${esc(ctx, student.id)}">
-                      ${ACC_ICONS.trash}
-                      <span>Xóa học sinh</span>
+                    <button type="button" class="accadmin-menu-item is-danger" data-acc-delete-id="${h(e,i.id)}">
+                      ${C.trash}
+                      <span>X\xF3a h\u1ECDc sinh</span>
                     </button>
                   </div>
-                `
-                    : ''
-                }
+                `:""}
               </div>
             </td>
           </tr>
-        `;
-      })
-      .join('');
-
-    const mobileCards = pageStudents
-      .map((student, idx) => {
-        const stt = startIdx + idx + 1;
-        const email = getStudentEmail(student);
-        const sbd = String(student.sbd || student.code || '—');
-        const status = getStudentStatus(student);
-        const checked = selectedSet.has(student.id);
-        const initials = getInitials(student.name);
-        const toneCls = getAvatarToneClass(student.name || email || student.id);
-
-        return `
-          <div class="accadmin-mobile-card" data-student-card="${esc(ctx, student.id)}">
+        `}).join(""),u=d.map((i,r)=>{const f=n+r+1,y=N(i),v=String(i.sbd||i.code||"\u2014"),w=G(i),S=c.has(i.id),$=x(i.name),T=Z(i.name||y||i.id);return`
+          <div class="accadmin-mobile-card" data-student-card="${h(e,i.id)}">
             <div class="accadmin-mcard-row1">
-              <input type="checkbox" class="accadmin-check" data-acc-select-id="${esc(ctx, student.id)}" ${checked ? 'checked' : ''} aria-label="Chọn ${esc(ctx, student.name)}" />
-              <span class="accadmin-avatar ${toneCls}">${esc(ctx, initials)}</span>
-              <span class="accadmin-student-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ctx, student.name || 'Chưa có tên')}</span>
-              <span class="accadmin-cls-pill">${esc(ctx, student.className || 'Chưa xếp lớp')}</span>
-              ${renderStatusPill(status)}
+              <input type="checkbox" class="accadmin-check" data-acc-select-id="${h(e,i.id)}" ${S?"checked":""} aria-label="Ch\u1ECDn ${h(e,i.name)}" />
+              <span class="accadmin-avatar ${T}">${h(e,$)}</span>
+              <span class="accadmin-student-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${h(e,i.name||"Ch\u01B0a c\xF3 t\xEAn")}</span>
+              <span class="accadmin-cls-pill">${h(e,i.className||"Ch\u01B0a x\u1EBFp l\u1EDBp")}</span>
+              ${me(w)}
             </div>
             <div class="accadmin-mcard-row2">
-              <div class="accadmin-mcard-sub" style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${stt} · ${esc(ctx, sbd)}${email ? ` · ${esc(ctx, email)}` : ''}</div>
+              <div class="accadmin-mcard-sub" style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${f} \xB7 ${h(e,v)}${y?` \xB7 ${h(e,y)}`:""}</div>
               <div class="accadmin-mcard-actions">
-                <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-edit-id="${esc(ctx, student.id)}">Sửa</button>
-                <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-move-id="${esc(ctx, student.id)}">Lớp</button>
-                <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-delete-id="${esc(ctx, student.id)}">Xóa</button>
+                <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-edit-id="${h(e,i.id)}">S\u1EEDa</button>
+                <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-move-id="${h(e,i.id)}">L\u1EDBp</button>
+                <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-delete-id="${h(e,i.id)}">X\xF3a</button>
               </div>
             </div>
           </div>
-        `;
-      })
-      .join('');
-
-    const pageButtons = [];
-    for (let p = 1; p <= totalPages; p += 1) {
-      if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - st.page) <= 1) {
-        pageButtons.push(
-          `<button type="button" class="accadmin-page-btn ${p === st.page ? 'is-active' : ''}" data-acc-page="${p}" aria-label="Trang ${p}">${p}</button>`
-        );
-      } else if (pageButtons[pageButtons.length - 1] !== '<span style="padding:0 4px;">…</span>') {
-        pageButtons.push('<span style="padding:0 4px;">…</span>');
-      }
-    }
-
-    const showingText =
-      st.page === 1
-        ? `Hiển thị ${pageStudents.length} / ${filteredStudents.length} học sinh`
-        : `Hiển thị ${startIdx + 1}–${startIdx + pageStudents.length} / ${filteredStudents.length} học sinh`;
-
-    return `
-      ${bulkBarHtml}
+        `}).join(""),g=[];for(let i=1;i<=o;i+=1)o<=7||i===1||i===o||Math.abs(i-a.page)<=1?g.push(`<button type="button" class="accadmin-page-btn ${i===a.page?"is-active":""}" data-acc-page="${i}" aria-label="Trang ${i}">${i}</button>`):g[g.length-1]!=='<span style="padding:0 4px;">\u2026</span>'&&g.push('<span style="padding:0 4px;">\u2026</span>');const b=a.page===1?`Hi\u1EC3n th\u1ECB ${d.length} / ${s.length} h\u1ECDc sinh`:`Hi\u1EC3n th\u1ECB ${n+1}\u2013${n+d.length} / ${s.length} h\u1ECDc sinh`;return`
+      ${l}
       <div class="accadmin-table-wrap">
         <table class="accadmin-table">
           <thead>
             <tr>
               <th style="width:36px;">
-                <input type="checkbox" id="acc-select-all-page" class="accadmin-check" ${allPageSelected ? 'checked' : ''} aria-label="Chọn tất cả trang này" />
+                <input type="checkbox" id="acc-select-all-page" class="accadmin-check" ${p?"checked":""} aria-label="Ch\u1ECDn t\u1EA5t c\u1EA3 trang n\xE0y" />
               </th>
               <th style="width:52px;">STT</th>
-              <th>HỌC SINH</th>
+              <th>H\u1ECCC SINH</th>
               <th>EMAIL GOOGLE</th>
-              <th>SỐ BÁO DANH</th>
-              <th>LỚP</th>
-              <th>TRẠNG THÁI</th>
-              <th style="width:44px;" aria-label="Tác vụ"></th>
+              <th>S\u1ED0 B\xC1O DANH</th>
+              <th>L\u1EDAP</th>
+              <th>TR\u1EA0NG TH\xC1I</th>
+              <th style="width:44px;" aria-label="T\xE1c v\u1EE5"></th>
             </tr>
           </thead>
-          <tbody>${desktopRows}</tbody>
+          <tbody>${m}</tbody>
         </table>
       </div>
 
-      <div class="accadmin-mobile-cards">${mobileCards}</div>
+      <div class="accadmin-mobile-cards">${u}</div>
 
       <div class="accadmin-pager">
-        <div>${showingText}</div>
-        <div class="accadmin-page-btns">${pageButtons.join('')}</div>
+        <div>${b}</div>
+        <div class="accadmin-page-btns">${g.join("")}</div>
       </div>
-    `;
-  }
-
-  function renderStudentsTab(ctx, st) {
-    const viewData = computeStudentsViewData(ctx, st);
-    const { allStudents, classes, inScopeStudents, activeCount, neverCount, totalPendingInScope } = viewData;
-
-    const totalLabel =
-      st.selectedClass && st.selectedClass !== 'ALL'
-        ? `Tổng học sinh lớp ${st.selectedClass}`
-        : 'Tổng học sinh';
-
-    const classCounts = {};
-    allStudents.forEach((s) => {
-      const k = String(s?.className || '').trim().toUpperCase();
-      if (k) classCounts[k] = (classCounts[k] || 0) + 1;
-    });
-
-    const classPillsHtml = [
-      ...classes.map((cls) => {
-        const count = classCounts[cls.toUpperCase()] || 0;
-        const active = st.selectedClass !== 'ALL' && String(st.selectedClass).toUpperCase() === cls.toUpperCase();
-        return `
-          <button type="button" class="accadmin-class-pill ${active ? 'is-active' : ''}" data-acc-class-filter="${esc(ctx, cls)}">
-            ${esc(ctx, cls)} · ${count}
+    `}function Ne(e,a){const t=X(e,a),{allStudents:s,classes:d,inScopeStudents:o,activeCount:n,neverCount:c,totalPendingInScope:p}=t,l=a.selectedClass&&a.selectedClass!=="ALL"?`T\u1ED5ng h\u1ECDc sinh l\u1EDBp ${a.selectedClass}`:"T\u1ED5ng h\u1ECDc sinh",m={};s.forEach(b=>{const i=String(b?.className||"").trim().toUpperCase();i&&(m[i]=(m[i]||0)+1)});const u=[...d.map(b=>{const i=m[b.toUpperCase()]||0;return`
+          <button type="button" class="accadmin-class-pill ${a.selectedClass!=="ALL"&&String(a.selectedClass).toUpperCase()===b.toUpperCase()?"is-active":""}" data-acc-class-filter="${h(e,b)}">
+            ${h(e,b)} \xB7 ${i}
           </button>
-        `;
-      }),
-      `
-        <button type="button" class="accadmin-class-pill ${st.selectedClass === 'ALL' ? 'is-active' : ''}" data-acc-class-filter="ALL">
-          Tất cả${classes.length > 0 ? ` · ${allStudents.length}` : ''}
+        `}),`
+        <button type="button" class="accadmin-class-pill ${a.selectedClass==="ALL"?"is-active":""}" data-acc-class-filter="ALL">
+          T\u1EA5t c\u1EA3${d.length>0?` \xB7 ${s.length}`:""}
         </button>
-      `,
-    ].join('');
-
-    const reminderBannerHtml =
-      neverCount > 0
-        ? `
+      `].join(""),g=c>0?`
         <div class="accadmin-remind-banner">
           <div class="accadmin-remind-text">
-            <span class="mob-hide"><strong>${neverCount} học sinh chưa đăng nhập lần nào.</strong>
-            Gửi lời nhắc cho các em để vào lớp sớm.</span>
-            <span class="mob-only"><strong>${neverCount} HS</strong> chưa vào lớp</span>
+            <span class="mob-hide"><strong>${c} h\u1ECDc sinh ch\u01B0a \u0111\u0103ng nh\u1EADp l\u1EA7n n\xE0o.</strong>
+            G\u1EEDi l\u1EDDi nh\u1EAFc cho c\xE1c em \u0111\u1EC3 v\xE0o l\u1EDBp s\u1EDBm.</span>
+            <span class="mob-only"><strong>${c} HS</strong> ch\u01B0a v\xE0o l\u1EDBp</span>
           </div>
           <button type="button" id="btn-acc-send-reminder" class="accadmin-btn-amber">
-            <span class="mob-hide">Gửi lời nhắc (${neverCount})</span>
-            <span class="mob-only">Nhắc (${neverCount})</span>
+            <span class="mob-hide">G\u1EEDi l\u1EDDi nh\u1EAFc (${c})</span>
+            <span class="mob-only">Nh\u1EAFc (${c})</span>
           </button>
         </div>
-      `
-        : '';
-
-    return `
+      `:"";return`
       <div class="accadmin-kpi-grid">
         <div class="accadmin-kpi-card">
-          <div class="accadmin-kpi-val">${inScopeStudents.length}</div>
-          <div class="accadmin-kpi-label"><span class="mob-hide">${esc(ctx, totalLabel)}</span><span class="mob-only">Tổng HS</span></div>
+          <div class="accadmin-kpi-val">${o.length}</div>
+          <div class="accadmin-kpi-label"><span class="mob-hide">${h(e,l)}</span><span class="mob-only">T\u1ED5ng HS</span></div>
         </div>
         <div class="accadmin-kpi-card">
-          <div class="accadmin-kpi-val">${activeCount}</div>
-          <div class="accadmin-kpi-label"><span class="mob-hide">Đã vào lớp</span><span class="mob-only">Đã vào</span></div>
+          <div class="accadmin-kpi-val">${n}</div>
+          <div class="accadmin-kpi-label"><span class="mob-hide">\u0110\xE3 v\xE0o l\u1EDBp</span><span class="mob-only">\u0110\xE3 v\xE0o</span></div>
         </div>
         <div class="accadmin-kpi-card">
-          <div class="accadmin-kpi-val">${neverCount}</div>
-          <div class="accadmin-kpi-label"><span class="mob-hide">Chưa đăng nhập lần nào</span><span class="mob-only">Chưa vào</span></div>
+          <div class="accadmin-kpi-val">${c}</div>
+          <div class="accadmin-kpi-label"><span class="mob-hide">Ch\u01B0a \u0111\u0103ng nh\u1EADp l\u1EA7n n\xE0o</span><span class="mob-only">Ch\u01B0a v\xE0o</span></div>
         </div>
         <div class="accadmin-kpi-card">
-          <div class="accadmin-kpi-val">${totalPendingInScope}</div>
-          <div class="accadmin-kpi-label"><span class="mob-hide">Chờ cô duyệt</span><span class="mob-only">Chờ duyệt</span></div>
+          <div class="accadmin-kpi-val">${p}</div>
+          <div class="accadmin-kpi-label"><span class="mob-hide">Ch\u1EDD c\xF4 duy\u1EC7t</span><span class="mob-only">Ch\u1EDD duy\u1EC7t</span></div>
         </div>
       </div>
 
       <div class="accadmin-table-card">
         <div class="accadmin-toolbar">
           <div class="accadmin-search-wrap">
-            <span class="accadmin-search-icon">${ACC_ICONS.search}</span>
+            <span class="accadmin-search-icon">${C.search}</span>
             <input
               type="text"
               id="acc-search-input"
               class="accadmin-search-input"
-              value="${esc(ctx, st.search || '')}"
-              placeholder="Tìm theo tên hoặc email..."
+              value="${h(e,a.search||"")}"
+              placeholder="T\xECm theo t\xEAn ho\u1EB7c email..."
               autocomplete="off"
             />
           </div>
-          <div class="accadmin-class-pills mob-chip-rail">${classPillsHtml}</div>
+          <div class="accadmin-class-pills mob-chip-rail">${u}</div>
         </div>
 
-        ${reminderBannerHtml}
+        ${g}
 
         <div id="acc-students-list-zone">
-          ${renderStudentsListZoneHtml(ctx, st, viewData)}
+          ${ue(e,a,t)}
         </div>
       </div>
-    `;
-  }
-
-  // =========================================================================
-  // TAB 2: CHỜ DUYỆT & MÃ THAM GIA LỚP
-  // =========================================================================
-
-  function renderCodeDigitBoxes(codeStr) {
-    const clean = String(codeStr || '').trim().toUpperCase();
-    let left = '';
-    let right = '';
-    if (clean.includes('-')) {
-      const parts = clean.split('-');
-      left = (parts[0] || '').slice(0, 4);
-      right = (parts.slice(1).join('') || '').slice(0, 6);
-    } else {
-      left = clean.slice(0, 4);
-      right = clean.slice(4, 10);
-    }
-    const leftChars = left.padEnd(4, '·').split('');
-    const rightChars = right.padEnd(6, '·').split('');
-    return `
-      <div class="accadmin-code-digits" aria-label="Mã tham gia ${clean}">
-        ${leftChars.map((ch) => `<span class="accadmin-code-box">${ch}</span>`).join('')}
+    `}function Be(e){const a=String(e||"").trim().toUpperCase();let t="",s="";if(a.includes("-")){const n=a.split("-");t=(n[0]||"").slice(0,4),s=(n.slice(1).join("")||"").slice(0,6)}else t=a.slice(0,4),s=a.slice(4,10);const d=t.padEnd(4,"\xB7").split(""),o=s.padEnd(6,"\xB7").split("");return`
+      <div class="accadmin-code-digits" aria-label="M\xE3 tham gia ${a}">
+        ${d.map(n=>`<span class="accadmin-code-box">${n}</span>`).join("")}
         <span class="accadmin-code-dash" aria-hidden="true">-</span>
-        ${rightChars.map((ch) => `<span class="accadmin-code-box">${ch}</span>`).join('')}
+        ${o.map(n=>`<span class="accadmin-code-box">${n}</span>`).join("")}
       </div>
-    `;
-  }
-
-  function renderPendingTab(ctx, st) {
-    const data = ctx.appState.data || {};
-    const classes = getManagedClasses(data);
-    const pendingRequests = getPendingRequests(data);
-
-    let activeCodeClass = st.pendingCodeClass;
-    if (
-      !activeCodeClass ||
-      !classes.some((c) => c.toUpperCase() === String(activeCodeClass).toUpperCase())
-    ) {
-      if (st.selectedClass && st.selectedClass !== 'ALL') {
-        activeCodeClass = st.selectedClass;
-      } else {
-        activeCodeClass = classes[0] || '';
-      }
-      st.pendingCodeClass = activeCodeClass;
-    }
-
-    const codeRec = activeCodeClass ? getClassJoinCodeRecord(data, activeCodeClass) : null;
-
-    let expiryDesc = 'Đang khởi tạo mã tham gia...';
-    if (codeRec) {
-      const used = Number(codeRec.usedCount || 0);
-      const maxUses = Number(codeRec.maxUses || 45);
-      let daysText = 'Không giới hạn ngày';
-      if (codeRec.expiresAt) {
-        const expMs = typeof codeRec.expiresAt === 'number' ? codeRec.expiresAt : Date.parse(codeRec.expiresAt);
-        if (!Number.isNaN(expMs)) {
-          const diffDays = Math.ceil((expMs - Date.now()) / 86400000);
-          daysText = diffDays > 0 ? `Hết hạn sau ${diffDays} ngày` : 'Đã hết hạn';
-        }
-      }
-      expiryDesc =
-        codeRec.active === false
-          ? `Đang tạm tắt · đã dùng ${used}/${maxUses} lượt`
-          : `${daysText} · đã dùng ${used}/${maxUses} lượt`;
-    }
-
-    const pendingRowsHtml = pendingRequests.length
-      ? pendingRequests
-          .map((req) => {
-            const fullName = String(req.name || req.email || 'Học sinh').trim();
-            const initials = getInitials(fullName);
-            const toneCls = getAvatarToneClass(fullName || req.id);
-            const relTime = formatRelativeTimeVi(req.createdAtMs, req.createdAt);
-            const googleName = String(req.googleDisplayName || '').trim();
-            const showGoogleNick =
-              googleName && googleName.toLowerCase() !== fullName.toLowerCase();
-            const avatarHtml = req.avatarUrl
-              ? `<img src="${esc(ctx, req.avatarUrl)}" alt="${esc(ctx, fullName)}" class="accadmin-pending-avatar-img" referrerpolicy="no-referrer" />`
-              : `<span class="accadmin-avatar is-lg ${toneCls}">${esc(ctx, initials)}</span>`;
-            return `
-              <div class="accadmin-pending-card" data-pending-id="${esc(ctx, req.id)}">
+    `}function Me(e,a){const t=e.appState.data||{},s=I(t),d=O(t);let o=a.pendingCodeClass;(!o||!s.some(u=>u.toUpperCase()===String(o).toUpperCase()))&&(a.selectedClass&&a.selectedClass!=="ALL"?o=a.selectedClass:o=s[0]||"",a.pendingCodeClass=o);const n=o?L(t,o):null;let c="\u0110ang kh\u1EDFi t\u1EA1o m\xE3 tham gia...";if(n){const u=Number(n.usedCount||0),g=Number(n.maxUses||45);let b="Kh\xF4ng gi\u1EDBi h\u1EA1n ng\xE0y";if(n.expiresAt){const i=typeof n.expiresAt=="number"?n.expiresAt:Date.parse(n.expiresAt);if(!Number.isNaN(i)){const r=Math.ceil((i-Date.now())/864e5);b=r>0?`H\u1EBFt h\u1EA1n sau ${r} ng\xE0y`:"\u0110\xE3 h\u1EBFt h\u1EA1n"}}c=n.active===!1?`\u0110ang t\u1EA1m t\u1EAFt \xB7 \u0111\xE3 d\xF9ng ${u}/${g} l\u01B0\u1EE3t`:`${b} \xB7 \u0111\xE3 d\xF9ng ${u}/${g} l\u01B0\u1EE3t`}const p=d.length?d.map(u=>{const g=String(u.name||u.email||"H\u1ECDc sinh").trim(),b=x(g),i=Z(g||u.id),r=be(u.createdAtMs,u.createdAt),f=String(u.googleDisplayName||"").trim(),y=f&&f.toLowerCase()!==g.toLowerCase(),v=u.avatarUrl?`<img src="${h(e,u.avatarUrl)}" alt="${h(e,g)}" class="accadmin-pending-avatar-img" referrerpolicy="no-referrer" />`:`<span class="accadmin-avatar is-lg ${i}">${h(e,b)}</span>`;return`
+              <div class="accadmin-pending-card" data-pending-id="${h(e,u.id)}">
                 <div class="accadmin-pending-card-top">
                   <div class="accadmin-pending-info">
-                    ${avatarHtml}
+                    ${v}
                     <div class="accadmin-pending-meta">
                       <div class="accadmin-pending-name-row">
-                        <span class="accadmin-student-name">${esc(ctx, fullName)}</span>
-                        ${
-                          req.className
-                            ? `<span class="accadmin-class-pill">Lớp ${esc(ctx, req.className)}</span>`
-                            : ''
-                        }
+                        <span class="accadmin-student-name">${h(e,g)}</span>
+                        ${u.className?`<span class="accadmin-class-pill">L\u1EDBp ${h(e,u.className)}</span>`:""}
                       </div>
                       <div class="accadmin-pending-sub">
-                        <span>${esc(ctx, req.email || '')}</span>
-                        ${
-                          showGoogleNick
-                            ? `<span class="accadmin-pending-gnick">· Tên Google: ${esc(ctx, googleName)}</span>`
-                            : ''
-                        }
+                        <span>${h(e,u.email||"")}</span>
+                        ${y?`<span class="accadmin-pending-gnick">\xB7 T\xEAn Google: ${h(e,f)}</span>`:""}
                       </div>
                       <div class="accadmin-pending-card-tags">
-                        ${
-                          req.joinCode
-                            ? `<span class="accadmin-pending-code-chip">Mã ${esc(ctx, req.joinCode)}</span>`
-                            : ''
-                        }
-                        <span class="accadmin-pending-time">${esc(ctx, relTime)}</span>
+                        ${u.joinCode?`<span class="accadmin-pending-code-chip">M\xE3 ${h(e,u.joinCode)}</span>`:""}
+                        <span class="accadmin-pending-time">${h(e,r)}</span>
                       </div>
                     </div>
                   </div>
                   <div class="accadmin-pending-actions">
-                    <button type="button" class="accadmin-btn-approve" data-acc-approve-id="${esc(ctx, req.id)}">
-                      ${ACC_ICONS.check}
-                      <span>Duyệt vào lớp</span>
+                    <button type="button" class="accadmin-btn-approve" data-acc-approve-id="${h(e,u.id)}">
+                      ${C.check}
+                      <span>Duy\u1EC7t v\xE0o l\u1EDBp</span>
                     </button>
-                    <button type="button" class="accadmin-btn-reject" data-acc-reject-id="${esc(ctx, req.id)}">Từ chối</button>
+                    <button type="button" class="accadmin-btn-reject" data-acc-reject-id="${h(e,u.id)}">T\u1EEB ch\u1ED1i</button>
                   </div>
                 </div>
               </div>
-            `;
-          })
-          .join('')
-      : `
+            `}).join(""):`
         <div class="accadmin-empty">
-          <p style="font-weight:700;">Chưa có yêu cầu nào đang chờ duyệt.</p>
-          <p class="mob-hide" style="font-size:0.84rem;">Khi học sinh nhập mã lớp và họ tên thật, yêu cầu sẽ hiện rõ tại đây để cô duyệt.</p>
+          <p style="font-weight:700;">Ch\u01B0a c\xF3 y\xEAu c\u1EA7u n\xE0o \u0111ang ch\u1EDD duy\u1EC7t.</p>
+          <p class="mob-hide" style="font-size:0.84rem;">Khi h\u1ECDc sinh nh\u1EADp m\xE3 l\u1EDBp v\xE0 h\u1ECD t\xEAn th\u1EADt, y\xEAu c\u1EA7u s\u1EBD hi\u1EC7n r\xF5 t\u1EA1i \u0111\xE2y \u0111\u1EC3 c\xF4 duy\u1EC7t.</p>
         </div>
-      `;
-
-    const classSelectorHtml =
-      classes.length > 1
-        ? `
-        <select id="acc-pending-class-select" class="accadmin-select" style="width:auto;min-width:120px;min-height:36px;padding:4px 12px;" aria-label="Chọn lớp cho mã tham gia">
-          ${classes
-            .map(
-              (cls) =>
-                `<option value="${esc(ctx, cls)}" ${cls.toUpperCase() === activeCodeClass.toUpperCase() ? 'selected' : ''}>Lớp ${esc(ctx, cls)}</option>`
-            )
-            .join('')}
+      `,l=s.length>1?`
+        <select id="acc-pending-class-select" class="accadmin-select" style="width:auto;min-width:120px;min-height:36px;padding:4px 12px;" aria-label="Ch\u1ECDn l\u1EDBp cho m\xE3 tham gia">
+          ${s.map(u=>`<option value="${h(e,u)}" ${u.toUpperCase()===o.toUpperCase()?"selected":""}>L\u1EDBp ${h(e,u)}</option>`).join("")}
         </select>
-      `
-        : '';
-
-    const joinCodePanelBody = !activeCodeClass
-      ? `
-        <div class="accadmin-empty">
-          <p style="font-weight:700;">Chưa có lớp học nào.</p>
-          <p style="font-size:0.84rem;">Tạo lớp đầu tiên để sinh mã tham gia lớp cho học sinh.</p>
-          <button type="button" id="btn-acc-pending-add-class" class="accadmin-btn-primary accadmin-btn-sm" style="margin-top:6px;">
-            ${ACC_ICONS.plus}
-            <span>Thêm lớp mới</span>
-          </button>
-        </div>
-      `
-      : `
-        ${renderCodeDigitBoxes(codeRec ? codeRec.code : '')}
+      `:"",m=o?`
+        ${Be(n?n.code:"")}
         <div class="accadmin-code-actions">
-          <button type="button" id="btn-acc-copy-code" class="accadmin-btn-primary" ${!codeRec?.code ? 'disabled' : ''}>
-            ${ACC_ICONS.copy}
-            <span>Sao chép</span>
+          <button type="button" id="btn-acc-copy-code" class="accadmin-btn-primary" ${n?.code?"":"disabled"}>
+            ${C.copy}
+            <span>Sao ch\xE9p</span>
           </button>
           <button type="button" id="btn-acc-regen-code" class="accadmin-btn-outline">
-            Tạo mã mới
+            T\u1EA1o m\xE3 m\u1EDBi
           </button>
         </div>
 
         <div>
           <div class="accadmin-toggle-row">
             <div class="accadmin-toggle-copy">
-              <div class="accadmin-toggle-title">Mã còn dùng được</div>
-              <div class="accadmin-toggle-desc">${esc(ctx, expiryDesc)}</div>
+              <div class="accadmin-toggle-title">M\xE3 c\xF2n d\xF9ng \u0111\u01B0\u1EE3c</div>
+              <div class="accadmin-toggle-desc">${h(e,c)}</div>
             </div>
             <button
               type="button"
               role="switch"
               id="btn-acc-toggle-code-active"
-              aria-checked="${codeRec ? codeRec.active !== false : true}"
-              class="accadmin-switch ${codeRec && codeRec.active === false ? '' : 'is-on'}"
-              aria-label="Bật hoặc tắt mã tham gia"
+              aria-checked="${n?n.active!==!1:!0}"
+              class="accadmin-switch ${n&&n.active===!1?"":"is-on"}"
+              aria-label="B\u1EADt ho\u1EB7c t\u1EAFt m\xE3 tham gia"
             ></button>
           </div>
 
           <div class="accadmin-toggle-row">
             <div class="accadmin-toggle-copy">
-              <div class="accadmin-toggle-title">Cần cô duyệt trước khi vào lớp</div>
-              <div class="accadmin-toggle-desc mob-hide">Khuyến nghị bật để tránh người lạ vào</div>
+              <div class="accadmin-toggle-title">C\u1EA7n c\xF4 duy\u1EC7t tr\u01B0\u1EDBc khi v\xE0o l\u1EDBp</div>
+              <div class="accadmin-toggle-desc mob-hide">Khuy\u1EBFn ngh\u1ECB b\u1EADt \u0111\u1EC3 tr\xE1nh ng\u01B0\u1EDDi l\u1EA1 v\xE0o</div>
             </div>
             <button
               type="button"
               role="switch"
               id="btn-acc-toggle-require-approval"
-              aria-checked="${codeRec ? codeRec.requireApproval !== false : true}"
-              class="accadmin-switch ${codeRec && codeRec.requireApproval === false ? '' : 'is-on'}"
-              aria-label="Yêu cầu cô duyệt trước khi vào lớp"
+              aria-checked="${n?n.requireApproval!==!1:!0}"
+              class="accadmin-switch ${n&&n.requireApproval===!1?"":"is-on"}"
+              aria-label="Y\xEAu c\u1EA7u c\xF4 duy\u1EC7t tr\u01B0\u1EDBc khi v\xE0o l\u1EDBp"
             ></button>
           </div>
         </div>
-      `;
-
-    return `
+      `:`
+        <div class="accadmin-empty">
+          <p style="font-weight:700;">Ch\u01B0a c\xF3 l\u1EDBp h\u1ECDc n\xE0o.</p>
+          <p style="font-size:0.84rem;">T\u1EA1o l\u1EDBp \u0111\u1EA7u ti\xEAn \u0111\u1EC3 sinh m\xE3 tham gia l\u1EDBp cho h\u1ECDc sinh.</p>
+          <button type="button" id="btn-acc-pending-add-class" class="accadmin-btn-primary accadmin-btn-sm" style="margin-top:6px;">
+            ${C.plus}
+            <span>Th\xEAm l\u1EDBp m\u1EDBi</span>
+          </button>
+        </div>
+      `;return`
       <div class="accadmin-pending-grid">
         <div class="accadmin-card">
           <div class="accadmin-card-head">
             <div>
-              <h3 class="accadmin-card-title">Đang chờ cô duyệt</h3>
-              <p class="accadmin-card-sub mob-hide">Xem họ tên thật học sinh tự điền trước khi duyệt vào lớp.</p>
+              <h3 class="accadmin-card-title">\u0110ang ch\u1EDD c\xF4 duy\u1EC7t</h3>
+              <p class="accadmin-card-sub mob-hide">Xem h\u1ECD t\xEAn th\u1EADt h\u1ECDc sinh t\u1EF1 \u0111i\u1EC1n tr\u01B0\u1EDBc khi duy\u1EC7t v\xE0o l\u1EDBp.</p>
             </div>
-            <span class="accadmin-pending-count-pill">${pendingRequests.length} chờ duyệt</span>
+            <span class="accadmin-pending-count-pill">${d.length} ch\u1EDD duy\u1EC7t</span>
           </div>
-          <div class="accadmin-pending-list">${pendingRowsHtml}</div>
+          <div class="accadmin-pending-list">${p}</div>
           <div class="accadmin-pending-foot mob-hide">
-            Học sinh được duyệt sẽ tự động nhận tên và vào lớp ${esc(ctx, activeCodeClass || 'học')} ngay lần đăng nhập tiếp theo.
+            H\u1ECDc sinh \u0111\u01B0\u1EE3c duy\u1EC7t s\u1EBD t\u1EF1 \u0111\u1ED9ng nh\u1EADn t\xEAn v\xE0 v\xE0o l\u1EDBp ${h(e,o||"h\u1ECDc")} ngay l\u1EA7n \u0111\u0103ng nh\u1EADp ti\u1EBFp theo.
           </div>
         </div>
 
         <div class="accadmin-card">
           <div class="accadmin-card-head">
             <div>
-              <h3 class="accadmin-card-title">Mã tham gia lớp ${esc(ctx, activeCodeClass || '')}</h3>
-              <p class="accadmin-card-sub mob-hide">Gửi mã này cho học sinh chưa có tên trong danh sách.</p>
+              <h3 class="accadmin-card-title">M\xE3 tham gia l\u1EDBp ${h(e,o||"")}</h3>
+              <p class="accadmin-card-sub mob-hide">G\u1EEDi m\xE3 n\xE0y cho h\u1ECDc sinh ch\u01B0a c\xF3 t\xEAn trong danh s\xE1ch.</p>
             </div>
-            ${classSelectorHtml}
+            ${l}
           </div>
-          ${joinCodePanelBody}
+          ${m}
         </div>
       </div>
-    `;
-  }
-
-  // =========================================================================
-  // TAB 3: LỚP
-  // =========================================================================
-
-  function renderClassesTab(ctx) {
-    const data = ctx.appState.data || {};
-    const classes = getManagedClasses(data);
-    const students = Array.isArray(data.students) ? data.students : [];
-    const pendingRequests = getPendingRequests(data);
-
-    if (!classes.length) {
-      return `
-        <div class="accadmin-card">
-          <div class="accadmin-empty">
-            <p style="font-weight:700;">Chưa có lớp học nào.</p>
-            <p class="mob-hide" style="font-size:0.86rem;">Tạo lớp đầu tiên (ví dụ: 12A1, 12A2, 11B3) để quản lý danh sách học sinh và mã tham gia.</p>
-            <button type="button" id="btn-acc-empty-add-class" class="accadmin-btn-primary" style="margin-top:8px;">
-              ${ACC_ICONS.plus}
-              <span>Thêm lớp mới</span>
-            </button>
-          </div>
-        </div>
-      `;
-    }
-
-    const cards = classes
-      .map((cls) => {
-        const clsUpper = cls.toUpperCase();
-        const clsStudents = students.filter(
-          (s) => String(s?.className || '').trim().toUpperCase() === clsUpper
-        );
-        const activeInCls = clsStudents.filter((s) => getStudentStatus(s) === 'active').length;
-        const pendingInCls = pendingRequests.filter(
-          (r) => String(r?.className || '').trim().toUpperCase() === clsUpper
-        ).length;
-        const codeRec = getClassJoinCodeRecord(data, cls);
-
-        return `
+    `}function Le(e){const a=e.appState.data||{},t=I(a),s=Array.isArray(a.students)?a.students:[],d=O(a);return t.length?`<div class="accadmin-class-grid">${t.map(n=>{const c=n.toUpperCase(),p=s.filter(g=>String(g?.className||"").trim().toUpperCase()===c),l=p.filter(g=>G(g)==="active").length,m=d.filter(g=>String(g?.className||"").trim().toUpperCase()===c).length,u=L(a,n);return`
           <div class="accadmin-class-card">
             <div class="accadmin-class-card-head">
               <div>
-                <h3 class="accadmin-class-card-name">Lớp ${esc(ctx, cls)}</h3>
+                <h3 class="accadmin-class-card-name">L\u1EDBp ${h(e,n)}</h3>
                 <div class="accadmin-class-card-stats">
-                  <span>${clsStudents.length} <span class="mob-hide">học sinh</span><span class="mob-only">HS</span></span>
-                  <span>·</span>
-                  <span>${activeInCls} <span class="mob-hide">đã vào lớp</span><span class="mob-only">đã vào</span></span>
+                  <span>${p.length} <span class="mob-hide">h\u1ECDc sinh</span><span class="mob-only">HS</span></span>
+                  <span>\xB7</span>
+                  <span>${l} <span class="mob-hide">\u0111\xE3 v\xE0o l\u1EDBp</span><span class="mob-only">\u0111\xE3 v\xE0o</span></span>
                 </div>
               </div>
-              ${
-                pendingInCls > 0
-                  ? `<span class="accadmin-st-pill is-pending">${pendingInCls} chờ duyệt</span>`
-                  : `<span class="accadmin-cls-pill">${esc(ctx, cls)}</span>`
-              }
+              ${m>0?`<span class="accadmin-st-pill is-pending">${m} ch\u1EDD duy\u1EC7t</span>`:`<span class="accadmin-cls-pill">${h(e,n)}</span>`}
             </div>
 
             <div class="accadmin-class-card-code">
-              ${ACC_ICONS.key}
-              <span>${esc(ctx, codeRec?.code || 'Chưa tạo mã')}</span>
+              ${C.key}
+              <span>${h(e,u?.code||"Ch\u01B0a t\u1EA1o m\xE3")}</span>
             </div>
 
             <div class="accadmin-class-card-actions">
-              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-view="${esc(ctx, cls)}"><span class="mob-hide">Xem học sinh</span><span class="mob-only">Học sinh</span></button>
-              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-code="${esc(ctx, cls)}"><span class="mob-hide">Mã tham gia</span><span class="mob-only">Mã lớp</span></button>
-              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-rename="${esc(ctx, cls)}">Đổi tên</button>
-              <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-class-delete="${esc(ctx, cls)}"><span class="mob-hide">Xóa lớp</span><span class="mob-only">Xóa</span></button>
+              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-view="${h(e,n)}"><span class="mob-hide">Xem h\u1ECDc sinh</span><span class="mob-only">H\u1ECDc sinh</span></button>
+              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-code="${h(e,n)}"><span class="mob-hide">M\xE3 tham gia</span><span class="mob-only">M\xE3 l\u1EDBp</span></button>
+              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-rename="${h(e,n)}">\u0110\u1ED5i t\xEAn</button>
+              <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-class-delete="${h(e,n)}"><span class="mob-hide">X\xF3a l\u1EDBp</span><span class="mob-only">X\xF3a</span></button>
             </div>
           </div>
-        `;
-      })
-      .join('');
-
-    return `<div class="accadmin-class-grid">${cards}</div>`;
-  }
-
-  // =========================================================================
-  // 3-STEP EXCEL IMPORT WIZARD (view === 'import')
-  // =========================================================================
-
-  function renderImportStepper(step) {
-    const stepItem = (num, label) => {
-      const stateCls = step > num ? 'is-done' : step === num ? 'is-active' : '';
-      const iconOrNum = step > num ? ACC_ICONS.check : String(num);
-      return `
-        <div class="accadmin-step ${stateCls}">
-          <span class="accadmin-step-dot">${iconOrNum}</span>
-          <span>${label}</span>
+        `}).join("")}</div>`:`
+        <div class="accadmin-card">
+          <div class="accadmin-empty">
+            <p style="font-weight:700;">Ch\u01B0a c\xF3 l\u1EDBp h\u1ECDc n\xE0o.</p>
+            <p class="mob-hide" style="font-size:0.86rem;">T\u1EA1o l\u1EDBp \u0111\u1EA7u ti\xEAn (v\xED d\u1EE5: 12A1, 12A2, 11B3) \u0111\u1EC3 qu\u1EA3n l\xFD danh s\xE1ch h\u1ECDc sinh v\xE0 m\xE3 tham gia.</p>
+            <button type="button" id="btn-acc-empty-add-class" class="accadmin-btn-primary" style="margin-top:8px;">
+              ${C.plus}
+              <span>Th\xEAm l\u1EDBp m\u1EDBi</span>
+            </button>
+          </div>
         </div>
-      `;
-    };
-    return `
-      <div class="accadmin-stepper" role="list" aria-label="Tiến trình nhập Excel">
-        ${stepItem(1, 'Tải file lên')}
-        <span class="accadmin-step-line ${step > 1 ? 'is-done' : ''}" aria-hidden="true"></span>
-        ${stepItem(2, 'Ghép cột dữ liệu')}
-        <span class="accadmin-step-line ${step > 2 ? 'is-done' : ''}" aria-hidden="true"></span>
-        ${stepItem(3, 'Kiểm tra & nạp học sinh')}
+      `}function Re(e){const a=(t,s)=>{const d=e>t?"is-done":e===t?"is-active":"",o=e>t?C.check:String(t);return`
+        <div class="accadmin-step ${d}">
+          <span class="accadmin-step-dot">${o}</span>
+          <span>${s}</span>
+        </div>
+      `};return`
+      <div class="accadmin-stepper" role="list" aria-label="Ti\u1EBFn tr\xECnh nh\u1EADp Excel">
+        ${a(1,"T\u1EA3i file l\xEAn")}
+        <span class="accadmin-step-line ${e>1?"is-done":""}" aria-hidden="true"></span>
+        ${a(2,"Gh\xE9p c\u1ED9t d\u1EEF li\u1EC7u")}
+        <span class="accadmin-step-line ${e>2?"is-done":""}" aria-hidden="true"></span>
+        ${a(3,"Ki\u1EC3m tra & n\u1EA1p h\u1ECDc sinh")}
       </div>
-    `;
-  }
-
-  function renderImportStep1(ctx, st) {
-    const imp = st.importState;
-    const classes = getManagedClasses(ctx.appState.data || {});
-    if (!imp.targetClass && classes.length) {
-      imp.targetClass = st.selectedClass !== 'ALL' ? st.selectedClass : classes[0];
-    }
-
-    const dataRowCount = getImportDataRows(imp).length;
-    const colCount = (imp.headers || []).length;
-    const hasFile = Boolean(imp.fileName && imp.rawRows && imp.rawRows.length > 0);
-
-    const fileBoxHtml = hasFile
-      ? `
+    `}function He(e,a){const t=a.importState,s=I(e.appState.data||{});!t.targetClass&&s.length&&(t.targetClass=a.selectedClass!=="ALL"?a.selectedClass:s[0]);const d=V(t).length,o=(t.headers||[]).length,n=!!(t.fileName&&t.rawRows&&t.rawRows.length>0),c=n?`
         <div class="accadmin-file-done-card">
           <div class="accadmin-file-meta">
-            <div class="accadmin-file-icon">${ACC_ICONS.excelBig}</div>
+            <div class="accadmin-file-icon">${C.excelBig}</div>
             <div style="min-width:0;">
-              <div class="accadmin-file-name">${esc(ctx, imp.fileName)}</div>
+              <div class="accadmin-file-name">${h(e,t.fileName)}</div>
               <div class="accadmin-file-sub">
-                Đã đọc xong · ${dataRowCount} dòng · ${colCount} cột · ${imp.sheetCount || 1} trang tính
+                \u0110\xE3 \u0111\u1ECDc xong \xB7 ${d} d\xF2ng \xB7 ${o} c\u1ED9t \xB7 ${t.sheetCount||1} trang t\xEDnh
               </div>
             </div>
           </div>
-          <button type="button" id="btn-acc-change-file" class="accadmin-btn-outline accadmin-btn-sm">Đổi file</button>
+          <button type="button" id="btn-acc-change-file" class="accadmin-btn-outline accadmin-btn-sm">\u0110\u1ED5i file</button>
         </div>
-      `
-      : `
+      `:`
         <div id="acc-excel-dropzone" class="accadmin-dropzone" role="button" tabindex="0">
-          <div class="accadmin-dropzone-icon">${ACC_ICONS.upload}</div>
-          <div class="accadmin-dropzone-title">Chọn hoặc kéo thả file Excel (.xlsx, .csv) vào đây</div>
-          <div class="accadmin-dropzone-sub">Hỗ trợ danh sách học sinh tiếng Việt chuẩn UTF-8, tự bỏ qua cột SĐT & Mật khẩu.</div>
+          <div class="accadmin-dropzone-icon">${C.upload}</div>
+          <div class="accadmin-dropzone-title">Ch\u1ECDn ho\u1EB7c k\xE9o th\u1EA3 file Excel (.xlsx, .csv) v\xE0o \u0111\xE2y</div>
+          <div class="accadmin-dropzone-sub">H\u1ED7 tr\u1EE3 danh s\xE1ch h\u1ECDc sinh ti\u1EBFng Vi\u1EC7t chu\u1EA9n UTF-8, t\u1EF1 b\u1ECF qua c\u1ED9t S\u0110T & M\u1EADt kh\u1EA9u.</div>
         </div>
-      `;
-
-    const classChipsHtml = [
-      ...classes.map((cls) => {
-        const active = String(imp.targetClass || '').toUpperCase() === cls.toUpperCase();
-        return `
-          <button type="button" class="accadmin-class-pill ${active ? 'is-active' : ''}" data-acc-imp-class="${esc(ctx, cls)}">
-            ${esc(ctx, cls)}
+      `,p=[...s.map(l=>`
+          <button type="button" class="accadmin-class-pill ${String(t.targetClass||"").toUpperCase()===l.toUpperCase()?"is-active":""}" data-acc-imp-class="${h(e,l)}">
+            ${h(e,l)}
           </button>
-        `;
-      }),
-      `<button type="button" id="btn-acc-imp-add-class" class="accadmin-class-pill is-dashed">+ Lớp mới</button>`,
-    ].join('');
-
-    return `
+        `),'<button type="button" id="btn-acc-imp-add-class" class="accadmin-class-pill is-dashed">+ L\u1EDBp m\u1EDBi</button>'].join("");return`
       <div class="accadmin-import-grid">
         <div class="accadmin-card">
-          <h3 class="accadmin-card-title">File danh sách</h3>
+          <h3 class="accadmin-card-title">File danh s\xE1ch</h3>
           <input type="file" id="acc-excel-file-input" accept=".xlsx,.csv,.tsv" style="display:none;" />
-          ${fileBoxHtml}
+          ${c}
 
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <div class="accadmin-label">Nạp vào lớp</div>
-            <div class="accadmin-class-pills">${classChipsHtml}</div>
+            <div class="accadmin-label">N\u1EA1p v\xE0o l\u1EDBp</div>
+            <div class="accadmin-class-pills">${p}</div>
           </div>
 
           <div>
             <div class="accadmin-toggle-row">
               <div class="accadmin-toggle-copy">
-                <div class="accadmin-toggle-title">Dòng đầu tiên là tiêu đề cột</div>
-                <div class="accadmin-toggle-desc">Bỏ qua dòng tiêu đề khi nạp</div>
+                <div class="accadmin-toggle-title">D\xF2ng \u0111\u1EA7u ti\xEAn l\xE0 ti\xEAu \u0111\u1EC1 c\u1ED9t</div>
+                <div class="accadmin-toggle-desc">B\u1ECF qua d\xF2ng ti\xEAu \u0111\u1EC1 khi n\u1EA1p</div>
               </div>
-              <button type="button" role="switch" id="btn-acc-imp-header-row" aria-checked="${imp.hasHeaderRow}" class="accadmin-switch ${imp.hasHeaderRow ? 'is-on' : ''}"></button>
+              <button type="button" role="switch" id="btn-acc-imp-header-row" aria-checked="${t.hasHeaderRow}" class="accadmin-switch ${t.hasHeaderRow?"is-on":""}"></button>
             </div>
 
             <div class="accadmin-toggle-row">
               <div class="accadmin-toggle-copy">
-                <div class="accadmin-toggle-title">Cập nhật nếu email đã có trong hệ thống</div>
-                <div class="accadmin-toggle-desc">Không tạo trùng học sinh cũ</div>
+                <div class="accadmin-toggle-title">C\u1EADp nh\u1EADt n\u1EBFu email \u0111\xE3 c\xF3 trong h\u1EC7 th\u1ED1ng</div>
+                <div class="accadmin-toggle-desc">Kh\xF4ng t\u1EA1o tr\xF9ng h\u1ECDc sinh c\u0169</div>
               </div>
-              <button type="button" role="switch" id="btn-acc-imp-update-existing" aria-checked="${imp.updateExisting}" class="accadmin-switch ${imp.updateExisting ? 'is-on' : ''}"></button>
+              <button type="button" role="switch" id="btn-acc-imp-update-existing" aria-checked="${t.updateExisting}" class="accadmin-switch ${t.updateExisting?"is-on":""}"></button>
             </div>
 
             <div class="accadmin-toggle-row">
               <div class="accadmin-toggle-copy">
-                <div class="accadmin-toggle-title">Gửi lời nhắc đăng nhập sau khi nạp</div>
-                <div class="accadmin-toggle-desc">Gửi qua thông báo trên web, không gửi tin nhắn riêng</div>
+                <div class="accadmin-toggle-title">G\u1EEDi l\u1EDDi nh\u1EAFc \u0111\u0103ng nh\u1EADp sau khi n\u1EA1p</div>
+                <div class="accadmin-toggle-desc">G\u1EEDi qua th\xF4ng b\xE1o tr\xEAn web, kh\xF4ng g\u1EEDi tin nh\u1EAFn ri\xEAng</div>
               </div>
-              <button type="button" role="switch" id="btn-acc-imp-send-reminder" aria-checked="${imp.sendLoginReminder}" class="accadmin-switch ${imp.sendLoginReminder ? 'is-on' : ''}"></button>
+              <button type="button" role="switch" id="btn-acc-imp-send-reminder" aria-checked="${t.sendLoginReminder}" class="accadmin-switch ${t.sendLoginReminder?"is-on":""}"></button>
             </div>
           </div>
         </div>
@@ -1810,1524 +498,322 @@
         <div class="accadmin-import-col">
           <div class="accadmin-sample-card">
             <div>
-              <h3 class="accadmin-card-title">File mẫu</h3>
-              <p class="accadmin-card-sub">Các cột hệ thống nhận. Không cần đúng thứ tự.</p>
+              <h3 class="accadmin-card-title">File m\u1EABu</h3>
+              <p class="accadmin-card-sub">C\xE1c c\u1ED9t h\u1EC7 th\u1ED1ng nh\u1EADn. Kh\xF4ng c\u1EA7n \u0111\xFAng th\u1EE9 t\u1EF1.</p>
             </div>
             <div class="accadmin-sample-list">
               <div class="accadmin-sample-row">
-                <span class="accadmin-sample-badge is-req">Bắt buộc</span>
-                <span>Họ và tên</span>
+                <span class="accadmin-sample-badge is-req">B\u1EAFt bu\u1ED9c</span>
+                <span>H\u1ECD v\xE0 t\xEAn</span>
               </div>
               <div class="accadmin-sample-row">
-                <span class="accadmin-sample-badge is-req">Bắt buộc</span>
+                <span class="accadmin-sample-badge is-req">B\u1EAFt bu\u1ED9c</span>
                 <span>Email Google</span>
               </div>
               <div class="accadmin-sample-row">
-                <span class="accadmin-sample-badge is-opt">Tùy chọn</span>
-                <span>Ngày sinh, giới tính</span>
+                <span class="accadmin-sample-badge is-opt">T\xF9y ch\u1ECDn</span>
+                <span>Ng\xE0y sinh, gi\u1EDBi t\xEDnh</span>
               </div>
               <div class="accadmin-sample-row">
-                <span class="accadmin-sample-badge is-opt">Tùy chọn</span>
-                <span>Số báo danh</span>
+                <span class="accadmin-sample-badge is-opt">T\xF9y ch\u1ECDn</span>
+                <span>S\u1ED1 b\xE1o danh</span>
               </div>
               <div class="accadmin-sample-row">
-                <span class="accadmin-sample-badge is-opt">Tùy chọn</span>
-                <span>Lớp (nếu file có nhiều lớp)</span>
+                <span class="accadmin-sample-badge is-opt">T\xF9y ch\u1ECDn</span>
+                <span>L\u1EDBp (n\u1EBFu file c\xF3 nhi\u1EC1u l\u1EDBp)</span>
               </div>
             </div>
             <button type="button" id="btn-acc-download-sample" class="accadmin-btn-outline" style="width:100%;">
-              ${ACC_ICONS.download}
-              <span>Tải file Excel mẫu</span>
+              ${C.download}
+              <span>T\u1EA3i file Excel m\u1EABu</span>
             </button>
           </div>
 
           <div class="accadmin-privacy-callout">
-            <strong>Bảo vệ thông tin học sinh.</strong> Web không cần số điện thoại và mật khẩu. Hệ thống sẽ bỏ qua hai cột này khi nạp. Nên xóa chúng khỏi file trước khi lưu trữ.
+            <strong>B\u1EA3o v\u1EC7 th\xF4ng tin h\u1ECDc sinh.</strong> Web kh\xF4ng c\u1EA7n s\u1ED1 \u0111i\u1EC7n tho\u1EA1i v\xE0 m\u1EADt kh\u1EA9u. H\u1EC7 th\u1ED1ng s\u1EBD b\u1ECF qua hai c\u1ED9t n\xE0y khi n\u1EA1p. N\xEAn x\xF3a ch\xFAng kh\u1ECFi file tr\u01B0\u1EDBc khi l\u01B0u tr\u1EEF.
           </div>
         </div>
       </div>
 
       <div class="accadmin-footer-bar">
         <div class="accadmin-footer-right">
-          <button type="button" id="btn-acc-imp-cancel" class="accadmin-btn-outline">Hủy</button>
-          <button type="button" id="btn-acc-imp-to-step2" class="accadmin-btn-primary" ${!hasFile || dataRowCount === 0 ? 'disabled' : ''}>
-            <span>Tiếp tục: Ghép cột</span>
-            ${ACC_ICONS.chevronRight}
+          <button type="button" id="btn-acc-imp-cancel" class="accadmin-btn-outline">H\u1EE7y</button>
+          <button type="button" id="btn-acc-imp-to-step2" class="accadmin-btn-primary" ${!n||d===0?"disabled":""}>
+            <span>Ti\u1EBFp t\u1EE5c: Gh\xE9p c\u1ED9t</span>
+            ${C.chevronRight}
           </button>
         </div>
       </div>
-    `;
-  }
-
-  function renderImportStep2(ctx, st) {
-    const imp = st.importState;
-    syncImportHeadersAndMap(imp, false);
-    const headers = imp.headers || [];
-    const dataRows = getImportDataRows(imp);
-    const previewRows = dataRows.slice(0, 4);
-
-    let mappedCount = 0;
-    const skippedNames = [];
-
-    const FIELD_OPTIONS = [
-      { value: 'ignore', label: 'Không nhập' },
-      { value: 'name', label: 'Họ và tên' },
-      { value: 'email', label: 'Email Google' },
-      { value: 'dob', label: 'Ngày sinh' },
-      { value: 'gender', label: 'Giới tính' },
-      { value: 'sbd', label: 'Số báo danh' },
-      { value: 'className', label: 'Lớp' },
-    ];
-
-    const mapRowsHtml = headers
-      .map((hdr, idx) => {
-        const val = imp.columnMap[String(idx)] || 'ignore';
-        const secSkip = isSecurityHeader(hdr);
-        if (val !== 'ignore') mappedCount += 1;
-        else skippedNames.push(hdr);
-
-        let tagHtml = `<span class="accadmin-map-tag is-skip">Không dùng</span>`;
-        if (val === 'name' || val === 'email') {
-          tagHtml = `<span class="accadmin-map-tag is-req">Bắt buộc</span>`;
-        } else if (val !== 'ignore') {
-          tagHtml = `<span class="accadmin-map-tag is-auto">Tự nhận</span>`;
-        } else if (secSkip) {
-          tagHtml = `<span class="accadmin-map-tag is-sec">Bỏ qua để bảo mật</span>`;
-        }
-
-        const optionsHtml = FIELD_OPTIONS.map(
-          (opt) => `<option value="${opt.value}" ${val === opt.value ? 'selected' : ''}>${opt.label}</option>`
-        ).join('');
-
-        return `
+    `}function je(e,a){const t=a.importState;_(t,!1);const s=t.headers||[],o=V(t).slice(0,4);let n=0;const c=[],p=[{value:"ignore",label:"Kh\xF4ng nh\u1EADp"},{value:"name",label:"H\u1ECD v\xE0 t\xEAn"},{value:"email",label:"Email Google"},{value:"dob",label:"Ng\xE0y sinh"},{value:"gender",label:"Gi\u1EDBi t\xEDnh"},{value:"sbd",label:"S\u1ED1 b\xE1o danh"},{value:"className",label:"L\u1EDBp"}],l=s.map((r,f)=>{const y=t.columnMap[String(f)]||"ignore",v=pe(r);y!=="ignore"?n+=1:c.push(r);let w='<span class="accadmin-map-tag is-skip">Kh\xF4ng d\xF9ng</span>';y==="name"||y==="email"?w='<span class="accadmin-map-tag is-req">B\u1EAFt bu\u1ED9c</span>':y!=="ignore"?w='<span class="accadmin-map-tag is-auto">T\u1EF1 nh\u1EADn</span>':v&&(w='<span class="accadmin-map-tag is-sec">B\u1ECF qua \u0111\u1EC3 b\u1EA3o m\u1EADt</span>');const S=p.map($=>`<option value="${$.value}" ${y===$.value?"selected":""}>${$.label}</option>`).join("");return`
           <div class="accadmin-map-row">
-            <span class="accadmin-col-badge">${indexToColLetters(idx)}</span>
-            <span class="accadmin-map-src">${esc(ctx, hdr)}</span>
-            <span class="accadmin-map-arrow" aria-hidden="true">→</span>
-            <select class="accadmin-map-select ${val === 'ignore' ? 'is-skip' : ''}" data-acc-map-col="${idx}" aria-label="Ghép cột ${esc(ctx, hdr)}">
-              ${optionsHtml}
+            <span class="accadmin-col-badge">${J(f)}</span>
+            <span class="accadmin-map-src">${h(e,r)}</span>
+            <span class="accadmin-map-arrow" aria-hidden="true">\u2192</span>
+            <select class="accadmin-map-select ${y==="ignore"?"is-skip":""}" data-acc-map-col="${f}" aria-label="Gh\xE9p c\u1ED9t ${h(e,r)}">
+              ${S}
             </select>
-            ${tagHtml}
+            ${w}
           </div>
-        `;
-      })
-      .join('');
-
-    const colName = getMappedColIdx(imp.columnMap, 'name');
-    const colEmail = getMappedColIdx(imp.columnMap, 'email');
-    const colDob = getMappedColIdx(imp.columnMap, 'dob');
-
-    const previewBodyHtml = previewRows.length
-      ? previewRows
-          .map((row) => {
-            const pName = colName >= 0 ? row[colName] || '—' : '—';
-            const pEmail = colEmail >= 0 ? row[colEmail] || '—' : '—';
-            const pDob = colDob >= 0 ? row[colDob] || '—' : '—';
-            return `
+        `}).join(""),m=E(t.columnMap,"name"),u=E(t.columnMap,"email"),g=E(t.columnMap,"dob"),b=o.length?o.map(r=>{const f=m>=0&&r[m]||"\u2014",y=u>=0&&r[u]||"\u2014",v=g>=0&&r[g]||"\u2014";return`
               <tr>
-                <td style="font-weight:700;">${esc(ctx, pName)}</td>
-                <td>${esc(ctx, pEmail)}</td>
-                <td>${esc(ctx, pDob)}</td>
+                <td style="font-weight:700;">${h(e,f)}</td>
+                <td>${h(e,y)}</td>
+                <td>${h(e,v)}</td>
               </tr>
-            `;
-          })
-          .join('')
-      : `<tr><td colspan="3" style="text-align:center;">Không có dòng dữ liệu để xem trước.</td></tr>`;
-
-    const skippedSummaryText = skippedNames.length
-      ? `<strong>Hệ thống bỏ qua ${skippedNames.length} cột:</strong> ${esc(
-          ctx,
-          skippedNames.slice(0, 5).join(', ')
-        )}${skippedNames.length > 5 ? '...' : ''}. Học sinh không còn dùng mật khẩu riêng. Các em đăng nhập bằng Google.`
-      : 'Tất cả các cột đã được ghép. Học sinh sẽ đăng nhập bằng Google, không cần mật khẩu riêng.';
-
-    return `
+            `}).join(""):'<tr><td colspan="3" style="text-align:center;">Kh\xF4ng c\xF3 d\xF2ng d\u1EEF li\u1EC7u \u0111\u1EC3 xem tr\u01B0\u1EDBc.</td></tr>',i=c.length?`<strong>H\u1EC7 th\u1ED1ng b\u1ECF qua ${c.length} c\u1ED9t:</strong> ${h(e,c.slice(0,5).join(", "))}${c.length>5?"...":""}. H\u1ECDc sinh kh\xF4ng c\xF2n d\xF9ng m\u1EADt kh\u1EA9u ri\xEAng. C\xE1c em \u0111\u0103ng nh\u1EADp b\u1EB1ng Google.`:"T\u1EA5t c\u1EA3 c\xE1c c\u1ED9t \u0111\xE3 \u0111\u01B0\u1EE3c gh\xE9p. H\u1ECDc sinh s\u1EBD \u0111\u0103ng nh\u1EADp b\u1EB1ng Google, kh\xF4ng c\u1EA7n m\u1EADt kh\u1EA9u ri\xEAng.";return`
       <div class="accadmin-import-grid">
         <div class="accadmin-card">
           <div class="accadmin-card-head">
-            <h3 class="accadmin-card-title">Ghép cột trong file với thông tin trên web</h3>
-            <span class="accadmin-auto-badge">Tự nhận ${mappedCount}/${headers.length} cột</span>
+            <h3 class="accadmin-card-title">Gh\xE9p c\u1ED9t trong file v\u1EDBi th\xF4ng tin tr\xEAn web</h3>
+            <span class="accadmin-auto-badge">T\u1EF1 nh\u1EADn ${n}/${s.length} c\u1ED9t</span>
           </div>
 
           <div class="accadmin-map-table">
             <div class="accadmin-map-head">
-              <span>CỘT</span>
-              <span>TIÊU ĐỀ TRONG FILE</span>
+              <span>C\u1ED8T</span>
+              <span>TI\xCAU \u0110\u1EC0 TRONG FILE</span>
               <span></span>
-              <span>THÔNG TIN TRÊN WEB</span>
+              <span>TH\xD4NG TIN TR\xCAN WEB</span>
               <span></span>
             </div>
-            ${mapRowsHtml}
+            ${l}
           </div>
         </div>
 
         <div class="accadmin-import-col">
           <div class="accadmin-card">
-            <h3 class="accadmin-card-title">Xem trước 4 dòng đầu</h3>
+            <h3 class="accadmin-card-title">Xem tr\u01B0\u1EDBc 4 d\xF2ng \u0111\u1EA7u</h3>
             <div class="accadmin-preview-wrap">
               <table class="accadmin-preview-table">
                 <thead>
                   <tr>
-                    <th>HỌ VÀ TÊN</th>
+                    <th>H\u1ECC V\xC0 T\xCAN</th>
                     <th>EMAIL</th>
-                    <th>NGÀY SINH</th>
+                    <th>NG\xC0Y SINH</th>
                   </tr>
                 </thead>
-                <tbody>${previewBodyHtml}</tbody>
+                <tbody>${b}</tbody>
               </table>
             </div>
           </div>
 
-          <div class="accadmin-warn-note">${skippedSummaryText}</div>
+          <div class="accadmin-warn-note">${i}</div>
         </div>
       </div>
 
       <div class="accadmin-footer-bar">
         <button type="button" id="btn-acc-imp-back-step1" class="accadmin-btn-outline">
-          ${ACC_ICONS.chevronLeft}
-          <span>Quay lại</span>
+          ${C.chevronLeft}
+          <span>Quay l\u1EA1i</span>
         </button>
         <div class="accadmin-footer-right">
           <button type="button" id="btn-acc-imp-to-step3" class="accadmin-btn-primary">
-            <span>Tiếp tục: Kiểm tra</span>
-            ${ACC_ICONS.chevronRight}
+            <span>Ti\u1EBFp t\u1EE5c: Ki\u1EC3m tra</span>
+            ${C.chevronRight}
           </button>
         </div>
       </div>
-    `;
-  }
-
-  function renderImportStep3(ctx, st) {
-    const imp = st.importState;
-    const summary = evaluateImportRows(ctx);
-    const targetClsLabel = imp.targetClass || 'học';
-
-    const errorsSectionHtml =
-      summary.issueRows.length > 0
-        ? `
+    `}function De(e,a){const t=a.importState,s=z(e),d=t.targetClass||"h\u1ECDc",o=s.issueRows.length>0?`
         <div class="accadmin-card">
           <div class="accadmin-card-head">
-            <h3 class="accadmin-card-title">${summary.issueRows.length} dòng cần xem lại</h3>
+            <h3 class="accadmin-card-title">${s.issueRows.length} d\xF2ng c\u1EA7n xem l\u1EA1i</h3>
             <button type="button" id="btn-acc-download-errors" class="accadmin-btn-outline accadmin-btn-sm">
-              ${ACC_ICONS.download}
-              <span>Tải danh sách lỗi</span>
+              ${C.download}
+              <span>T\u1EA3i danh s\xE1ch l\u1ED7i</span>
             </button>
           </div>
           <div class="accadmin-error-list">
-            ${summary.issueRows
-              .map((row) => {
-                const pillCls = row.errorType === 'warn' ? 'is-warn' : 'is-err';
-                const editVal = row.editField === 'name' ? row.name : row.email;
-                const placeholder = row.editField === 'name' ? 'Nhập họ và tên...' : 'Nhập email...';
-                return `
-                  <div class="accadmin-error-row" data-error-row="${row.rowNum}">
-                    <span class="accadmin-row-num">Dòng ${row.rowNum}</span>
-                    <span class="accadmin-error-name">${esc(ctx, row.name || '(Chưa có tên)')}</span>
-                    <span class="accadmin-error-pill ${pillCls}">${esc(ctx, row.errorText)}</span>
+            ${s.issueRows.map(c=>{const p=c.errorType==="warn"?"is-warn":"is-err",l=c.editField==="name"?c.name:c.email,m=c.editField==="name"?"Nh\u1EADp h\u1ECD v\xE0 t\xEAn...":"Nh\u1EADp email...";return`
+                  <div class="accadmin-error-row" data-error-row="${c.rowNum}">
+                    <span class="accadmin-row-num">D\xF2ng ${c.rowNum}</span>
+                    <span class="accadmin-error-name">${h(e,c.name||"(Ch\u01B0a c\xF3 t\xEAn)")}</span>
+                    <span class="accadmin-error-pill ${p}">${h(e,c.errorText)}</span>
                     <div class="accadmin-error-fix">
                       <input
                         type="text"
                         class="accadmin-input"
-                        data-acc-fix-input="${row.rowNum}"
-                        data-acc-fix-field="${row.editField}"
-                        value="${esc(ctx, editVal)}"
-                        placeholder="${placeholder}"
-                        aria-label="Sửa ${row.editField === 'name' ? 'họ tên' : 'email'} dòng ${row.rowNum}"
+                        data-acc-fix-input="${c.rowNum}"
+                        data-acc-fix-field="${c.editField}"
+                        value="${h(e,l)}"
+                        placeholder="${m}"
+                        aria-label="S\u1EEDa ${c.editField==="name"?"h\u1ECD t\xEAn":"email"} d\xF2ng ${c.rowNum}"
                       />
-                      <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-apply-fix="${row.rowNum}">Sửa</button>
-                      <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-skip-row="${row.rowNum}">Bỏ qua dòng</button>
+                      <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-apply-fix="${c.rowNum}">S\u1EEDa</button>
+                      <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-skip-row="${c.rowNum}">B\u1ECF qua d\xF2ng</button>
                     </div>
                   </div>
-                `;
-              })
-              .join('')}
+                `}).join("")}
           </div>
         </div>
-      `
-        : `
+      `:`
         <div class="accadmin-file-done-card">
           <div class="accadmin-file-meta">
-            <div class="accadmin-file-icon">${ACC_ICONS.check}</div>
+            <div class="accadmin-file-icon">${C.check}</div>
             <div>
-              <div class="accadmin-file-name">Tất cả ${summary.validRows.length} dòng đều hợp lệ!</div>
-              <div class="accadmin-file-sub">Bấm nút bên dưới để nạp danh sách vào lớp ${esc(ctx, targetClsLabel)}.</div>
+              <div class="accadmin-file-name">T\u1EA5t c\u1EA3 ${s.validRows.length} d\xF2ng \u0111\u1EC1u h\u1EE3p l\u1EC7!</div>
+              <div class="accadmin-file-sub">B\u1EA5m n\xFAt b\xEAn d\u01B0\u1EDBi \u0111\u1EC3 n\u1EA1p danh s\xE1ch v\xE0o l\u1EDBp ${h(e,d)}.</div>
             </div>
           </div>
         </div>
-      `;
-
-    const commitBtnsHtml =
-      summary.issueRows.length > 0
-        ? `
+      `,n=s.issueRows.length>0?`
           <button type="button" id="btn-acc-fix-all-hint" class="accadmin-btn-outline">
-            Sửa hết rồi nạp ${summary.activeRows} học sinh
+            S\u1EEDa h\u1EBFt r\u1ED3i n\u1EA1p ${s.activeRows} h\u1ECDc sinh
           </button>
-          <button type="button" id="btn-acc-commit-import" class="accadmin-btn-primary" ${summary.validRows.length === 0 ? 'disabled' : ''}>
-            Bỏ qua dòng lỗi và nạp ${summary.validRows.length} học sinh
+          <button type="button" id="btn-acc-commit-import" class="accadmin-btn-primary" ${s.validRows.length===0?"disabled":""}>
+            B\u1ECF qua d\xF2ng l\u1ED7i v\xE0 n\u1EA1p ${s.validRows.length} h\u1ECDc sinh
           </button>
-        `
-        : `
-          <button type="button" id="btn-acc-commit-import" class="accadmin-btn-primary" ${summary.validRows.length === 0 ? 'disabled' : ''}>
-            Nạp ${summary.validRows.length} học sinh vào lớp
+        `:`
+          <button type="button" id="btn-acc-commit-import" class="accadmin-btn-primary" ${s.validRows.length===0?"disabled":""}>
+            N\u1EA1p ${s.validRows.length} h\u1ECDc sinh v\xE0o l\u1EDBp
           </button>
-        `;
-
-    return `
+        `;return`
       <div class="accadmin-kpi-grid">
         <div class="accadmin-kpi-card is-green">
-          <div class="accadmin-kpi-val">${summary.validNewRows.length}</div>
-          <div class="accadmin-kpi-label">Sẵn sàng nạp mới</div>
+          <div class="accadmin-kpi-val">${s.validNewRows.length}</div>
+          <div class="accadmin-kpi-label">S\u1EB5n s\xE0ng n\u1EA1p m\u1EDBi</div>
         </div>
         <div class="accadmin-kpi-card is-neutral">
-          <div class="accadmin-kpi-val">${summary.validUpdateRows.length}</div>
-          <div class="accadmin-kpi-label">Đã có, sẽ cập nhật</div>
+          <div class="accadmin-kpi-val">${s.validUpdateRows.length}</div>
+          <div class="accadmin-kpi-label">\u0110\xE3 c\xF3, s\u1EBD c\u1EADp nh\u1EADt</div>
         </div>
         <div class="accadmin-kpi-card is-amber">
-          <div class="accadmin-kpi-val">${summary.issueRows.length}</div>
-          <div class="accadmin-kpi-label">Cần xem lại</div>
+          <div class="accadmin-kpi-val">${s.issueRows.length}</div>
+          <div class="accadmin-kpi-label">C\u1EA7n xem l\u1EA1i</div>
         </div>
         <div class="accadmin-kpi-card is-neutral">
-          <div class="accadmin-kpi-val">${summary.totalRows}</div>
-          <div class="accadmin-kpi-label">Tổng số dòng trong file</div>
+          <div class="accadmin-kpi-val">${s.totalRows}</div>
+          <div class="accadmin-kpi-label">T\u1ED5ng s\u1ED1 d\xF2ng trong file</div>
         </div>
       </div>
 
-      ${errorsSectionHtml}
+      ${o}
 
       <div class="accadmin-privacy-callout">
-        Nạp xong, học sinh nào có email trong danh sách sẽ vào được lớp <strong>${esc(ctx, targetClsLabel)}</strong> khi đăng nhập Google. Học sinh chưa có tên trong danh sách sẽ bị chặn.
+        N\u1EA1p xong, h\u1ECDc sinh n\xE0o c\xF3 email trong danh s\xE1ch s\u1EBD v\xE0o \u0111\u01B0\u1EE3c l\u1EDBp <strong>${h(e,d)}</strong> khi \u0111\u0103ng nh\u1EADp Google. H\u1ECDc sinh ch\u01B0a c\xF3 t\xEAn trong danh s\xE1ch s\u1EBD b\u1ECB ch\u1EB7n.
       </div>
 
       <div class="accadmin-footer-bar">
         <button type="button" id="btn-acc-imp-back-step2" class="accadmin-btn-outline">
-          ${ACC_ICONS.chevronLeft}
-          <span>Quay lại</span>
+          ${C.chevronLeft}
+          <span>Quay l\u1EA1i</span>
         </button>
-        <div class="accadmin-footer-right">${commitBtnsHtml}</div>
+        <div class="accadmin-footer-right">${n}</div>
       </div>
-    `;
-  }
-
-  function renderImportWizard(ctx, st) {
-    const imp = st.importState;
-    const step = Number(imp.step || 1);
-    const totalRows = (imp.resolvedRows || []).length || getImportDataRows(imp).length;
-
-    let sub = 'Tải file danh sách lớp của cô Mai, hệ thống tự đọc và nạp vào lớp.';
-    if (step === 2) sub = 'Hệ thống đã tự nhận cột. Kiểm tra lại trước khi tiếp tục.';
-    else if (step === 3) {
-      sub = `Đã kiểm tra xong ${totalRows} dòng. Sửa các dòng có vấn đề hoặc bỏ qua để nạp phần còn lại.`;
-    }
-
-    let stepBody = '';
-    if (step === 1) stepBody = renderImportStep1(ctx, st);
-    else if (step === 2) stepBody = renderImportStep2(ctx, st);
-    else stepBody = renderImportStep3(ctx, st);
-
-    return `
+    `}function Ue(e,a){const t=a.importState,s=Number(t.step||1),d=(t.resolvedRows||[]).length||V(t).length;let o="T\u1EA3i file danh s\xE1ch l\u1EDBp c\u1EE7a c\xF4 Mai, h\u1EC7 th\u1ED1ng t\u1EF1 \u0111\u1ECDc v\xE0 n\u1EA1p v\xE0o l\u1EDBp.";s===2?o="H\u1EC7 th\u1ED1ng \u0111\xE3 t\u1EF1 nh\u1EADn c\u1ED9t. Ki\u1EC3m tra l\u1EA1i tr\u01B0\u1EDBc khi ti\u1EBFp t\u1EE5c.":s===3&&(o=`\u0110\xE3 ki\u1EC3m tra xong ${d} d\xF2ng. S\u1EEDa c\xE1c d\xF2ng c\xF3 v\u1EA5n \u0111\u1EC1 ho\u1EB7c b\u1ECF qua \u0111\u1EC3 n\u1EA1p ph\u1EA7n c\xF2n l\u1EA1i.`);let n="";return s===1?n=He(e,a):s===2?n=je(e,a):n=De(e,a),`
       <div class="accadmin-shell">
         <div class="accadmin-header">
           <div class="accadmin-header-copy">
-            <h2 class="accadmin-title">Nhập học sinh từ Excel</h2>
-            <p class="accadmin-subtitle">${esc(ctx, sub)}</p>
+            <h2 class="accadmin-title">Nh\u1EADp h\u1ECDc sinh t\u1EEB Excel</h2>
+            <p class="accadmin-subtitle">${h(e,o)}</p>
           </div>
         </div>
-        ${renderImportStepper(step)}
-        ${stepBody}
+        ${Re(s)}
+        ${n}
       </div>
-    `;
-  }
-
-  // =========================================================================
-  // MAIN RENDER ENTRYPOINT
-  // =========================================================================
-
-  function render(ctx) {
-    const st = ensureStudioState(ctx);
-    if (st.view === 'import') {
-      return renderImportWizard(ctx, st);
-    }
-
-    const data = ctx.appState.data || {};
-    const classes = getManagedClasses(data);
-    const students = Array.isArray(data.students) ? data.students : [];
-    const pendingRequests = getPendingRequests(data);
-
-    let tabBody = '';
-    if (st.tab === 'pending') tabBody = renderPendingTab(ctx, st);
-    else if (st.tab === 'classes') tabBody = renderClassesTab(ctx, st);
-    else tabBody = renderStudentsTab(ctx, st);
-
-    return `
+    `}function Fe(e){const a=H(e);if(a.view==="import")return Ue(e,a);const t=e.appState.data||{},s=I(t),d=Array.isArray(t.students)?t.students:[],o=O(t);let n="";return a.tab==="pending"?n=Me(e,a):a.tab==="classes"?n=Le(e,a):n=Ne(e,a),`
       <div class="accadmin-shell">
-        ${renderMainHeaderAndTabs(ctx, st, classes, students, pendingRequests)}
-        ${tabBody}
+        ${Ie(e,a,s,d,o)}
+        ${n}
       </div>
-    `;
-  }
-
-  // =========================================================================
-  // MODALS: ADD / EDIT STUDENT, MOVE CLASS, ADD / RENAME CLASS
-  // =========================================================================
-
-  function openStudentEditorModal(ctx, existingStudent = null) {
-    const st = ensureStudioState(ctx);
-    const data = ctx.appState.data || {};
-    const classes = getManagedClasses(data);
-    const isEdit = Boolean(existingStudent);
-    const defaultCls =
-      existingStudent?.className ||
-      (st.selectedClass !== 'ALL' ? st.selectedClass : classes[0] || '');
-
-    const bodyHtml = `
+    `}function he(e,a=null){const t=H(e),s=e.appState.data||{},d=I(s),o=!!a,n=a?.className||(t.selectedClass!=="ALL"?t.selectedClass:d[0]||""),c=`
       <div class="accadmin-modal-scope">
         <form id="acc-student-form" style="display:flex;flex-direction:column;gap:14px;">
           <div class="accadmin-form-grid">
             <div class="accadmin-field">
-              <label class="accadmin-label" for="acc-stu-name">Họ và tên *</label>
-              <input type="text" id="acc-stu-name" class="accadmin-input" value="${esc(ctx, existingStudent?.name || '')}" placeholder="VD: Nguyễn Minh An" required />
+              <label class="accadmin-label" for="acc-stu-name">H\u1ECD v\xE0 t\xEAn *</label>
+              <input type="text" id="acc-stu-name" class="accadmin-input" value="${h(e,a?.name||"")}" placeholder="VD: Nguy\u1EC5n Minh An" required />
             </div>
             <div class="accadmin-field">
               <label class="accadmin-label" for="acc-stu-email">Email Google *</label>
-              <input type="email" id="acc-stu-email" class="accadmin-input" value="${esc(ctx, getStudentEmail(existingStudent))}" placeholder="VD: minhan.2009@gmail.com" required />
+              <input type="email" id="acc-stu-email" class="accadmin-input" value="${h(e,N(a))}" placeholder="VD: minhan.2009@gmail.com" required />
             </div>
             <div class="accadmin-field">
-              <label class="accadmin-label" for="acc-stu-class">Lớp</label>
-              <input type="text" id="acc-stu-class" list="acc-stu-class-list" class="accadmin-input" value="${esc(ctx, defaultCls)}" placeholder="VD: 12A1" />
+              <label class="accadmin-label" for="acc-stu-class">L\u1EDBp</label>
+              <input type="text" id="acc-stu-class" list="acc-stu-class-list" class="accadmin-input" value="${h(e,n)}" placeholder="VD: 12A1" />
               <datalist id="acc-stu-class-list">
-                ${classes.map((c) => `<option value="${esc(ctx, c)}"></option>`).join('')}
+                ${d.map(m=>`<option value="${h(e,m)}"></option>`).join("")}
               </datalist>
             </div>
             <div class="accadmin-field">
-              <label class="accadmin-label" for="acc-stu-sbd">Số báo danh</label>
-              <input type="text" id="acc-stu-sbd" class="accadmin-input" value="${esc(ctx, existingStudent?.sbd || existingStudent?.code || '')}" placeholder="Tự tạo nếu bỏ trống" />
+              <label class="accadmin-label" for="acc-stu-sbd">S\u1ED1 b\xE1o danh</label>
+              <input type="text" id="acc-stu-sbd" class="accadmin-input" value="${h(e,a?.sbd||a?.code||"")}" placeholder="T\u1EF1 t\u1EA1o n\u1EBFu b\u1ECF tr\u1ED1ng" />
             </div>
             <div class="accadmin-field">
-              <label class="accadmin-label" for="acc-stu-dob">Ngày sinh</label>
-              <input type="text" id="acc-stu-dob" class="accadmin-input" value="${esc(ctx, existingStudent?.dob || '')}" placeholder="VD: 16/06/2009" />
+              <label class="accadmin-label" for="acc-stu-dob">Ng\xE0y sinh</label>
+              <input type="text" id="acc-stu-dob" class="accadmin-input" value="${h(e,a?.dob||"")}" placeholder="VD: 16/06/2009" />
             </div>
             <div class="accadmin-field">
-              <label class="accadmin-label" for="acc-stu-gender">Giới tính</label>
+              <label class="accadmin-label" for="acc-stu-gender">Gi\u1EDBi t\xEDnh</label>
               <select id="acc-stu-gender" class="accadmin-select">
-                <option value="">-- Chọn --</option>
-                <option value="Nam" ${existingStudent?.gender === 'Nam' ? 'selected' : ''}>Nam</option>
-                <option value="Nữ" ${existingStudent?.gender === 'Nữ' ? 'selected' : ''}>Nữ</option>
-                <option value="Khác" ${existingStudent?.gender === 'Khác' ? 'selected' : ''}>Khác</option>
+                <option value="">-- Ch\u1ECDn --</option>
+                <option value="Nam" ${a?.gender==="Nam"?"selected":""}>Nam</option>
+                <option value="N\u1EEF" ${a?.gender==="N\u1EEF"?"selected":""}>N\u1EEF</option>
+                <option value="Kh\xE1c" ${a?.gender==="Kh\xE1c"?"selected":""}>Kh\xE1c</option>
               </select>
             </div>
           </div>
 
           <div class="accadmin-privacy-callout">
-            Học sinh đăng nhập trực tiếp bằng <strong>tài khoản Google</strong> này, không cần mật khẩu riêng.
+            H\u1ECDc sinh \u0111\u0103ng nh\u1EADp tr\u1EF1c ti\u1EBFp b\u1EB1ng <strong>t\xE0i kho\u1EA3n Google</strong> n\xE0y, kh\xF4ng c\u1EA7n m\u1EADt kh\u1EA9u ri\xEAng.
           </div>
 
           <div class="accadmin-footer-bar">
             <div class="accadmin-footer-right">
-              <button type="button" id="btn-acc-stu-cancel" class="accadmin-btn-outline">Hủy</button>
+              <button type="button" id="btn-acc-stu-cancel" class="accadmin-btn-outline">H\u1EE7y</button>
               <button type="submit" id="btn-acc-stu-save" class="accadmin-btn-primary">
-                ${isEdit ? 'Lưu thay đổi' : 'Thêm học sinh'}
+                ${o?"L\u01B0u thay \u0111\u1ED5i":"Th\xEAm h\u1ECDc sinh"}
               </button>
             </div>
           </div>
         </form>
       </div>
-    `;
-
-    ctx.openModal(isEdit ? 'Chỉnh sửa học sinh' : 'Thêm học sinh mới', bodyHtml, 'max-w-lg');
-    const cancelBtn = document.getElementById('btn-acc-stu-cancel');
-    if (cancelBtn) cancelBtn.onclick = () => ctx.closeModal();
-
-    const form = document.getElementById('acc-student-form');
-    if (form) {
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const name = String(document.getElementById('acc-stu-name')?.value || '').trim();
-        const email = normalizeEmail(document.getElementById('acc-stu-email')?.value || '');
-        const className = String(document.getElementById('acc-stu-class')?.value || '').trim();
-        const sbdInput = String(document.getElementById('acc-stu-sbd')?.value || '').trim();
-        const dob = String(document.getElementById('acc-stu-dob')?.value || '').trim();
-        const gender = String(document.getElementById('acc-stu-gender')?.value || '').trim();
-
-        if (!name) {
-          ctx.showToast('Vui lòng nhập họ và tên học sinh.', 'warning');
-          return;
-        }
-        if (!isValidEmail(email)) {
-          ctx.showToast('Vui lòng nhập địa chỉ Email Google hợp lệ.', 'warning');
-          return;
-        }
-
-        if (!Array.isArray(ctx.appState.data.students)) ctx.appState.data.students = [];
-        const duplicate = ctx.appState.data.students.find(
-          (s) => s.id !== existingStudent?.id && getStudentEmail(s) === email
-        );
-        if (duplicate) {
-          ctx.showToast(`Email ${email} đã thuộc về học sinh "${duplicate.name}".`, 'warning');
-          return;
-        }
-
-        if (className) ensureClassInData(ctx.appState.data, className);
-
-        if (isEdit) {
-          existingStudent.name = name;
-          existingStudent.email = email;
-          existingStudent.className = className || existingStudent.className || '';
-          existingStudent.sbd = sbdInput || existingStudent.sbd || '';
-          existingStudent.dob = dob;
-          existingStudent.gender = gender;
-        } else {
-          const finalCls = className || classes[0] || '12A1';
-          const sbd = sbdInput || generateNextSbd(ctx.appState.data.students);
-          ctx.appState.data.students.push({
-            id: createStudentId(),
-            code: generateNextStudentCode(ctx.appState.data.students),
-            sbd,
-            name,
-            email,
-            dob,
-            gender,
-            className: finalCls,
-            status: 'never_logged_in',
-            createdAt: formatVnDateTime(new Date()),
-          });
-          ensureClassInData(ctx.appState.data, finalCls);
-        }
-
-        const saveBtn = document.getElementById('btn-acc-stu-save');
-        if (saveBtn) saveBtn.disabled = true;
-        const ok = await ctx.saveState();
-        ctx.closeModal();
-        if (ok) {
-          ctx.showToast(isEdit ? `Đã cập nhật thông tin ${name}.` : `Đã thêm học sinh ${name} vào lớp!`, 'success');
-        }
-        ctx.render();
-      };
-    }
-  }
-
-  function openMoveClassModal(ctx, studentIds) {
-    const ids = Array.isArray(studentIds) ? studentIds : [studentIds];
-    const data = ctx.appState.data || {};
-    const classes = getManagedClasses(data);
-    if (!ids.length) return;
-
-    const bodyHtml = `
+    `;e.openModal(o?"Ch\u1EC9nh s\u1EEDa h\u1ECDc sinh":"Th\xEAm h\u1ECDc sinh m\u1EDBi",c,"max-w-lg");const p=document.getElementById("btn-acc-stu-cancel");p&&(p.onclick=()=>e.closeModal());const l=document.getElementById("acc-student-form");l&&(l.onsubmit=async m=>{m.preventDefault();const u=String(document.getElementById("acc-stu-name")?.value||"").trim(),g=F(document.getElementById("acc-stu-email")?.value||""),b=String(document.getElementById("acc-stu-class")?.value||"").trim(),i=String(document.getElementById("acc-stu-sbd")?.value||"").trim(),r=String(document.getElementById("acc-stu-dob")?.value||"").trim(),f=String(document.getElementById("acc-stu-gender")?.value||"").trim();if(!u){e.showToast("Vui l\xF2ng nh\u1EADp h\u1ECD v\xE0 t\xEAn h\u1ECDc sinh.","warning");return}if(!ee(g)){e.showToast("Vui l\xF2ng nh\u1EADp \u0111\u1ECBa ch\u1EC9 Email Google h\u1EE3p l\u1EC7.","warning");return}Array.isArray(e.appState.data.students)||(e.appState.data.students=[]);const y=e.appState.data.students.find(S=>S.id!==a?.id&&N(S)===g);if(y){e.showToast(`Email ${g} \u0111\xE3 thu\u1ED9c v\u1EC1 h\u1ECDc sinh "${y.name}".`,"warning");return}if(b&&q(e.appState.data,b),o)a.name=u,a.email=g,a.className=b||a.className||"",a.sbd=i||a.sbd||"",a.dob=r,a.gender=f;else{const S=b||d[0]||"12A1",$=i||se(e.appState.data.students);e.appState.data.students.push({id:te(),code:ne(e.appState.data.students),sbd:$,name:u,email:g,dob:r,gender:f,className:S,status:"never_logged_in",createdAt:ae(new Date)}),q(e.appState.data,S)}const v=document.getElementById("btn-acc-stu-save");v&&(v.disabled=!0);const w=await e.saveState();e.closeModal(),w&&e.showToast(o?`\u0110\xE3 c\u1EADp nh\u1EADt th\xF4ng tin ${u}.`:`\u0110\xE3 th\xEAm h\u1ECDc sinh ${u} v\xE0o l\u1EDBp!`,"success"),e.render()})}function ge(e,a){const t=Array.isArray(a)?a:[a],s=e.appState.data||{},d=I(s);if(!t.length)return;const o=`
       <div class="accadmin-modal-scope">
         <form id="acc-move-class-form" style="display:flex;flex-direction:column;gap:14px;">
-          <p class="accadmin-card-sub">Chọn lớp mới cho <strong>${ids.length}</strong> học sinh đã chọn:</p>
+          <p class="accadmin-card-sub">Ch\u1ECDn l\u1EDBp m\u1EDBi cho <strong>${t.length}</strong> h\u1ECDc sinh \u0111\xE3 ch\u1ECDn:</p>
           <div class="accadmin-field">
-            <label class="accadmin-label" for="acc-move-target-class">Lớp đích *</label>
-            <input type="text" id="acc-move-target-class" list="acc-move-class-list" class="accadmin-input" value="${esc(ctx, classes[0] || '')}" placeholder="VD: 12A2" required />
+            <label class="accadmin-label" for="acc-move-target-class">L\u1EDBp \u0111\xEDch *</label>
+            <input type="text" id="acc-move-target-class" list="acc-move-class-list" class="accadmin-input" value="${h(e,d[0]||"")}" placeholder="VD: 12A2" required />
             <datalist id="acc-move-class-list">
-              ${classes.map((c) => `<option value="${esc(ctx, c)}"></option>`).join('')}
+              ${d.map(p=>`<option value="${h(e,p)}"></option>`).join("")}
             </datalist>
           </div>
           <div class="accadmin-footer-bar">
             <div class="accadmin-footer-right">
-              <button type="button" id="btn-acc-move-cancel" class="accadmin-btn-outline">Hủy</button>
-              <button type="submit" class="accadmin-btn-primary">Chuyển lớp</button>
+              <button type="button" id="btn-acc-move-cancel" class="accadmin-btn-outline">H\u1EE7y</button>
+              <button type="submit" class="accadmin-btn-primary">Chuy\u1EC3n l\u1EDBp</button>
             </div>
           </div>
         </form>
       </div>
-    `;
-
-    ctx.openModal('Đổi lớp học sinh', bodyHtml, 'max-w-md');
-    const cancelBtn = document.getElementById('btn-acc-move-cancel');
-    if (cancelBtn) cancelBtn.onclick = () => ctx.closeModal();
-    const form = document.getElementById('acc-move-class-form');
-    if (form) {
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const target = String(document.getElementById('acc-move-target-class')?.value || '').trim();
-        if (!target) {
-          ctx.showToast('Vui lòng nhập tên lớp đích.', 'warning');
-          return;
-        }
-        ensureClassInData(ctx.appState.data, target);
-        const idSet = new Set(ids);
-        (ctx.appState.data.students || []).forEach((s) => {
-          if (idSet.has(s.id)) s.className = target;
-        });
-        const st = ensureStudioState(ctx);
-        st.selectedIds = [];
-        const ok = await ctx.saveState();
-        ctx.closeModal();
-        if (ok) ctx.showToast(`Đã chuyển ${ids.length} học sinh sang lớp ${target}.`, 'success');
-        ctx.render();
-      };
-    }
-  }
-
-  function openAddClassModal(ctx, onAdded = null) {
-    const bodyHtml = `
+    `;e.openModal("\u0110\u1ED5i l\u1EDBp h\u1ECDc sinh",o,"max-w-md");const n=document.getElementById("btn-acc-move-cancel");n&&(n.onclick=()=>e.closeModal());const c=document.getElementById("acc-move-class-form");c&&(c.onsubmit=async p=>{p.preventDefault();const l=String(document.getElementById("acc-move-target-class")?.value||"").trim();if(!l){e.showToast("Vui l\xF2ng nh\u1EADp t\xEAn l\u1EDBp \u0111\xEDch.","warning");return}q(e.appState.data,l);const m=new Set(t);(e.appState.data.students||[]).forEach(b=>{m.has(b.id)&&(b.className=l)});const u=H(e);u.selectedIds=[];const g=await e.saveState();e.closeModal(),g&&e.showToast(`\u0110\xE3 chuy\u1EC3n ${t.length} h\u1ECDc sinh sang l\u1EDBp ${l}.`,"success"),e.render()})}function K(e,a=null){e.openModal("Th\xEAm l\u1EDBp h\u1ECDc m\u1EDBi",`
       <div class="accadmin-modal-scope">
         <form id="acc-add-class-form" style="display:flex;flex-direction:column;gap:14px;">
           <div class="accadmin-field">
-            <label class="accadmin-label" for="acc-new-class-name">Tên lớp mới *</label>
+            <label class="accadmin-label" for="acc-new-class-name">T\xEAn l\u1EDBp m\u1EDBi *</label>
             <input type="text" id="acc-new-class-name" class="accadmin-input" placeholder="VD: 12A1, 12A2, 11B3..." required />
           </div>
           <div class="accadmin-footer-bar">
             <div class="accadmin-footer-right">
-              <button type="button" id="btn-acc-cls-cancel" class="accadmin-btn-outline">Hủy</button>
-              <button type="submit" class="accadmin-btn-primary">Tạo lớp</button>
+              <button type="button" id="btn-acc-cls-cancel" class="accadmin-btn-outline">H\u1EE7y</button>
+              <button type="submit" class="accadmin-btn-primary">T\u1EA1o l\u1EDBp</button>
             </div>
           </div>
         </form>
       </div>
-    `;
-    ctx.openModal('Thêm lớp học mới', bodyHtml, 'max-w-md');
-    const cancelBtn = document.getElementById('btn-acc-cls-cancel');
-    if (cancelBtn) cancelBtn.onclick = () => ctx.closeModal();
-    const form = document.getElementById('acc-add-class-form');
-    if (form) {
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const name = String(document.getElementById('acc-new-class-name')?.value || '').trim();
-        if (!name) {
-          ctx.showToast('Vui lòng nhập tên lớp.', 'warning');
-          return;
-        }
-        const existing = getManagedClasses(ctx.appState.data || {});
-        if (existing.some((c) => c.toUpperCase() === name.toUpperCase())) {
-          ctx.showToast(`Lớp "${name}" đã tồn tại.`, 'warning');
-          return;
-        }
-        ensureClassInData(ctx.appState.data, name);
-        const ok = await ctx.saveState();
-        ctx.closeModal();
-        if (ok) ctx.showToast(`Đã thêm lớp ${name}!`, 'success');
-        if (typeof onAdded === 'function') onAdded(name);
-        ctx.render();
-      };
-    }
-  }
-
-  function openRenameClassModal(ctx, oldClassName) {
-    const bodyHtml = `
+    `,"max-w-md");const s=document.getElementById("btn-acc-cls-cancel");s&&(s.onclick=()=>e.closeModal());const d=document.getElementById("acc-add-class-form");d&&(d.onsubmit=async o=>{o.preventDefault();const n=String(document.getElementById("acc-new-class-name")?.value||"").trim();if(!n){e.showToast("Vui l\xF2ng nh\u1EADp t\xEAn l\u1EDBp.","warning");return}if(I(e.appState.data||{}).some(l=>l.toUpperCase()===n.toUpperCase())){e.showToast(`L\u1EDBp "${n}" \u0111\xE3 t\u1ED3n t\u1EA1i.`,"warning");return}q(e.appState.data,n);const p=await e.saveState();e.closeModal(),p&&e.showToast(`\u0110\xE3 th\xEAm l\u1EDBp ${n}!`,"success"),typeof a=="function"&&a(n),e.render()})}function qe(e,a){const t=`
       <div class="accadmin-modal-scope">
         <form id="acc-rename-class-form" style="display:flex;flex-direction:column;gap:14px;">
           <div class="accadmin-field">
-            <label class="accadmin-label" for="acc-rename-class-input">Tên mới cho lớp ${esc(ctx, oldClassName)}</label>
-            <input type="text" id="acc-rename-class-input" class="accadmin-input" value="${esc(ctx, oldClassName)}" required />
+            <label class="accadmin-label" for="acc-rename-class-input">T\xEAn m\u1EDBi cho l\u1EDBp ${h(e,a)}</label>
+            <input type="text" id="acc-rename-class-input" class="accadmin-input" value="${h(e,a)}" required />
           </div>
           <div class="accadmin-footer-bar">
             <div class="accadmin-footer-right">
-              <button type="button" id="btn-acc-rename-cancel" class="accadmin-btn-outline">Hủy</button>
-              <button type="submit" class="accadmin-btn-primary">Lưu tên mới</button>
+              <button type="button" id="btn-acc-rename-cancel" class="accadmin-btn-outline">H\u1EE7y</button>
+              <button type="submit" class="accadmin-btn-primary">L\u01B0u t\xEAn m\u1EDBi</button>
             </div>
           </div>
         </form>
       </div>
-    `;
-    ctx.openModal('Đổi tên lớp', bodyHtml, 'max-w-md');
-    const cancelBtn = document.getElementById('btn-acc-rename-cancel');
-    if (cancelBtn) cancelBtn.onclick = () => ctx.closeModal();
-    const form = document.getElementById('acc-rename-class-form');
-    if (form) {
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const nextName = String(document.getElementById('acc-rename-class-input')?.value || '').trim();
-        if (!nextName || nextName === oldClassName) {
-          ctx.closeModal();
-          return;
-        }
-        const data = ctx.appState.data;
-        const oldUpper = oldClassName.toUpperCase();
-        if (Array.isArray(data.classInfo?.classes)) {
-          data.classInfo.classes = data.classInfo.classes.map((c) =>
-            String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
-          );
-        }
-        if (Array.isArray(data.classes)) {
-          data.classes = data.classes.map((c) =>
-            String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
-          );
-        }
-        (data.students || []).forEach((s) => {
-          if (String(s?.className || '').trim().toUpperCase() === oldUpper) s.className = nextName;
-        });
-        (data.joinRequests || []).forEach((r) => {
-          if (String(r?.className || '').trim().toUpperCase() === oldUpper) r.className = nextName;
-        });
-        if (data.classJoinCodes && data.classJoinCodes[oldClassName]) {
-          data.classJoinCodes[nextName] = data.classJoinCodes[oldClassName];
-          delete data.classJoinCodes[oldClassName];
-        }
-        const st = ensureStudioState(ctx);
-        if (st.selectedClass.toUpperCase() === oldUpper) st.selectedClass = nextName;
-        if (st.pendingCodeClass.toUpperCase() === oldUpper) st.pendingCodeClass = nextName;
-        const ok = await ctx.saveState();
-        ctx.closeModal();
-        if (ok) ctx.showToast(`Đã đổi tên lớp ${oldClassName} → ${nextName}.`, 'success');
-        ctx.render();
-      };
-    }
-  }
-
-  // =========================================================================
-  // EVENT BINDING
-  // =========================================================================
-
-  function bindStudentsListZone(ctx, st) {
-    const zone = document.getElementById('acc-students-list-zone');
-    if (!zone) return;
-
-    const selectAll = document.getElementById('acc-select-all-page');
-    if (selectAll) {
-      selectAll.onchange = () => {
-        const viewData = computeStudentsViewData(ctx, st);
-        const set = new Set(st.selectedIds || []);
-        viewData.pageStudents.forEach((s) => {
-          if (selectAll.checked) set.add(s.id);
-          else set.delete(s.id);
-        });
-        st.selectedIds = Array.from(set);
-        updateStudentsListInPlace(ctx, st);
-      };
-    }
-
-    zone.querySelectorAll('[data-acc-select-id]').forEach((cb) => {
-      cb.onchange = () => {
-        const id = cb.getAttribute('data-acc-select-id');
-        const set = new Set(st.selectedIds || []);
-        if (cb.checked) set.add(id);
-        else set.delete(id);
-        st.selectedIds = Array.from(set);
-        updateStudentsListInPlace(ctx, st);
-      };
-    });
-
-    const bulkMove = document.getElementById('btn-acc-bulk-move');
-    if (bulkMove) {
-      bulkMove.onclick = () => openMoveClassModal(ctx, st.selectedIds);
-    }
-
-    const bulkDelete = document.getElementById('btn-acc-bulk-delete');
-    if (bulkDelete) {
-      bulkDelete.onclick = () => {
-        const count = (st.selectedIds || []).length;
-        if (!count) return;
-        ctx.openConfirmModal({
-          title: `Xóa ${count} học sinh?`,
-          message: `Bạn có chắc muốn xóa ${count} học sinh đã chọn khỏi danh sách? Các em sẽ không thể đăng nhập bằng Google cho đến khi được thêm lại.`,
-          confirmLabel: 'Xóa đã chọn',
-          danger: true,
-          onConfirm: async () => {
-            const removeSet = new Set(st.selectedIds || []);
-            ctx.appState.data.students = (ctx.appState.data.students || []).filter(
-              (s) => !removeSet.has(s.id)
-            );
-            st.selectedIds = [];
-            const ok = await ctx.saveState();
-            if (ok) ctx.showToast(`Đã xóa ${count} học sinh.`, 'success');
-            ctx.render();
-          },
-        });
-      };
-    }
-
-    const bulkClear = document.getElementById('btn-acc-bulk-clear');
-    if (bulkClear) {
-      bulkClear.onclick = () => {
-        st.selectedIds = [];
-        updateStudentsListInPlace(ctx, st);
-      };
-    }
-
-    zone.querySelectorAll('[data-acc-menu-toggle]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const id = btn.getAttribute('data-acc-menu-toggle');
-        st.openMenuStudentId = st.openMenuStudentId === id ? null : id;
-        updateStudentsListInPlace(ctx, st);
-      };
-    });
-
-    zone.querySelectorAll('[data-acc-edit-id]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const id = btn.getAttribute('data-acc-edit-id');
-        st.openMenuStudentId = null;
-        const student = (ctx.appState.data.students || []).find((s) => s.id === id);
-        if (student) openStudentEditorModal(ctx, student);
-      };
-    });
-
-    zone.querySelectorAll('[data-acc-move-id]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const id = btn.getAttribute('data-acc-move-id');
-        st.openMenuStudentId = null;
-        openMoveClassModal(ctx, [id]);
-      };
-    });
-
-    zone.querySelectorAll('[data-acc-delete-id]').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const id = btn.getAttribute('data-acc-delete-id');
-        st.openMenuStudentId = null;
-        const student = (ctx.appState.data.students || []).find((s) => s.id === id);
-        if (!student) return;
-        ctx.openConfirmModal({
-          title: 'Xóa học sinh khỏi lớp?',
-          message: `Xóa "${student.name}" (${getStudentEmail(student) || 'không có email'}) khỏi lớp ${student.className || ''}?`,
-          confirmLabel: 'Xóa học sinh',
-          danger: true,
-          onConfirm: async () => {
-            ctx.appState.data.students = (ctx.appState.data.students || []).filter((s) => s.id !== id);
-            st.selectedIds = (st.selectedIds || []).filter((x) => x !== id);
-            const ok = await ctx.saveState();
-            if (ok) ctx.showToast(`Đã xóa học sinh ${student.name}.`, 'success');
-            ctx.render();
-          },
-        });
-      };
-    });
-
-    zone.querySelectorAll('[data-acc-page]').forEach((btn) => {
-      btn.onclick = () => {
-        st.page = Number(btn.getAttribute('data-acc-page') || 1);
-        st.openMenuStudentId = null;
-        updateStudentsListInPlace(ctx, st);
-      };
-    });
-  }
-
-  function updateStudentsListInPlace(ctx, st) {
-    const zone = document.getElementById('acc-students-list-zone');
-    if (!zone) {
-      ctx.render();
-      return;
-    }
-    const viewData = computeStudentsViewData(ctx, st);
-    zone.innerHTML = renderStudentsListZoneHtml(ctx, st, viewData);
-    bindStudentsListZone(ctx, st);
-  }
-
-  async function ensureJoinCodeForClass(ctx, className) {
-    if (!className || !ctx.apiFetch) return;
-    const key = className.toUpperCase();
-    if (ensuredJoinCodeAttempted.has(key)) return;
-    ensuredJoinCodeAttempted.add(key);
-
-    const res = await ctx.apiFetch('/api/class/join-code', {
-      method: 'POST',
-      body: { className, action: 'ensure' },
-    });
-    if (res && res.ok && res.joinCode) {
-      if (!ctx.appState.data.classJoinCodes || typeof ctx.appState.data.classJoinCodes !== 'object') {
-        ctx.appState.data.classJoinCodes = {};
-      }
-      ctx.appState.data.classJoinCodes[className] = res.joinCode;
-      ctx.render();
-    }
-  }
-
-  function bindImportWizard(ctx, st) {
-    const imp = st.importState;
-    const step = Number(imp.step || 1);
-
-    if (step === 1) {
-      const fileInput = document.getElementById('acc-excel-file-input');
-      const handleFile = async (file) => {
-        if (!file) return;
-        try {
-          const parsed = await parseSpreadsheetFile(file);
-          imp.fileName = parsed.fileName;
-          imp.sheetCount = parsed.sheetCount;
-          imp.rawRows = parsed.rawRows;
-          imp.columnMap = {};
-          imp.resolvedRows = [];
-          imp.skippedRows = {};
-          syncImportHeadersAndMap(imp, true);
-          ctx.showToast(`Đã đọc xong file ${parsed.fileName}!`, 'success');
-          ctx.render();
-        } catch (err) {
-          ctx.showToast(err?.message || 'Không thể đọc file Excel này.', 'error');
-        }
-      };
-
-      if (fileInput) {
-        fileInput.onchange = () => {
-          const file = fileInput.files && fileInput.files[0];
-          if (file) handleFile(file);
-          fileInput.value = '';
-        };
-      }
-
-      const dropzone = document.getElementById('acc-excel-dropzone');
-      if (dropzone) {
-        dropzone.onclick = () => fileInput && fileInput.click();
-        dropzone.onkeydown = (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            if (fileInput) fileInput.click();
-          }
-        };
-        dropzone.ondragover = (e) => {
-          e.preventDefault();
-          dropzone.classList.add('is-dragover');
-        };
-        dropzone.ondragleave = () => dropzone.classList.remove('is-dragover');
-        dropzone.ondrop = (e) => {
-          e.preventDefault();
-          dropzone.classList.remove('is-dragover');
-          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-          if (file) handleFile(file);
-        };
-      }
-
-      const changeFileBtn = document.getElementById('btn-acc-change-file');
-      if (changeFileBtn) changeFileBtn.onclick = () => fileInput && fileInput.click();
-
-      document.querySelectorAll('[data-acc-imp-class]').forEach((btn) => {
-        btn.onclick = () => {
-          imp.targetClass = btn.getAttribute('data-acc-imp-class') || '';
-          ctx.render();
-        };
-      });
-
-      const addClassBtn = document.getElementById('btn-acc-imp-add-class');
-      if (addClassBtn) {
-        addClassBtn.onclick = () => {
-          openAddClassModal(ctx, (created) => {
-            imp.targetClass = created;
-          });
-        };
-      }
-
-      const hdrToggle = document.getElementById('btn-acc-imp-header-row');
-      if (hdrToggle) {
-        hdrToggle.onclick = () => {
-          imp.hasHeaderRow = !imp.hasHeaderRow;
-          syncImportHeadersAndMap(imp, true);
-          ctx.render();
-        };
-      }
-
-      const updToggle = document.getElementById('btn-acc-imp-update-existing');
-      if (updToggle) {
-        updToggle.onclick = () => {
-          imp.updateExisting = !imp.updateExisting;
-          ctx.render();
-        };
-      }
-
-      const remToggle = document.getElementById('btn-acc-imp-send-reminder');
-      if (remToggle) {
-        remToggle.onclick = () => {
-          imp.sendLoginReminder = !imp.sendLoginReminder;
-          ctx.render();
-        };
-      }
-
-      const sampleBtn = document.getElementById('btn-acc-download-sample');
-      if (sampleBtn) {
-        sampleBtn.onclick = async () => {
-          await downloadSampleStudentExcel();
-          ctx.showToast('Đã tải file Excel mẫu (Mau-Danh-Sach-Hoc-Sinh.xlsx).', 'success');
-        };
-      }
-
-      const cancelBtn = document.getElementById('btn-acc-imp-cancel');
-      if (cancelBtn) {
-        cancelBtn.onclick = () => {
-          st.view = 'main';
-          ctx.render();
-        };
-      }
-
-      const nextBtn = document.getElementById('btn-acc-imp-to-step2');
-      if (nextBtn) {
-        nextBtn.onclick = () => {
-          if (!imp.rawRows.length) {
-            ctx.showToast('Vui lòng tải file Excel lên trước.', 'warning');
-            return;
-          }
-          syncImportHeadersAndMap(imp, false);
-          imp.step = 2;
-          ctx.render();
-        };
-      }
-      return;
-    }
-
-    if (step === 2) {
-      document.querySelectorAll('[data-acc-map-col]').forEach((sel) => {
-        sel.onchange = () => {
-          const colIdx = String(sel.getAttribute('data-acc-map-col'));
-          const nextField = sel.value;
-          if (nextField !== 'ignore') {
-            Object.keys(imp.columnMap).forEach((k) => {
-              if (k !== colIdx && imp.columnMap[k] === nextField) {
-                imp.columnMap[k] = 'ignore';
-              }
-            });
-          }
-          imp.columnMap[colIdx] = nextField;
-          ctx.render();
-        };
-      });
-
-      const backBtn = document.getElementById('btn-acc-imp-back-step1');
-      if (backBtn) {
-        backBtn.onclick = () => {
-          imp.step = 1;
-          ctx.render();
-        };
-      }
-
-      const nextBtn = document.getElementById('btn-acc-imp-to-step3');
-      if (nextBtn) {
-        nextBtn.onclick = () => {
-          if (getMappedColIdx(imp.columnMap, 'name') < 0) {
-            ctx.showToast('Vui lòng ghép cột bắt buộc: Họ và tên.', 'warning');
-            return;
-          }
-          if (getMappedColIdx(imp.columnMap, 'email') < 0) {
-            ctx.showToast('Vui lòng ghép cột bắt buộc: Email Google.', 'warning');
-            return;
-          }
-          buildResolvedRowsFromMapping(imp);
-          imp.step = 3;
-          ctx.render();
-        };
-      }
-      return;
-    }
-
-    if (step === 3) {
-      const dlErrBtn = document.getElementById('btn-acc-download-errors');
-      if (dlErrBtn) {
-        dlErrBtn.onclick = async () => {
-          const summary = evaluateImportRows(ctx);
-          await downloadImportErrorsExcel(summary.issueRows);
-          ctx.showToast('Đã tải danh sách lỗi (Danh-Sach-Loi-Nhap-Excel.xlsx).', 'success');
-        };
-      }
-
-      const applyFixForRow = (rowNum) => {
-        const input = document.querySelector(`[data-acc-fix-input="${rowNum}"]`);
-        if (!input) return;
-        const field = input.getAttribute('data-acc-fix-field') || 'email';
-        const val = String(input.value || '').trim();
-        const target = (imp.resolvedRows || []).find((r) => r.rowNum === rowNum);
-        if (!target) return;
-        if (field === 'name') target.name = val;
-        else target.email = val;
-
-        const nextSummary = evaluateImportRows(ctx);
-        const stillError = nextSummary.issueRows.find((r) => r.rowNum === rowNum);
-        if (stillError) {
-          ctx.showToast(`Dòng ${rowNum}: ${stillError.errorText}`, 'warning');
-        } else {
-          ctx.showToast(`Đã sửa xong dòng ${rowNum}!`, 'success');
-        }
-        ctx.render();
-      };
-
-      document.querySelectorAll('[data-acc-apply-fix]').forEach((btn) => {
-        btn.onclick = () => applyFixForRow(Number(btn.getAttribute('data-acc-apply-fix')));
-      });
-
-      document.querySelectorAll('[data-acc-fix-input]').forEach((inp) => {
-        inp.onkeydown = (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            applyFixForRow(Number(inp.getAttribute('data-acc-fix-input')));
-          }
-        };
-      });
-
-      document.querySelectorAll('[data-acc-skip-row]').forEach((btn) => {
-        btn.onclick = () => {
-          const rowNum = Number(btn.getAttribute('data-acc-skip-row'));
-          imp.skippedRows[rowNum] = true;
-          ctx.render();
-        };
-      });
-
-      const backBtn = document.getElementById('btn-acc-imp-back-step2');
-      if (backBtn) {
-        backBtn.onclick = () => {
-          imp.step = 2;
-          ctx.render();
-        };
-      }
-
-      const fixAllHintBtn = document.getElementById('btn-acc-fix-all-hint');
-      if (fixAllHintBtn) {
-        fixAllHintBtn.onclick = () => {
-          const firstInput = document.querySelector('[data-acc-fix-input]');
-          if (firstInput) {
-            firstInput.focus();
-            firstInput.select();
-          }
-          ctx.showToast('Hãy nhập giá trị đúng và bấm "Sửa" cho từng dòng lỗi bên trên.', 'info');
-        };
-      }
-
-      const commitBtn = document.getElementById('btn-acc-commit-import');
-      if (commitBtn) {
-        commitBtn.onclick = async () => {
-          const summary = evaluateImportRows(ctx);
-          if (!summary.validRows.length) {
-            ctx.showToast('Không có dòng hợp lệ nào để nạp.', 'warning');
-            return;
-          }
-          commitBtn.disabled = true;
-
-          if (!Array.isArray(ctx.appState.data.students)) ctx.appState.data.students = [];
-          const existingByEmail = new Map();
-          ctx.appState.data.students.forEach((s) => {
-            const em = getStudentEmail(s);
-            if (em) existingByEmail.set(em, s);
-          });
-
-          const classes = getManagedClasses(ctx.appState.data);
-          const fallbackClass = imp.targetClass || classes[0] || '12A1';
-          const importedEmails = [];
-          let addedCount = 0;
-          let updatedCount = 0;
-
-          summary.validRows.forEach((row) => {
-            const cls = String(row.className || fallbackClass).trim() || fallbackClass;
-            ensureClassInData(ctx.appState.data, cls);
-            const email = normalizeEmail(row.email);
-            const existing = existingByEmail.get(email);
-
-            if (existing) {
-              existing.name = row.name || existing.name;
-              existing.className = cls;
-              if (row.dob) existing.dob = row.dob;
-              if (row.gender) existing.gender = row.gender;
-              if (row.sbd) existing.sbd = row.sbd;
-              updatedCount += 1;
-            } else {
-              const newStu = {
-                id: createStudentId(),
-                code: generateNextStudentCode(ctx.appState.data.students),
-                sbd: row.sbd || generateNextSbd(ctx.appState.data.students),
-                name: row.name,
-                email,
-                dob: row.dob || '',
-                gender: row.gender || '',
-                className: cls,
-                status: 'never_logged_in',
-                createdAt: formatVnDateTime(new Date()),
-              };
-              ctx.appState.data.students.push(newStu);
-              existingByEmail.set(email, newStu);
-              addedCount += 1;
-              importedEmails.push(email);
-            }
-          });
-
-          const ok = await ctx.saveState();
-          if (ok && imp.sendLoginReminder && importedEmails.length > 0 && ctx.apiFetch) {
-            ctx.apiFetch('/api/students/remind-login', {
-              method: 'POST',
-              body: {
-                className: imp.targetClass || '',
-                studentEmails: importedEmails,
-              },
-            }).catch(() => {});
-          }
-
-          const finalTargetClass = imp.targetClass || 'ALL';
-          st.importState = createInitialImportState();
-          st.view = 'main';
-          st.tab = 'students';
-          st.selectedClass = finalTargetClass;
-          st.page = 1;
-          ctx.render();
-
-          if (ok) {
-            const parts = [];
-            if (addedCount > 0) parts.push(`thêm mới ${addedCount}`);
-            if (updatedCount > 0) parts.push(`cập nhật ${updatedCount}`);
-            ctx.showToast(`Đã nạp danh sách thành công (${parts.join(', ')} học sinh)!`, 'success');
-          }
-        };
-      }
-    }
-  }
-
-  function bind(ctx) {
-    const st = ensureStudioState(ctx);
-
-    if (docMenuOutsideHandler) {
-      document.removeEventListener('click', docMenuOutsideHandler);
-      docMenuOutsideHandler = null;
-    }
-
-    if (st.view === 'import') {
-      bindImportWizard(ctx, st);
-      return;
-    }
-
-    // 3 sub-tab switchers (students | pending | classes)
-    document.querySelectorAll('[data-acc-tab]').forEach((btn) => {
-      btn.onclick = () => {
-        const nextTab = btn.getAttribute('data-acc-tab');
-        if (['students', 'pending', 'classes'].includes(nextTab) && st.tab !== nextTab) {
-          st.tab = nextTab;
-          st.openMenuStudentId = null;
-          ctx.render();
-        }
-      };
-    });
-
-    const openImportBtn = document.getElementById('btn-acc-open-import');
-    if (openImportBtn) {
-      openImportBtn.onclick = () => {
-        const classes = getManagedClasses(ctx.appState.data || {});
-        st.importState = createInitialImportState();
-        st.importState.targetClass = st.selectedClass !== 'ALL' ? st.selectedClass : classes[0] || '';
-        st.view = 'import';
-        ctx.render();
-      };
-    }
-
-    const addStudentBtn = document.getElementById('btn-acc-add-student');
-    if (addStudentBtn) {
-      addStudentBtn.onclick = () => openStudentEditorModal(ctx, null);
-    }
-
-    const addClassBtn = document.getElementById('btn-acc-add-class');
-    if (addClassBtn) {
-      addClassBtn.onclick = () => openAddClassModal(ctx);
-    }
-
-    if (st.tab === 'students') {
-      const searchInput = document.getElementById('acc-search-input');
-      if (searchInput) {
-        let composing = false;
-        searchInput.addEventListener('compositionstart', () => {
-          composing = true;
-        });
-        searchInput.addEventListener('compositionend', () => {
-          composing = false;
-          st.search = searchInput.value;
-          st.page = 1;
-          updateStudentsListInPlace(ctx, st);
-        });
-        searchInput.addEventListener('input', () => {
-          if (composing) return;
-          st.search = searchInput.value;
-          st.page = 1;
-          updateStudentsListInPlace(ctx, st);
-        });
-      }
-
-      document.querySelectorAll('[data-acc-class-filter]').forEach((btn) => {
-        btn.onclick = () => {
-          st.selectedClass = btn.getAttribute('data-acc-class-filter') || 'ALL';
-          st.page = 1;
-          st.selectedIds = [];
-          st.openMenuStudentId = null;
-          ctx.render();
-        };
-      });
-
-      const remindBtn = document.getElementById('btn-acc-send-reminder');
-      if (remindBtn) {
-        remindBtn.onclick = async () => {
-          const viewData = computeStudentsViewData(ctx, st);
-          if (!viewData.neverCount) return;
-          remindBtn.disabled = true;
-          const res = await ctx.apiFetch('/api/students/remind-login', {
-            method: 'POST',
-            body: {
-              className: st.selectedClass === 'ALL' ? '' : st.selectedClass,
-              studentEmails: viewData.neverEmails,
-            },
-          });
-          remindBtn.disabled = false;
-          if (res && res.ok) {
-            ctx.showToast(
-              `Đã ghi nhận lời nhắc đăng nhập cho ${res.count || viewData.neverCount} học sinh!`,
-              'success'
-            );
-          } else {
-            ctx.showToast(res?.error || 'Không thể gửi lời nhắc lúc này.', 'error');
-          }
-        };
-      }
-
-      bindStudentsListZone(ctx, st);
-
-      docMenuOutsideHandler = (e) => {
-        if (!st.openMenuStudentId) return;
-        if (!e.target.closest('.accadmin-menu-wrap')) {
-          st.openMenuStudentId = null;
-          updateStudentsListInPlace(ctx, st);
-        }
-      };
-      document.addEventListener('click', docMenuOutsideHandler);
-      return;
-    }
-
-    if (st.tab === 'pending') {
-      const data = ctx.appState.data || {};
-      const activeCodeClass = st.pendingCodeClass;
-
-      if (activeCodeClass && !getClassJoinCodeRecord(data, activeCodeClass)) {
-        ensureJoinCodeForClass(ctx, activeCodeClass);
-      }
-
-      const approveAllBtn = document.getElementById('btn-acc-approve-all');
-      if (approveAllBtn) {
-        approveAllBtn.onclick = async () => {
-          const pending = getPendingRequests(ctx.appState.data || {});
-          if (!pending.length) return;
-          approveAllBtn.disabled = true;
-          const res = await ctx.apiFetch('/api/join/approve', {
-            method: 'POST',
-            body: { approveAll: true },
-          });
-          if (res && res.ok) {
-            await refreshStateFromServer(ctx);
-            ctx.showToast(`Đã duyệt tất cả ${res.approvedCount || pending.length} học sinh vào lớp!`, 'success');
-            ctx.render();
-          } else {
-            approveAllBtn.disabled = false;
-            ctx.showToast(res?.error || 'Không thể duyệt yêu cầu lúc này.', 'error');
-          }
-        };
-      }
-
-      document.querySelectorAll('[data-acc-approve-id]').forEach((btn) => {
-        btn.onclick = async () => {
-          const requestId = btn.getAttribute('data-acc-approve-id');
-          btn.disabled = true;
-          const res = await ctx.apiFetch('/api/join/approve', {
-            method: 'POST',
-            body: { requestId },
-          });
-          if (res && res.ok) {
-            await refreshStateFromServer(ctx);
-            ctx.showToast('Đã duyệt học sinh vào lớp!', 'success');
-            ctx.render();
-          } else {
-            btn.disabled = false;
-            ctx.showToast(res?.error || 'Không thể duyệt yêu cầu.', 'error');
-          }
-        };
-      });
-
-      document.querySelectorAll('[data-acc-reject-id]').forEach((btn) => {
-        btn.onclick = async () => {
-          const requestId = btn.getAttribute('data-acc-reject-id');
-          btn.disabled = true;
-          const res = await ctx.apiFetch('/api/join/reject', {
-            method: 'POST',
-            body: { requestId },
-          });
-          if (res && res.ok) {
-            await refreshStateFromServer(ctx);
-            ctx.showToast('Đã từ chối yêu cầu tham gia lớp.', 'info');
-            ctx.render();
-          } else {
-            btn.disabled = false;
-            ctx.showToast(res?.error || 'Không thể từ chối yêu cầu.', 'error');
-          }
-        };
-      });
-
-      const classSel = document.getElementById('acc-pending-class-select');
-      if (classSel) {
-        classSel.onchange = () => {
-          st.pendingCodeClass = classSel.value;
-          ctx.render();
-        };
-      }
-
-      const addClsPending = document.getElementById('btn-acc-pending-add-class');
-      if (addClsPending) {
-        addClsPending.onclick = () => {
-          openAddClassModal(ctx, (created) => {
-            st.pendingCodeClass = created;
-          });
-        };
-      }
-
-      const copyBtn = document.getElementById('btn-acc-copy-code');
-      if (copyBtn) {
-        copyBtn.onclick = async () => {
-          const rec = getClassJoinCodeRecord(ctx.appState.data || {}, st.pendingCodeClass);
-          if (!rec?.code) return;
-          const copied = await copyToClipboard(rec.code);
-          ctx.showToast(
-            copied ? `Đã sao chép mã tham gia ${rec.code}!` : `Mã tham gia lớp: ${rec.code}`,
-            'success'
-          );
-        };
-      }
-
-      const regenBtn = document.getElementById('btn-acc-regen-code');
-      if (regenBtn) {
-        regenBtn.onclick = () => {
-          if (!st.pendingCodeClass) return;
-          const targetClass = st.pendingCodeClass;
-          const rec = getClassJoinCodeRecord(ctx.appState.data || {}, targetClass);
-          const oldCodeMsg = rec?.code ? ` Mã cũ (${rec.code}) sẽ ngừng hoạt động ngay.` : '';
-          ctx.openConfirmModal({
-            title: `Tạo mã tham gia mới cho lớp ${targetClass}?`,
-            message: `Hệ thống sẽ sinh một mã mời ngẫu nhiên mới cho lớp ${targetClass}.${oldCodeMsg} Học sinh cần nhập mã mới nếu chưa vào lớp.`,
-            confirmLabel: 'Tạo mã mới',
-            danger: true,
-            onConfirm: async () => {
-              regenBtn.disabled = true;
-              const res = await ctx.apiFetch('/api/class/join-code', {
-                method: 'POST',
-                body: { className: targetClass, action: 'regenerate' },
-              });
-              regenBtn.disabled = false;
-              if (res && res.ok && res.joinCode) {
-                if (!ctx.appState.data.classJoinCodes) ctx.appState.data.classJoinCodes = {};
-                ctx.appState.data.classJoinCodes[targetClass] = res.joinCode;
-                ctx.showToast(`Đã tạo mã mới cho lớp ${targetClass}: ${res.joinCode.code}`, 'success');
-                ctx.render();
-              } else {
-                ctx.showToast(res?.error || 'Không thể tạo mã mới.', 'error');
-              }
-            },
-          });
-        };
-      }
-
-      const activeToggle = document.getElementById('btn-acc-toggle-code-active');
-      if (activeToggle) {
-        activeToggle.onclick = async () => {
-          if (!st.pendingCodeClass) return;
-          const rec = getClassJoinCodeRecord(ctx.appState.data || {}, st.pendingCodeClass);
-          const nextActive = rec ? rec.active === false : false;
-          const res = await ctx.apiFetch('/api/class/join-code', {
-            method: 'POST',
-            body: { className: st.pendingCodeClass, action: 'update', active: nextActive },
-          });
-          if (res && res.ok && res.joinCode) {
-            if (!ctx.appState.data.classJoinCodes) ctx.appState.data.classJoinCodes = {};
-            ctx.appState.data.classJoinCodes[st.pendingCodeClass] = res.joinCode;
-            ctx.showToast(nextActive ? 'Đã bật mã tham gia lớp.' : 'Đã tạm tắt mã tham gia lớp.', 'info');
-            ctx.render();
-          } else {
-            ctx.showToast(res?.error || 'Không thể cập nhật trạng thái mã.', 'error');
-          }
-        };
-      }
-
-      const reqAppToggle = document.getElementById('btn-acc-toggle-require-approval');
-      if (reqAppToggle) {
-        reqAppToggle.onclick = async () => {
-          if (!st.pendingCodeClass) return;
-          const rec = getClassJoinCodeRecord(ctx.appState.data || {}, st.pendingCodeClass);
-          const nextReq = rec ? rec.requireApproval === false : false;
-          const res = await ctx.apiFetch('/api/class/join-code', {
-            method: 'POST',
-            body: { className: st.pendingCodeClass, action: 'update', requireApproval: nextReq },
-          });
-          if (res && res.ok && res.joinCode) {
-            if (!ctx.appState.data.classJoinCodes) ctx.appState.data.classJoinCodes = {};
-            ctx.appState.data.classJoinCodes[st.pendingCodeClass] = res.joinCode;
-            ctx.showToast(
-              nextReq
-                ? 'Đã bật chế độ cần cô duyệt trước khi vào lớp.'
-                : 'Đã tắt duyệt trước — học sinh có mã sẽ vào lớp ngay.',
-              'info'
-            );
-            ctx.render();
-          } else {
-            ctx.showToast(res?.error || 'Không thể cập nhật cài đặt duyệt.', 'error');
-          }
-        };
-      }
-      return;
-    }
-
-    if (st.tab === 'classes') {
-      const emptyAdd = document.getElementById('btn-acc-empty-add-class');
-      if (emptyAdd) emptyAdd.onclick = () => openAddClassModal(ctx);
-
-      document.querySelectorAll('[data-acc-class-view]').forEach((btn) => {
-        btn.onclick = () => {
-          st.selectedClass = btn.getAttribute('data-acc-class-view') || 'ALL';
-          st.tab = 'students';
-          st.page = 1;
-          ctx.render();
-        };
-      });
-
-      document.querySelectorAll('[data-acc-class-code]').forEach((btn) => {
-        btn.onclick = () => {
-          st.pendingCodeClass = btn.getAttribute('data-acc-class-code') || '';
-          st.tab = 'pending';
-          ctx.render();
-        };
-      });
-
-      document.querySelectorAll('[data-acc-class-rename]').forEach((btn) => {
-        btn.onclick = () => {
-          const cls = btn.getAttribute('data-acc-class-rename');
-          if (cls) openRenameClassModal(ctx, cls);
-        };
-      });
-
-      document.querySelectorAll('[data-acc-class-delete]').forEach((btn) => {
-        btn.onclick = () => {
-          const cls = btn.getAttribute('data-acc-class-delete');
-          if (!cls) return;
-          const clsUpper = cls.toUpperCase();
-          const stuCount = (ctx.appState.data.students || []).filter(
-            (s) => String(s?.className || '').trim().toUpperCase() === clsUpper
-          ).length;
-
-          ctx.openConfirmModal({
-            title: `Xóa lớp ${cls}?`,
-            message:
-              stuCount > 0
-                ? `Lớp ${cls} đang có ${stuCount} học sinh. Xóa lớp sẽ gỡ nhãn lớp khỏi danh sách lớp (học sinh vẫn được giữ trong danh sách chung). Tiếp tục?`
-                : `Bạn có chắc muốn xóa lớp ${cls} và mã tham gia của lớp này?`,
-            confirmLabel: 'Xóa lớp',
-            danger: true,
-            onConfirm: async () => {
-              const data = ctx.appState.data;
-              if (Array.isArray(data.classInfo?.classes)) {
-                data.classInfo.classes = data.classInfo.classes.filter(
-                  (c) => String(c || '').trim().toUpperCase() !== clsUpper
-                );
-              }
-              if (Array.isArray(data.classes)) {
-                data.classes = data.classes.filter(
-                  (c) => String(c || '').trim().toUpperCase() !== clsUpper
-                );
-              }
-              if (data.classJoinCodes) {
-                Object.keys(data.classJoinCodes).forEach((k) => {
-                  if (k.toUpperCase() === clsUpper) delete data.classJoinCodes[k];
-                });
-              }
-              if (st.selectedClass.toUpperCase() === clsUpper) st.selectedClass = 'ALL';
-              if (st.pendingCodeClass.toUpperCase() === clsUpper) st.pendingCodeClass = '';
-              const ok = await ctx.saveState();
-              if (ok) ctx.showToast(`Đã xóa lớp ${cls}.`, 'success');
-              ctx.render();
-            },
-          });
-        };
-      });
-    }
-  }
-
-  global.MS_MAI_ACCOUNTS_STUDIO = {
-    createInitialState,
-    render,
-    bind,
-    parseSpreadsheetFile,
-    downloadSampleStudentExcel,
-    downloadImportErrorsExcel,
-  };
-})(window);
+    `;e.openModal("\u0110\u1ED5i t\xEAn l\u1EDBp",t,"max-w-md");const s=document.getElementById("btn-acc-rename-cancel");s&&(s.onclick=()=>e.closeModal());const d=document.getElementById("acc-rename-class-form");d&&(d.onsubmit=async o=>{o.preventDefault();const n=String(document.getElementById("acc-rename-class-input")?.value||"").trim();if(!n||n===a){e.closeModal();return}const c=e.appState.data,p=a.toUpperCase();Array.isArray(c.classInfo?.classes)&&(c.classInfo.classes=c.classInfo.classes.map(u=>String(u||"").trim().toUpperCase()===p?n:u)),Array.isArray(c.classes)&&(c.classes=c.classes.map(u=>String(u||"").trim().toUpperCase()===p?n:u)),(c.students||[]).forEach(u=>{String(u?.className||"").trim().toUpperCase()===p&&(u.className=n)}),(c.joinRequests||[]).forEach(u=>{String(u?.className||"").trim().toUpperCase()===p&&(u.className=n)}),c.classJoinCodes&&c.classJoinCodes[a]&&(c.classJoinCodes[n]=c.classJoinCodes[a],delete c.classJoinCodes[a]);const l=H(e);l.selectedClass.toUpperCase()===p&&(l.selectedClass=n),l.pendingCodeClass.toUpperCase()===p&&(l.pendingCodeClass=n);const m=await e.saveState();e.closeModal(),m&&e.showToast(`\u0110\xE3 \u0111\u1ED5i t\xEAn l\u1EDBp ${a} \u2192 ${n}.`,"success"),e.render()})}function fe(e,a){const t=document.getElementById("acc-students-list-zone");if(!t)return;const s=document.getElementById("acc-select-all-page");s&&(s.onchange=()=>{const c=X(e,a),p=new Set(a.selectedIds||[]);c.pageStudents.forEach(l=>{s.checked?p.add(l.id):p.delete(l.id)}),a.selectedIds=Array.from(p),B(e,a)}),t.querySelectorAll("[data-acc-select-id]").forEach(c=>{c.onchange=()=>{const p=c.getAttribute("data-acc-select-id"),l=new Set(a.selectedIds||[]);c.checked?l.add(p):l.delete(p),a.selectedIds=Array.from(l),B(e,a)}});const d=document.getElementById("btn-acc-bulk-move");d&&(d.onclick=()=>ge(e,a.selectedIds));const o=document.getElementById("btn-acc-bulk-delete");o&&(o.onclick=()=>{const c=(a.selectedIds||[]).length;c&&e.openConfirmModal({title:`X\xF3a ${c} h\u1ECDc sinh?`,message:`B\u1EA1n c\xF3 ch\u1EAFc mu\u1ED1n x\xF3a ${c} h\u1ECDc sinh \u0111\xE3 ch\u1ECDn kh\u1ECFi danh s\xE1ch? C\xE1c em s\u1EBD kh\xF4ng th\u1EC3 \u0111\u0103ng nh\u1EADp b\u1EB1ng Google cho \u0111\u1EBFn khi \u0111\u01B0\u1EE3c th\xEAm l\u1EA1i.`,confirmLabel:"X\xF3a \u0111\xE3 ch\u1ECDn",danger:!0,onConfirm:async()=>{const p=new Set(a.selectedIds||[]);e.appState.data.students=(e.appState.data.students||[]).filter(m=>!p.has(m.id)),a.selectedIds=[],await e.saveState()&&e.showToast(`\u0110\xE3 x\xF3a ${c} h\u1ECDc sinh.`,"success"),e.render()}})});const n=document.getElementById("btn-acc-bulk-clear");n&&(n.onclick=()=>{a.selectedIds=[],B(e,a)}),t.querySelectorAll("[data-acc-menu-toggle]").forEach(c=>{c.onclick=p=>{p.stopPropagation();const l=c.getAttribute("data-acc-menu-toggle");a.openMenuStudentId=a.openMenuStudentId===l?null:l,B(e,a)}}),t.querySelectorAll("[data-acc-edit-id]").forEach(c=>{c.onclick=p=>{p.stopPropagation();const l=c.getAttribute("data-acc-edit-id");a.openMenuStudentId=null;const m=(e.appState.data.students||[]).find(u=>u.id===l);m&&he(e,m)}}),t.querySelectorAll("[data-acc-move-id]").forEach(c=>{c.onclick=p=>{p.stopPropagation();const l=c.getAttribute("data-acc-move-id");a.openMenuStudentId=null,ge(e,[l])}}),t.querySelectorAll("[data-acc-delete-id]").forEach(c=>{c.onclick=p=>{p.stopPropagation();const l=c.getAttribute("data-acc-delete-id");a.openMenuStudentId=null;const m=(e.appState.data.students||[]).find(u=>u.id===l);m&&e.openConfirmModal({title:"X\xF3a h\u1ECDc sinh kh\u1ECFi l\u1EDBp?",message:`X\xF3a "${m.name}" (${N(m)||"kh\xF4ng c\xF3 email"}) kh\u1ECFi l\u1EDBp ${m.className||""}?`,confirmLabel:"X\xF3a h\u1ECDc sinh",danger:!0,onConfirm:async()=>{e.appState.data.students=(e.appState.data.students||[]).filter(g=>g.id!==l),a.selectedIds=(a.selectedIds||[]).filter(g=>g!==l),await e.saveState()&&e.showToast(`\u0110\xE3 x\xF3a h\u1ECDc sinh ${m.name}.`,"success"),e.render()}})}}),t.querySelectorAll("[data-acc-page]").forEach(c=>{c.onclick=()=>{a.page=Number(c.getAttribute("data-acc-page")||1),a.openMenuStudentId=null,B(e,a)}})}function B(e,a){const t=document.getElementById("acc-students-list-zone");if(!t){e.render();return}const s=X(e,a);t.innerHTML=ue(e,a,s),fe(e,a)}async function Oe(e,a){if(!a||!e.apiFetch)return;const t=a.toUpperCase();if(Q.has(t))return;Q.add(t);const s=await e.apiFetch("/api/class/join-code",{method:"POST",body:{className:a,action:"ensure"}});s&&s.ok&&s.joinCode&&((!e.appState.data.classJoinCodes||typeof e.appState.data.classJoinCodes!="object")&&(e.appState.data.classJoinCodes={}),e.appState.data.classJoinCodes[a]=s.joinCode,e.render())}function Pe(e,a){const t=a.importState,s=Number(t.step||1);if(s===1){const d=document.getElementById("acc-excel-file-input"),o=async r=>{if(r)try{const f=await ie(r);t.fileName=f.fileName,t.sheetCount=f.sheetCount,t.rawRows=f.rawRows,t.columnMap={},t.resolvedRows=[],t.skippedRows={},_(t,!0),e.showToast(`\u0110\xE3 \u0111\u1ECDc xong file ${f.fileName}!`,"success"),e.render()}catch(f){e.showToast(f?.message||"Kh\xF4ng th\u1EC3 \u0111\u1ECDc file Excel n\xE0y.","error")}};d&&(d.onchange=()=>{const r=d.files&&d.files[0];r&&o(r),d.value=""});const n=document.getElementById("acc-excel-dropzone");n&&(n.onclick=()=>d&&d.click(),n.onkeydown=r=>{(r.key==="Enter"||r.key===" ")&&(r.preventDefault(),d&&d.click())},n.ondragover=r=>{r.preventDefault(),n.classList.add("is-dragover")},n.ondragleave=()=>n.classList.remove("is-dragover"),n.ondrop=r=>{r.preventDefault(),n.classList.remove("is-dragover");const f=r.dataTransfer&&r.dataTransfer.files&&r.dataTransfer.files[0];f&&o(f)});const c=document.getElementById("btn-acc-change-file");c&&(c.onclick=()=>d&&d.click()),document.querySelectorAll("[data-acc-imp-class]").forEach(r=>{r.onclick=()=>{t.targetClass=r.getAttribute("data-acc-imp-class")||"",e.render()}});const p=document.getElementById("btn-acc-imp-add-class");p&&(p.onclick=()=>{K(e,r=>{t.targetClass=r})});const l=document.getElementById("btn-acc-imp-header-row");l&&(l.onclick=()=>{t.hasHeaderRow=!t.hasHeaderRow,_(t,!0),e.render()});const m=document.getElementById("btn-acc-imp-update-existing");m&&(m.onclick=()=>{t.updateExisting=!t.updateExisting,e.render()});const u=document.getElementById("btn-acc-imp-send-reminder");u&&(u.onclick=()=>{t.sendLoginReminder=!t.sendLoginReminder,e.render()});const g=document.getElementById("btn-acc-download-sample");g&&(g.onclick=async()=>{await de(),e.showToast("\u0110\xE3 t\u1EA3i file Excel m\u1EABu (Mau-Danh-Sach-Hoc-Sinh.xlsx).","success")});const b=document.getElementById("btn-acc-imp-cancel");b&&(b.onclick=()=>{a.view="main",e.render()});const i=document.getElementById("btn-acc-imp-to-step2");i&&(i.onclick=()=>{if(!t.rawRows.length){e.showToast("Vui l\xF2ng t\u1EA3i file Excel l\xEAn tr\u01B0\u1EDBc.","warning");return}_(t,!1),t.step=2,e.render()});return}if(s===2){document.querySelectorAll("[data-acc-map-col]").forEach(n=>{n.onchange=()=>{const c=String(n.getAttribute("data-acc-map-col")),p=n.value;p!=="ignore"&&Object.keys(t.columnMap).forEach(l=>{l!==c&&t.columnMap[l]===p&&(t.columnMap[l]="ignore")}),t.columnMap[c]=p,e.render()}});const d=document.getElementById("btn-acc-imp-back-step1");d&&(d.onclick=()=>{t.step=1,e.render()});const o=document.getElementById("btn-acc-imp-to-step3");o&&(o.onclick=()=>{if(E(t.columnMap,"name")<0){e.showToast("Vui l\xF2ng gh\xE9p c\u1ED9t b\u1EAFt bu\u1ED9c: H\u1ECD v\xE0 t\xEAn.","warning");return}if(E(t.columnMap,"email")<0){e.showToast("Vui l\xF2ng gh\xE9p c\u1ED9t b\u1EAFt bu\u1ED9c: Email Google.","warning");return}Ae(t),t.step=3,e.render()});return}if(s===3){const d=document.getElementById("btn-acc-download-errors");d&&(d.onclick=async()=>{const l=z(e);await re(l.issueRows),e.showToast("\u0110\xE3 t\u1EA3i danh s\xE1ch l\u1ED7i (Danh-Sach-Loi-Nhap-Excel.xlsx).","success")});const o=l=>{const m=document.querySelector(`[data-acc-fix-input="${l}"]`);if(!m)return;const u=m.getAttribute("data-acc-fix-field")||"email",g=String(m.value||"").trim(),b=(t.resolvedRows||[]).find(f=>f.rowNum===l);if(!b)return;u==="name"?b.name=g:b.email=g;const r=z(e).issueRows.find(f=>f.rowNum===l);r?e.showToast(`D\xF2ng ${l}: ${r.errorText}`,"warning"):e.showToast(`\u0110\xE3 s\u1EEDa xong d\xF2ng ${l}!`,"success"),e.render()};document.querySelectorAll("[data-acc-apply-fix]").forEach(l=>{l.onclick=()=>o(Number(l.getAttribute("data-acc-apply-fix")))}),document.querySelectorAll("[data-acc-fix-input]").forEach(l=>{l.onkeydown=m=>{m.key==="Enter"&&(m.preventDefault(),o(Number(l.getAttribute("data-acc-fix-input"))))}}),document.querySelectorAll("[data-acc-skip-row]").forEach(l=>{l.onclick=()=>{const m=Number(l.getAttribute("data-acc-skip-row"));t.skippedRows[m]=!0,e.render()}});const n=document.getElementById("btn-acc-imp-back-step2");n&&(n.onclick=()=>{t.step=2,e.render()});const c=document.getElementById("btn-acc-fix-all-hint");c&&(c.onclick=()=>{const l=document.querySelector("[data-acc-fix-input]");l&&(l.focus(),l.select()),e.showToast('H\xE3y nh\u1EADp gi\xE1 tr\u1ECB \u0111\xFAng v\xE0 b\u1EA5m "S\u1EEDa" cho t\u1EEBng d\xF2ng l\u1ED7i b\xEAn tr\xEAn.',"info")});const p=document.getElementById("btn-acc-commit-import");p&&(p.onclick=async()=>{const l=z(e);if(!l.validRows.length){e.showToast("Kh\xF4ng c\xF3 d\xF2ng h\u1EE3p l\u1EC7 n\xE0o \u0111\u1EC3 n\u1EA1p.","warning");return}p.disabled=!0,Array.isArray(e.appState.data.students)||(e.appState.data.students=[]);const m=new Map;e.appState.data.students.forEach(v=>{const w=N(v);w&&m.set(w,v)});const u=I(e.appState.data),g=t.targetClass||u[0]||"12A1",b=[];let i=0,r=0;l.validRows.forEach(v=>{const w=String(v.className||g).trim()||g;q(e.appState.data,w);const S=F(v.email),$=m.get(S);if($)$.name=v.name||$.name,$.className=w,v.dob&&($.dob=v.dob),v.gender&&($.gender=v.gender),v.sbd&&($.sbd=v.sbd),r+=1;else{const T={id:te(),code:ne(e.appState.data.students),sbd:v.sbd||se(e.appState.data.students),name:v.name,email:S,dob:v.dob||"",gender:v.gender||"",className:w,status:"never_logged_in",createdAt:ae(new Date)};e.appState.data.students.push(T),m.set(S,T),i+=1,b.push(S)}});const f=await e.saveState();f&&t.sendLoginReminder&&b.length>0&&e.apiFetch&&e.apiFetch("/api/students/remind-login",{method:"POST",body:{className:t.targetClass||"",studentEmails:b}}).catch(()=>{});const y=t.targetClass||"ALL";if(a.importState=P(),a.view="main",a.tab="students",a.selectedClass=y,a.page=1,e.render(),f){const v=[];i>0&&v.push(`th\xEAm m\u1EDBi ${i}`),r>0&&v.push(`c\u1EADp nh\u1EADt ${r}`),e.showToast(`\u0110\xE3 n\u1EA1p danh s\xE1ch th\xE0nh c\xF4ng (${v.join(", ")} h\u1ECDc sinh)!`,"success")}})}}function Ge(e){const a=H(e);if(D&&(document.removeEventListener("click",D),D=null),a.view==="import"){Pe(e,a);return}document.querySelectorAll("[data-acc-tab]").forEach(o=>{o.onclick=()=>{const n=o.getAttribute("data-acc-tab");["students","pending","classes"].includes(n)&&a.tab!==n&&(a.tab=n,a.openMenuStudentId=null,e.render())}});const t=document.getElementById("btn-acc-open-import");t&&(t.onclick=()=>{const o=I(e.appState.data||{});a.importState=P(),a.importState.targetClass=a.selectedClass!=="ALL"?a.selectedClass:o[0]||"",a.view="import",e.render()});const s=document.getElementById("btn-acc-add-student");s&&(s.onclick=()=>he(e,null));const d=document.getElementById("btn-acc-add-class");if(d&&(d.onclick=()=>K(e)),a.tab==="students"){const o=document.getElementById("acc-search-input");if(o){let c=!1;o.addEventListener("compositionstart",()=>{c=!0}),o.addEventListener("compositionend",()=>{c=!1,a.search=o.value,a.page=1,B(e,a)}),o.addEventListener("input",()=>{c||(a.search=o.value,a.page=1,B(e,a))})}document.querySelectorAll("[data-acc-class-filter]").forEach(c=>{c.onclick=()=>{a.selectedClass=c.getAttribute("data-acc-class-filter")||"ALL",a.page=1,a.selectedIds=[],a.openMenuStudentId=null,e.render()}});const n=document.getElementById("btn-acc-send-reminder");n&&(n.onclick=async()=>{const c=X(e,a);if(!c.neverCount)return;n.disabled=!0;const p=await e.apiFetch("/api/students/remind-login",{method:"POST",body:{className:a.selectedClass==="ALL"?"":a.selectedClass,studentEmails:c.neverEmails}});n.disabled=!1,p&&p.ok?e.showToast(`\u0110\xE3 ghi nh\u1EADn l\u1EDDi nh\u1EAFc \u0111\u0103ng nh\u1EADp cho ${p.count||c.neverCount} h\u1ECDc sinh!`,"success"):e.showToast(p?.error||"Kh\xF4ng th\u1EC3 g\u1EEDi l\u1EDDi nh\u1EAFc l\xFAc n\xE0y.","error")}),fe(e,a),D=c=>{a.openMenuStudentId&&(c.target.closest(".accadmin-menu-wrap")||(a.openMenuStudentId=null,B(e,a)))},document.addEventListener("click",D);return}if(a.tab==="pending"){const o=e.appState.data||{},n=a.pendingCodeClass;n&&!L(o,n)&&Oe(e,n);const c=document.getElementById("btn-acc-approve-all");c&&(c.onclick=async()=>{const i=O(e.appState.data||{});if(!i.length)return;c.disabled=!0;const r=await e.apiFetch("/api/join/approve",{method:"POST",body:{approveAll:!0}});r&&r.ok?(await W(e),e.showToast(`\u0110\xE3 duy\u1EC7t t\u1EA5t c\u1EA3 ${r.approvedCount||i.length} h\u1ECDc sinh v\xE0o l\u1EDBp!`,"success"),e.render()):(c.disabled=!1,e.showToast(r?.error||"Kh\xF4ng th\u1EC3 duy\u1EC7t y\xEAu c\u1EA7u l\xFAc n\xE0y.","error"))}),document.querySelectorAll("[data-acc-approve-id]").forEach(i=>{i.onclick=async()=>{const r=i.getAttribute("data-acc-approve-id");i.disabled=!0;const f=await e.apiFetch("/api/join/approve",{method:"POST",body:{requestId:r}});f&&f.ok?(await W(e),e.showToast("\u0110\xE3 duy\u1EC7t h\u1ECDc sinh v\xE0o l\u1EDBp!","success"),e.render()):(i.disabled=!1,e.showToast(f?.error||"Kh\xF4ng th\u1EC3 duy\u1EC7t y\xEAu c\u1EA7u.","error"))}}),document.querySelectorAll("[data-acc-reject-id]").forEach(i=>{i.onclick=async()=>{const r=i.getAttribute("data-acc-reject-id");i.disabled=!0;const f=await e.apiFetch("/api/join/reject",{method:"POST",body:{requestId:r}});f&&f.ok?(await W(e),e.showToast("\u0110\xE3 t\u1EEB ch\u1ED1i y\xEAu c\u1EA7u tham gia l\u1EDBp.","info"),e.render()):(i.disabled=!1,e.showToast(f?.error||"Kh\xF4ng th\u1EC3 t\u1EEB ch\u1ED1i y\xEAu c\u1EA7u.","error"))}});const p=document.getElementById("acc-pending-class-select");p&&(p.onchange=()=>{a.pendingCodeClass=p.value,e.render()});const l=document.getElementById("btn-acc-pending-add-class");l&&(l.onclick=()=>{K(e,i=>{a.pendingCodeClass=i})});const m=document.getElementById("btn-acc-copy-code");m&&(m.onclick=async()=>{const i=L(e.appState.data||{},a.pendingCodeClass);if(!i?.code)return;const r=await ye(i.code);e.showToast(r?`\u0110\xE3 sao ch\xE9p m\xE3 tham gia ${i.code}!`:`M\xE3 tham gia l\u1EDBp: ${i.code}`,"success")});const u=document.getElementById("btn-acc-regen-code");u&&(u.onclick=()=>{if(!a.pendingCodeClass)return;const i=a.pendingCodeClass,r=L(e.appState.data||{},i),f=r?.code?` M\xE3 c\u0169 (${r.code}) s\u1EBD ng\u1EEBng ho\u1EA1t \u0111\u1ED9ng ngay.`:"";e.openConfirmModal({title:`T\u1EA1o m\xE3 tham gia m\u1EDBi cho l\u1EDBp ${i}?`,message:`H\u1EC7 th\u1ED1ng s\u1EBD sinh m\u1ED9t m\xE3 m\u1EDDi ng\u1EABu nhi\xEAn m\u1EDBi cho l\u1EDBp ${i}.${f} H\u1ECDc sinh c\u1EA7n nh\u1EADp m\xE3 m\u1EDBi n\u1EBFu ch\u01B0a v\xE0o l\u1EDBp.`,confirmLabel:"T\u1EA1o m\xE3 m\u1EDBi",danger:!0,onConfirm:async()=>{u.disabled=!0;const y=await e.apiFetch("/api/class/join-code",{method:"POST",body:{className:i,action:"regenerate"}});u.disabled=!1,y&&y.ok&&y.joinCode?(e.appState.data.classJoinCodes||(e.appState.data.classJoinCodes={}),e.appState.data.classJoinCodes[i]=y.joinCode,e.showToast(`\u0110\xE3 t\u1EA1o m\xE3 m\u1EDBi cho l\u1EDBp ${i}: ${y.joinCode.code}`,"success"),e.render()):e.showToast(y?.error||"Kh\xF4ng th\u1EC3 t\u1EA1o m\xE3 m\u1EDBi.","error")}})});const g=document.getElementById("btn-acc-toggle-code-active");g&&(g.onclick=async()=>{if(!a.pendingCodeClass)return;const i=L(e.appState.data||{},a.pendingCodeClass),r=i?i.active===!1:!1,f=await e.apiFetch("/api/class/join-code",{method:"POST",body:{className:a.pendingCodeClass,action:"update",active:r}});f&&f.ok&&f.joinCode?(e.appState.data.classJoinCodes||(e.appState.data.classJoinCodes={}),e.appState.data.classJoinCodes[a.pendingCodeClass]=f.joinCode,e.showToast(r?"\u0110\xE3 b\u1EADt m\xE3 tham gia l\u1EDBp.":"\u0110\xE3 t\u1EA1m t\u1EAFt m\xE3 tham gia l\u1EDBp.","info"),e.render()):e.showToast(f?.error||"Kh\xF4ng th\u1EC3 c\u1EADp nh\u1EADt tr\u1EA1ng th\xE1i m\xE3.","error")});const b=document.getElementById("btn-acc-toggle-require-approval");b&&(b.onclick=async()=>{if(!a.pendingCodeClass)return;const i=L(e.appState.data||{},a.pendingCodeClass),r=i?i.requireApproval===!1:!1,f=await e.apiFetch("/api/class/join-code",{method:"POST",body:{className:a.pendingCodeClass,action:"update",requireApproval:r}});f&&f.ok&&f.joinCode?(e.appState.data.classJoinCodes||(e.appState.data.classJoinCodes={}),e.appState.data.classJoinCodes[a.pendingCodeClass]=f.joinCode,e.showToast(r?"\u0110\xE3 b\u1EADt ch\u1EBF \u0111\u1ED9 c\u1EA7n c\xF4 duy\u1EC7t tr\u01B0\u1EDBc khi v\xE0o l\u1EDBp.":"\u0110\xE3 t\u1EAFt duy\u1EC7t tr\u01B0\u1EDBc \u2014 h\u1ECDc sinh c\xF3 m\xE3 s\u1EBD v\xE0o l\u1EDBp ngay.","info"),e.render()):e.showToast(f?.error||"Kh\xF4ng th\u1EC3 c\u1EADp nh\u1EADt c\xE0i \u0111\u1EB7t duy\u1EC7t.","error")});return}if(a.tab==="classes"){const o=document.getElementById("btn-acc-empty-add-class");o&&(o.onclick=()=>K(e)),document.querySelectorAll("[data-acc-class-view]").forEach(n=>{n.onclick=()=>{a.selectedClass=n.getAttribute("data-acc-class-view")||"ALL",a.tab="students",a.page=1,e.render()}}),document.querySelectorAll("[data-acc-class-code]").forEach(n=>{n.onclick=()=>{a.pendingCodeClass=n.getAttribute("data-acc-class-code")||"",a.tab="pending",e.render()}}),document.querySelectorAll("[data-acc-class-rename]").forEach(n=>{n.onclick=()=>{const c=n.getAttribute("data-acc-class-rename");c&&qe(e,c)}}),document.querySelectorAll("[data-acc-class-delete]").forEach(n=>{n.onclick=()=>{const c=n.getAttribute("data-acc-class-delete");if(!c)return;const p=c.toUpperCase(),l=(e.appState.data.students||[]).filter(m=>String(m?.className||"").trim().toUpperCase()===p).length;e.openConfirmModal({title:`X\xF3a l\u1EDBp ${c}?`,message:l>0?`L\u1EDBp ${c} \u0111ang c\xF3 ${l} h\u1ECDc sinh. X\xF3a l\u1EDBp s\u1EBD g\u1EE1 nh\xE3n l\u1EDBp kh\u1ECFi danh s\xE1ch l\u1EDBp (h\u1ECDc sinh v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF trong danh s\xE1ch chung). Ti\u1EBFp t\u1EE5c?`:`B\u1EA1n c\xF3 ch\u1EAFc mu\u1ED1n x\xF3a l\u1EDBp ${c} v\xE0 m\xE3 tham gia c\u1EE7a l\u1EDBp n\xE0y?`,confirmLabel:"X\xF3a l\u1EDBp",danger:!0,onConfirm:async()=>{const m=e.appState.data;Array.isArray(m.classInfo?.classes)&&(m.classInfo.classes=m.classInfo.classes.filter(g=>String(g||"").trim().toUpperCase()!==p)),Array.isArray(m.classes)&&(m.classes=m.classes.filter(g=>String(g||"").trim().toUpperCase()!==p)),m.classJoinCodes&&Object.keys(m.classJoinCodes).forEach(g=>{g.toUpperCase()===p&&delete m.classJoinCodes[g]}),a.selectedClass.toUpperCase()===p&&(a.selectedClass="ALL"),a.pendingCodeClass.toUpperCase()===p&&(a.pendingCodeClass=""),await e.saveState()&&e.showToast(`\u0110\xE3 x\xF3a l\u1EDBp ${c}.`,"success"),e.render()}})}})}}j.MS_MAI_ACCOUNTS_STUDIO={createInitialState:Y,render:Fe,bind:Ge,parseSpreadsheetFile:ie,downloadSampleStudentExcel:de,downloadImportErrorsExcel:re}})(window);

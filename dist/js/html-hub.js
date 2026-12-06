@@ -1,607 +1,110 @@
-/* ==========================================================================
-   Ms. Mai Huynh English — Interactive HTML Docs & Games Hub (js/html-hub.js)
-   Extensible catalog renderer for [data-html-hub] + Live Viewer Modal.
-   ========================================================================== */
-
-(() => {
-  'use strict';
-
-  /* ========================================================================
-     DANH MỤC MẶC ĐỊNH TRỐNG (dữ liệu hiển thị hoàn toàn từ /api/public/html-library).
-     ======================================================================== */
-  const DEFAULT_HTML_LIBRARY_ITEMS = [];
-
-  const ALLOWED_COVERS = new Set([
-    '/assets/card-html-game.svg',
-    '/assets/card-sky-emerald-pattern.svg',
-    '/assets/card-gold-orange-pattern.svg',
-    '/assets/card-pink-plum-pattern.svg'
-  ]);
-
-  const DEFAULT_COVER_BY_CATEGORY = {
-    game: 'assets/card-html-game.svg',
-    doc: 'assets/card-sky-emerald-pattern.svg'
-  };
-
-  const ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
-
-  let htmlLibraryItems = DEFAULT_HTML_LIBRARY_ITEMS.slice();
-
-  // Expose catalog for easy inspection or extensions
-  window.DEFAULT_HTML_LIBRARY_ITEMS = DEFAULT_HTML_LIBRARY_ITEMS;
-  window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
-
-  const FILTERS = [
-    { key: 'all', label: 'Tất cả' },
-    { key: 'game', label: 'Game vui HTML' },
-    { key: 'doc', label: 'Tài liệu HTML' }
-  ];
-
-  function escapeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function hasUnsafeUrlChars(str) {
-    return (
-      !str ||
-      /^\/\//.test(str) ||
-      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(str) ||
-      str.includes('\\') ||
-      str.includes('..') ||
-      /[\x00-\x1f]/.test(str)
-    );
-  }
-
-  function normalizeSafeCover(rawCover, category) {
-    const fallback = DEFAULT_COVER_BY_CATEGORY[category === 'game' ? 'game' : 'doc'];
-    const str = String(rawCover || '').trim();
-    if (hasUnsafeUrlChars(str)) return fallback;
-    const canonical = '/' + str.replace(/^\/+/, '');
-    if (!ALLOWED_COVERS.has(canonical)) return fallback;
-    return str.startsWith('/') ? canonical : canonical.slice(1);
-  }
-
-  function normalizeSafeFileUrl(rawFile) {
-    const str = String(rawFile || '').trim();
-    if (hasUnsafeUrlChars(str)) return '';
-    const canonical = '/' + str.replace(/^\/+/, '');
-    if (!canonical.startsWith('/html-apps/') && !canonical.startsWith('/html-docs/')) {
-      return '';
-    }
-    return str.startsWith('/') ? canonical : canonical.slice(1);
-  }
-
-  function getDownloadFilename(item) {
-    const rawCandidate =
-      (item && item.fileName ? String(item.fileName).trim() : '') ||
-      (item && item.file ? String(item.file).split('?')[0].split('#')[0].split('/').pop() : '') ||
-      `${(item && item.id) || 'tai-lieu'}.html`;
-    const base = rawCandidate
-      .split(/[\\/]/)
-      .pop()
-      .replace(/[\x00-\x1f<>:"/\\|?*]+/g, '-')
-      .replace(/^\.+/, '')
-      .trim();
-    const fallbackId = String((item && item.id) || 'tai-lieu').replace(/[^a-zA-Z0-9_-]/g, '-') || 'tai-lieu';
-    const safeBase = base || fallbackId;
-    return /\.(html|htm)$/i.test(safeBase) ? safeBase : `${safeBase}.html`;
-  }
-
-  function normalizeLibraryItem(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    const id = String(raw.id || '').trim();
-    if (!id) return null;
-    const category = raw.category === 'game' ? 'game' : 'doc';
-    const status = raw.status === 'soon' ? 'soon' : 'live';
-    const file = normalizeSafeFileUrl(raw.file);
-    if (status === 'live' && !file) return null;
-    const tone = ALLOWED_TONES.has(raw.tone)
-      ? raw.tone
-      : category === 'game'
-        ? 'crimson'
-        : 'cobalt';
-    const categoryLabel =
-      String(raw.categoryLabel || '').trim() ||
-      (category === 'game' ? 'Game vui HTML' : 'Tài liệu HTML');
-    const title = String(raw.title || '').trim() || 'Tài liệu HTML';
-    const summary = String(raw.summary || '').trim();
-    const cover = normalizeSafeCover(raw.cover, category);
-    const fileName = String(raw.fileName || '').trim();
-    const fileSize = String(raw.fileSize || '').trim();
-    const tags = Array.isArray(raw.tags)
-      ? raw.tags.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 8)
-      : [];
-    const createdAtMs = Number(raw.createdAtMs) || 0;
-    const createdAt = String(raw.createdAt || '').trim();
-
-    return {
-      id,
-      title,
-      category,
-      categoryLabel,
-      status,
-      tone,
-      file,
-      fileName,
-      fileSize,
-      cover,
-      summary,
-      tags,
-      createdAt,
-      createdAtMs
-    };
-  }
-
-  function mergeLibraryItems(dynamicItems) {
-    const seenIds = new Set();
-    const normalizedDynamic = (Array.isArray(dynamicItems) ? dynamicItems : [])
-      .map(normalizeLibraryItem)
-      .filter(Boolean)
-      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-
-    const dynamicList = [];
-    for (const item of normalizedDynamic) {
-      if (seenIds.has(item.id)) continue;
-      seenIds.add(item.id);
-      dynamicList.push(item);
-    }
-
-    const builtInLive = [];
-    const builtInSoon = [];
-    for (const item of DEFAULT_HTML_LIBRARY_ITEMS) {
-      if (seenIds.has(item.id)) continue;
-      seenIds.add(item.id);
-      if (item.status === 'soon') {
-        builtInSoon.push(item);
-      } else {
-        builtInLive.push(item);
-      }
-    }
-
-    return [...dynamicList, ...builtInLive, ...builtInSoon];
-  }
-
-  function normalizeText(str) {
-    return String(str || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd');
-  }
-
-  function matchesFilter(item, filterKey) {
-    if (filterKey === 'all') return true;
-    if (filterKey === 'soon') return item.status === 'soon';
-    return item.category === filterKey;
-  }
-
-  function matchesQuery(item, query) {
-    if (!query) return true;
-    const q = normalizeText(query.trim());
-    if (!q) return true;
-    const haystack = normalizeText(
-      [item.title, item.categoryLabel, item.summary, ...(item.tags || [])].join(' ')
-    );
-    return haystack.includes(q);
-  }
-
-  function renderHandCutButton(label, variantClass, attrs = '') {
-    return `
-      <button type="button" class="hd-btn ${variantClass}" ${attrs}>
+(()=>{"use strict";const S=[],B=new Set(["/assets/card-html-game.svg","/assets/card-sky-emerald-pattern.svg","/assets/card-gold-orange-pattern.svg","/assets/card-pink-plum-pattern.svg"]),I={game:"assets/card-html-game.svg",doc:"assets/card-sky-emerald-pattern.svg"},$=new Set(["crimson","cobalt","emerald"]);let y=S.slice();window.DEFAULT_HTML_LIBRARY_ITEMS=S,window.HTML_LIBRARY_ITEMS=y;const z=[{key:"all",label:"T\u1EA5t c\u1EA3"},{key:"game",label:"Game vui HTML"},{key:"doc",label:"T\xE0i li\u1EC7u HTML"}];function o(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function H(e){return!e||/^\/\//.test(e)||/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(e)||e.includes("\\")||e.includes("..")||/[\x00-\x1f]/.test(e)}function A(e,t){const s=I[t==="game"?"game":"doc"],i=String(e||"").trim();if(H(i))return s;const n="/"+i.replace(/^\/+/,"");return B.has(n)?i.startsWith("/")?n:n.slice(1):s}function M(e){const t=String(e||"").trim();if(H(t))return"";const s="/"+t.replace(/^\/+/,"");return!s.startsWith("/html-apps/")&&!s.startsWith("/html-docs/")?"":t.startsWith("/")?s:s.slice(1)}function C(e){const s=((e&&e.fileName?String(e.fileName).trim():"")||(e&&e.file?String(e.file).split("?")[0].split("#")[0].split("/").pop():"")||`${e&&e.id||"tai-lieu"}.html`).split(/[\\/]/).pop().replace(/[\x00-\x1f<>:"/\\|?*]+/g,"-").replace(/^\.+/,"").trim(),i=String(e&&e.id||"tai-lieu").replace(/[^a-zA-Z0-9_-]/g,"-")||"tai-lieu",n=s||i;return/\.(html|htm)$/i.test(n)?n:`${n}.html`}function N(e){if(!e||typeof e!="object")return null;const t=String(e.id||"").trim();if(!t)return null;const s=e.category==="game"?"game":"doc",i=e.status==="soon"?"soon":"live",n=M(e.file);if(i==="live"&&!n)return null;const c=$.has(e.tone)?e.tone:s==="game"?"crimson":"cobalt",l=String(e.categoryLabel||"").trim()||(s==="game"?"Game vui HTML":"T\xE0i li\u1EC7u HTML"),g=String(e.title||"").trim()||"T\xE0i li\u1EC7u HTML",d=String(e.summary||"").trim(),u=A(e.cover,s),p=String(e.fileName||"").trim(),h=String(e.fileSize||"").trim(),f=Array.isArray(e.tags)?e.tags.map(b=>String(b||"").trim()).filter(Boolean).slice(0,8):[],v=Number(e.createdAtMs)||0,L=String(e.createdAt||"").trim();return{id:t,title:g,category:s,categoryLabel:l,status:i,tone:c,file:n,fileName:p,fileSize:h,cover:u,summary:d,tags:f,createdAt:L,createdAtMs:v}}function R(e){const t=new Set,s=(Array.isArray(e)?e:[]).map(N).filter(Boolean).sort((l,g)=>(g.createdAtMs||0)-(l.createdAtMs||0)),i=[];for(const l of s)t.has(l.id)||(t.add(l.id),i.push(l));const n=[],c=[];for(const l of S)t.has(l.id)||(t.add(l.id),l.status==="soon"?c.push(l):n.push(l));return[...i,...n,...c]}function E(e){return String(e||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d")}function k(e,t){return t==="all"?!0:t==="soon"?e.status==="soon":e.category===t}function D(e,t){if(!t)return!0;const s=E(t.trim());return s?E([e.title,e.categoryLabel,e.summary,...e.tags||[]].join(" ")).includes(s):!0}function O(e,t,s=""){return`
+      <button type="button" class="hd-btn ${t}" ${s}>
         <svg class="hd-btn-bg" viewBox="0 0 220 52" preserveAspectRatio="none" aria-hidden="true">
           <path d="M 18 4 L 74 2 L 146 3 L 200 2 C 213 5 219 16 218 28 C 217 41 208 49 194 50 L 122 51 L 46 49 L 20 50 C 7 47 1 37 2 24 C 3 12 8 6 18 4 Z"/>
         </svg>
-        <span class="hd-btn-label">${escapeHtml(label)}</span>
+        <span class="hd-btn-label">${o(e)}</span>
       </button>
-    `;
-  }
-
-  function getMotionTier() {
-    return document.documentElement.dataset.motion || window.hdMotionTier || 'full';
-  }
-
-  function renderCard(item, index = 0, animateEntry = false) {
-    const tone = ALLOWED_TONES.has(item.tone) ? item.tone : 'cobalt';
-    const safeCover = normalizeSafeCover(item.cover, item.category);
-    const safeFile = normalizeSafeFileUrl(item.file);
-    const isLive = item.status === 'live' && Boolean(safeFile);
-    const tier = getMotionTier();
-    const enterClass = animateEntry ? ' hd-card-enter' : '';
-    const enterStyle = animateEntry
-      ? ` style="animation-delay:${tier === 'full' ? Math.min(index, 6) * 45 : 0}ms"`
-      : '';
-
-    if (isLive) {
-      const actionLabel = item.category === 'game' ? 'Mở chơi ngay' : 'Xem ngay';
-      const btnVariant = tone === 'emerald' ? 'hd-btn--moss' : tone === 'cobalt' ? 'hd-btn--cobalt' : 'hd-btn--crimson';
-      const statusText = item.category === 'game' ? 'Chơi trực tiếp · HTML5' : 'Mở xem · HTML5';
-      const filename = getDownloadFilename({ ...item, file: safeFile });
-      const tags = Array.isArray(item.tags) ? item.tags : [];
-
-      return `
-        <article class="hd-html-card hd-html-card--live hd-html-card--${escapeHtml(tone)}${enterClass}"${enterStyle}>
+    `}function x(){return document.documentElement.dataset.motion||window.hdMotionTier||"full"}function V(e,t=0,s=!1){const i=$.has(e.tone)?e.tone:"cobalt",n=A(e.cover,e.category),c=M(e.file),l=e.status==="live"&&!!c,g=x(),d=s?" hd-card-enter":"",u=s?` style="animation-delay:${g==="full"?Math.min(t,6)*45:0}ms"`:"";if(l){const p=e.category==="game"?"M\u1EDF ch\u01A1i ngay":"Xem ngay",h=i==="emerald"?"hd-btn--moss":i==="cobalt"?"hd-btn--cobalt":"hd-btn--crimson",f=e.category==="game"?"Ch\u01A1i tr\u1EF1c ti\u1EBFp \xB7 HTML5":"M\u1EDF xem \xB7 HTML5",v=C({...e,file:c}),L=Array.isArray(e.tags)?e.tags:[];return`
+        <article class="hd-html-card hd-html-card--live hd-html-card--${o(i)}${d}"${u}>
           <div class="hd-html-card-media">
-            <img src="${escapeHtml(safeCover)}" alt="${escapeHtml(item.title)}" width="600" height="450" loading="lazy">
+            <img src="${o(n)}" alt="${o(e.title)}" width="600" height="450" loading="lazy">
             <span class="hd-html-status-pill hd-html-status-pill--live">
               <span class="hd-live-dot" aria-hidden="true"></span>
-              <span>${escapeHtml(statusText)}</span>
+              <span>${o(f)}</span>
             </span>
           </div>
           <div class="hd-html-card-body">
             <div class="hd-html-card-top">
-              <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
+              <span class="hd-html-kicker">${o(e.categoryLabel)}</span>
               <span class="hd-html-file-chip">.HTML</span>
             </div>
-            <h3>${escapeHtml(item.title)}</h3>
-            <p>${escapeHtml(item.summary)}</p>
+            <h3>${o(e.title)}</h3>
+            <p>${o(e.summary)}</p>
             <div class="hd-html-tags">
-              ${tags.map((t) => `<span class="hd-peach-pill">${escapeHtml(t)}</span>`).join('')}
+              ${L.map(b=>`<span class="hd-peach-pill">${o(b)}</span>`).join("")}
             </div>
             <div class="hd-html-actions">
-              ${renderHandCutButton(actionLabel, btnVariant, `data-open-html="${escapeHtml(item.id)}"`)}
+              ${O(p,h,`data-open-html="${o(e.id)}"`)}
               <div class="hd-html-secondary-links">
-                <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener">Mở tab mới</a>
-                <a class="hd-html-link-pill hd-html-link-pill--download" href="${escapeHtml(safeFile)}" download="${escapeHtml(filename)}">Tải file .html</a>
+                <a class="hd-html-link-pill" href="${o(c)}" target="_blank" rel="noopener">M\u1EDF tab m\u1EDBi</a>
+                <a class="hd-html-link-pill hd-html-link-pill--download" href="${o(c)}" download="${o(v)}">T\u1EA3i file .html</a>
               </div>
             </div>
           </div>
         </article>
-      `;
-    }
-
-    // Stylish Hatching Dragons editorial "Sắp ra mắt" slot card
-    return `
-      <article class="hd-html-card hd-html-card--soon hd-html-card--${escapeHtml(tone)}${enterClass}"${enterStyle}>
+      `}return`
+      <article class="hd-html-card hd-html-card--soon hd-html-card--${o(i)}${d}"${u}>
         <div class="hd-editorial-frame hd-html-soon-frame">
-          <img class="hd-editorial-bg" src="${escapeHtml(safeCover)}" alt="" aria-hidden="true" width="600" height="450" loading="lazy">
+          <img class="hd-editorial-bg" src="${o(n)}" alt="" aria-hidden="true" width="600" height="450" loading="lazy">
           <div class="hd-editorial-inner">
             <div class="hd-editorial-top">
-              <span class="hd-editorial-kicker">${escapeHtml(item.categoryLabel)}</span>
-              <span class="hd-editorial-badge">Cô Mai Huỳnh</span>
+              <span class="hd-editorial-kicker">${o(e.categoryLabel)}</span>
+              <span class="hd-editorial-badge">C\xF4 Mai Hu\u1EF3nh</span>
             </div>
-            <div class="hd-editorial-headline">${escapeHtml(item.title)}</div>
+            <div class="hd-editorial-headline">${o(e.title)}</div>
             <div class="hd-editorial-pills">
-              <span class="hd-soon-badge">Sắp ra mắt</span>
+              <span class="hd-soon-badge">S\u1EAFp ra m\u1EAFt</span>
               <span class="hd-peach-pill">.HTML</span>
             </div>
           </div>
         </div>
         <div class="hd-html-card-body">
           <div class="hd-html-card-top">
-            <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
-            <span class="hd-soon-badge">Sắp ra mắt</span>
+            <span class="hd-html-kicker">${o(e.categoryLabel)}</span>
+            <span class="hd-soon-badge">S\u1EAFp ra m\u1EAFt</span>
           </div>
-          <h3>${escapeHtml(item.title)}</h3>
-          <p>${escapeHtml(item.summary)}</p>
-          <div class="hd-html-soon-note">Cô Mai Huỳnh đang biên soạn — sẽ sớm mở tại đây.</div>
+          <h3>${o(e.title)}</h3>
+          <p>${o(e.summary)}</p>
+          <div class="hd-html-soon-note">C\xF4 Mai Hu\u1EF3nh \u0111ang bi\xEAn so\u1EA1n \u2014 s\u1EBD s\u1EDBm m\u1EDF t\u1EA1i \u0111\xE2y.</div>
         </div>
       </article>
-    `;
-  }
-
-  /* ========================================================================
-     Live Interactive HTML Viewer Modal (<dialog id="hd-html-viewer">)
-     ======================================================================== */
-  function ensureViewerDialog() {
-    let dialog = document.getElementById('hd-html-viewer');
-    if (dialog) return dialog;
-
-    dialog = document.createElement('dialog');
-    dialog.id = 'hd-html-viewer';
-    dialog.className = 'hd-html-viewer';
-    dialog.setAttribute('aria-labelledby', 'hd-viewer-title');
-    dialog.innerHTML = `
+    `}function j(){let e=document.getElementById("hd-html-viewer");return e||(e=document.createElement("dialog"),e.id="hd-html-viewer",e.className="hd-html-viewer",e.setAttribute("aria-labelledby","hd-viewer-title"),e.innerHTML=`
       <div class="hd-viewer-shell">
         <header class="hd-viewer-bar">
           <div class="hd-viewer-meta">
             <span id="hd-viewer-category" class="hd-html-kicker">Game vui HTML</span>
-            <h2 id="hd-viewer-title">Trình xem tương tác HTML</h2>
+            <h2 id="hd-viewer-title">Tr\xECnh xem t\u01B0\u01A1ng t\xE1c HTML</h2>
           </div>
           <div class="hd-viewer-controls">
-            <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
-            <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
-            <a id="hd-viewer-download" class="hd-viewer-btn hd-viewer-btn--emerald" href="#" download>Tải file .html</a>
-            <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
+            <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">To\xE0n m\xE0n h\xECnh</button>
+            <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">M\u1EDF tab m\u1EDBi</a>
+            <a id="hd-viewer-download" class="hd-viewer-btn hd-viewer-btn--emerald" href="#" download>T\u1EA3i file .html</a>
+            <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="\u0110\xF3ng tr\xECnh xem">\u0110\xF3ng \xD7</button>
           </div>
         </header>
         <div class="hd-viewer-stage">
-          <iframe id="hd-viewer-frame" class="hd-viewer-frame" title="Nội dung tương tác HTML" src="about:blank"></iframe>
+          <iframe id="hd-viewer-frame" class="hd-viewer-frame" title="N\u1ED9i dung t\u01B0\u01A1ng t\xE1c HTML" src="about:blank"></iframe>
         </div>
       </div>
-    `;
-    document.body.appendChild(dialog);
-    return dialog;
-  }
-
-  function createViewerController() {
-    const dialog = ensureViewerDialog();
-    const shell = dialog.querySelector('.hd-viewer-shell');
-    const elTitle = dialog.querySelector('#hd-viewer-title');
-    const elCat = dialog.querySelector('#hd-viewer-category');
-    const btnFullscreen = dialog.querySelector('#hd-viewer-fullscreen');
-    const linkNewTab = dialog.querySelector('#hd-viewer-newtab');
-    const linkDownload = dialog.querySelector('#hd-viewer-download');
-    const btnClose = dialog.querySelector('#hd-viewer-close');
-    const iframe = dialog.querySelector('#hd-viewer-frame');
-
-    let lastTrigger = null;
-    let isClosing = false;
-    let closeTimer = null;
-
-    function syncFullscreenLabel() {
-      if (!btnFullscreen) return;
-      const isFs = Boolean(document.fullscreenElement) || dialog.classList.contains('is-expanded');
-      btnFullscreen.textContent = isFs ? 'Thu gọn' : 'Toàn màn hình';
-    }
-
-    function cleanupViewer() {
-      if (closeTimer) {
-        window.clearTimeout(closeTimer);
-        closeTimer = null;
-      }
-      isClosing = false;
-      dialog.classList.remove('is-open', 'is-closing', 'is-expanded');
-      if (iframe) iframe.src = 'about:blank';
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
-      }
-      syncFullscreenLabel();
-      if (lastTrigger && typeof lastTrigger.focus === 'function') {
-        lastTrigger.focus();
-      }
-      lastTrigger = null;
-    }
-
-    function closeViewer() {
-      if (!dialog.open || isClosing) return;
-      if (getMotionTier() === 'full') {
-        isClosing = true;
-        dialog.classList.remove('is-open');
-        dialog.classList.add('is-closing');
-        closeTimer = window.setTimeout(() => {
-          if (dialog.open) dialog.close();
-          else cleanupViewer();
-        }, 160);
-      } else {
-        dialog.close();
-      }
-    }
-
-    function openViewer(item, triggerEl) {
-      const safeFile = normalizeSafeFileUrl(item && item.file);
-      if (!item || !safeFile) return;
-      if (closeTimer) {
-        window.clearTimeout(closeTimer);
-        closeTimer = null;
-      }
-      isClosing = false;
-      lastTrigger = triggerEl || null;
-      const filename = getDownloadFilename({ ...item, file: safeFile });
-
-      if (elTitle) elTitle.textContent = item.title || '';
-      if (elCat) elCat.textContent = item.categoryLabel || '';
-      if (linkNewTab) linkNewTab.href = safeFile;
-      if (linkDownload) {
-        linkDownload.href = safeFile;
-        linkDownload.setAttribute('download', filename);
-      }
-      if (iframe) {
-        iframe.title = item.title || 'Nội dung tương tác HTML';
-        iframe.src = safeFile;
-      }
-
-      dialog.classList.remove('is-closing', 'is-open');
-      if (!dialog.open) dialog.showModal();
-      requestAnimationFrame(() => {
-        dialog.classList.add('is-open');
-      });
-      syncFullscreenLabel();
-      btnClose?.focus();
-    }
-
-    btnClose?.addEventListener('click', closeViewer);
-
-    btnFullscreen?.addEventListener('click', async () => {
-      try {
-        if (document.fullscreenElement) {
-          await document.exitFullscreen();
-          dialog.classList.remove('is-expanded');
-        } else if (shell && shell.requestFullscreen) {
-          await shell.requestFullscreen();
-        } else {
-          dialog.classList.toggle('is-expanded');
-        }
-      } catch (_) {
-        dialog.classList.toggle('is-expanded');
-      }
-      syncFullscreenLabel();
-    });
-
-    document.addEventListener('fullscreenchange', syncFullscreenLabel);
-
-    // Click on backdrop closes modal cleanly
-    dialog.addEventListener('click', (event) => {
-      if (event.target === dialog) closeViewer();
-    });
-
-    // Escape key triggers native 'close' event -> stop iframe audio/timers
-    dialog.addEventListener('close', cleanupViewer);
-
-    return { openViewer, closeViewer };
-  }
-
-  async function fetchPublicHtmlLibrary() {
-    try {
-      const response = await fetch('/api/public/html-library', { cache: 'no-store' });
-      if (!response.ok) return null;
-      const data = await response.json();
-      if (data && data.ok === true && Array.isArray(data.items)) {
-        return data.items;
-      }
-    } catch (_) {
-      // Static/offline fallback: keep DEFAULT_HTML_LIBRARY_ITEMS
-    }
-    return null;
-  }
-
-  /* ========================================================================
-     Mount Every [data-html-hub] Container
-     ======================================================================== */
-  function initHtmlHubs() {
-    const hubs = document.querySelectorAll('[data-html-hub]');
-    if (!hubs.length) return;
-
-    const libraryPromise = fetchPublicHtmlLibrary();
-    const viewer = createViewerController();
-    const hubControllers = [];
-
-    hubs.forEach((hub, hubIndex) => {
-      const mode = hub.dataset.hubMode || 'home';
-      const showSearch = mode === 'full';
-      let activeFilter = 'all';
-      let query = '';
-
-      const searchId = `hd-hub-search-${hubIndex + 1}`;
-      hub.classList.add('hd-html-hub');
-
-      hub.innerHTML = `
+    `,document.body.appendChild(e),e)}function G(){const e=j(),t=e.querySelector(".hd-viewer-shell"),s=e.querySelector("#hd-viewer-title"),i=e.querySelector("#hd-viewer-category"),n=e.querySelector("#hd-viewer-fullscreen"),c=e.querySelector("#hd-viewer-newtab"),l=e.querySelector("#hd-viewer-download"),g=e.querySelector("#hd-viewer-close"),d=e.querySelector("#hd-viewer-frame");let u=null,p=!1,h=null;function f(){if(!n)return;const a=!!document.fullscreenElement||e.classList.contains("is-expanded");n.textContent=a?"Thu g\u1ECDn":"To\xE0n m\xE0n h\xECnh"}function v(){h&&(window.clearTimeout(h),h=null),p=!1,e.classList.remove("is-open","is-closing","is-expanded"),d&&(d.src="about:blank"),document.fullscreenElement&&document.exitFullscreen&&document.exitFullscreen().catch(()=>{}),f(),u&&typeof u.focus=="function"&&u.focus(),u=null}function L(){!e.open||p||(x()==="full"?(p=!0,e.classList.remove("is-open"),e.classList.add("is-closing"),h=window.setTimeout(()=>{e.open?e.close():v()},160)):e.close())}function b(a,m){const r=M(a&&a.file);if(!a||!r)return;h&&(window.clearTimeout(h),h=null),p=!1,u=m||null;const w=C({...a,file:r});s&&(s.textContent=a.title||""),i&&(i.textContent=a.categoryLabel||""),c&&(c.href=r),l&&(l.href=r,l.setAttribute("download",w)),d&&(d.title=a.title||"N\u1ED9i dung t\u01B0\u01A1ng t\xE1c HTML",d.src=r),e.classList.remove("is-closing","is-open"),e.open||e.showModal(),requestAnimationFrame(()=>{e.classList.add("is-open")}),f(),g?.focus()}return g?.addEventListener("click",L),n?.addEventListener("click",async()=>{try{document.fullscreenElement?(await document.exitFullscreen(),e.classList.remove("is-expanded")):t&&t.requestFullscreen?await t.requestFullscreen():e.classList.toggle("is-expanded")}catch{e.classList.toggle("is-expanded")}f()}),document.addEventListener("fullscreenchange",f),e.addEventListener("click",a=>{a.target===e&&L()}),e.addEventListener("close",v),{openViewer:b,closeViewer:L}}async function U(){try{const e=await fetch("/api/public/html-library",{cache:"no-store"});if(!e.ok)return null;const t=await e.json();if(t&&t.ok===!0&&Array.isArray(t.items))return t.items}catch{}return null}function F(){const e=document.querySelectorAll("[data-html-hub]");if(!e.length)return;const t=U(),s=G(),i=[];e.forEach((n,c)=>{const g=(n.dataset.hubMode||"home")==="full";let d="all",u="";const p=`hd-hub-search-${c+1}`;n.classList.add("hd-html-hub"),n.innerHTML=`
         <div class="hd-hub-toolbar">
-          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi HTML">
-            ${FILTERS.map((f) => {
-              const count = htmlLibraryItems.filter((it) => matchesFilter(it, f.key)).length;
-              return `
-                <button type="button" class="hd-hub-filter-btn${f.key === 'all' ? ' is-active' : ''}" data-filter="${f.key}" aria-pressed="${f.key === 'all' ? 'true' : 'false'}">
-                  <span>${escapeHtml(f.label)}</span>
-                  <span class="hd-hub-count">${count}</span>
+          <div class="hd-hub-filters" role="group" aria-label="L\u1ECDc t\xE0i li\u1EC7u v\xE0 tr\xF2 ch\u01A1i HTML">
+            ${z.map(a=>{const m=y.filter(r=>k(r,a.key)).length;return`
+                <button type="button" class="hd-hub-filter-btn${a.key==="all"?" is-active":""}" data-filter="${a.key}" aria-pressed="${a.key==="all"?"true":"false"}">
+                  <span>${o(a.label)}</span>
+                  <span class="hd-hub-count">${m}</span>
                 </button>
-              `;
-            }).join('')}
+              `}).join("")}
           </div>
-          ${showSearch ? `
+          ${g?`
             <div class="hd-hub-search">
-              <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game HTML</label>
+              <label class="hd-sr-only" for="${p}">T\xECm ki\u1EBFm t\xE0i li\u1EC7u ho\u1EB7c game HTML</label>
               <svg class="hd-hub-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
               </svg>
-              <input id="${searchId}" type="search" placeholder="Tìm game vui hoặc tài liệu HTML..." autocomplete="off">
+              <input id="${p}" type="search" placeholder="T\xECm game vui ho\u1EB7c t\xE0i li\u1EC7u HTML..." autocomplete="off">
             </div>
-          ` : ''}
+          `:""}
         </div>
         <div class="hd-hub-grid" data-hub-grid></div>
-      `;
-
-      const grid = hub.querySelector('[data-hub-grid]');
-      const filterBtns = hub.querySelectorAll('.hd-hub-filter-btn');
-      const searchInput = hub.querySelector(`#${searchId}`);
-
-      function updateCounts() {
-        filterBtns.forEach((btn) => {
-          const filterKey = btn.dataset.filter || 'all';
-          const countEl = btn.querySelector('.hd-hub-count');
-          if (countEl) {
-            countEl.textContent = String(
-              htmlLibraryItems.filter((it) => matchesFilter(it, filterKey)).length
-            );
-          }
-        });
-      }
-
-      function renderGrid(animateEntry = false) {
-        const filtered = htmlLibraryItems.filter(
-          (item) => matchesFilter(item, activeFilter) && matchesQuery(item, query)
-        );
-
-        if (htmlLibraryItems.length === 0) {
-          grid.innerHTML = `
+      `;const h=n.querySelector("[data-hub-grid]"),f=n.querySelectorAll(".hd-hub-filter-btn"),v=n.querySelector(`#${p}`);function L(){f.forEach(a=>{const m=a.dataset.filter||"all",r=a.querySelector(".hd-hub-count");r&&(r.textContent=String(y.filter(w=>k(w,m)).length))})}function b(a=!1){const m=y.filter(r=>k(r,d)&&D(r,u));if(y.length===0){h.innerHTML=`
             <div class="hd-hub-empty hd-card-enter">
-              <p><strong>Kho Tài liệu &amp; Game HTML hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
+              <p><strong>Kho T\xE0i li\u1EC7u &amp; Game HTML hi\u1EC7n \u0111ang tr\u1ED1ng.</strong><br>C\xE1c t\xE0i li\u1EC7u v\xE0 tr\xF2 ch\u01A1i t\u01B0\u01A1ng t\xE1c m\u1EDBi C\xF4 Mai Hu\u1EF3nh \u0111\u0103ng t\u1EA3i s\u1EBD hi\u1EC3n th\u1ECB t\u1EF1 \u0111\u1ED9ng ngay t\u1EA1i \u0111\xE2y.</p>
             </div>
-          `;
-          return;
-        }
-
-        if (!filtered.length) {
-          grid.innerHTML = `
+          `;return}if(!m.length){h.innerHTML=`
             <div class="hd-hub-empty hd-card-enter">
-              <p>Chưa tìm thấy mục phù hợp với từ khóa của bạn.</p>
-              <button type="button" class="hd-hub-filter-btn is-active" data-reset-hub>Xem tất cả mục HTML</button>
+              <p>Ch\u01B0a t\xECm th\u1EA5y m\u1EE5c ph\xF9 h\u1EE3p v\u1EDBi t\u1EEB kh\xF3a c\u1EE7a b\u1EA1n.</p>
+              <button type="button" class="hd-hub-filter-btn is-active" data-reset-hub>Xem t\u1EA5t c\u1EA3 m\u1EE5c HTML</button>
             </div>
-          `;
-          return;
-        }
-
-        grid.innerHTML = filtered.map((item, idx) => renderCard(item, idx, animateEntry)).join('');
-        if (typeof window.hdObserveMotion === 'function') {
-          window.hdObserveMotion(grid);
-        }
-      }
-
-      filterBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          activeFilter = btn.dataset.filter || 'all';
-          filterBtns.forEach((b) => {
-            const active = b.dataset.filter === activeFilter;
-            b.classList.toggle('is-active', active);
-            b.setAttribute('aria-pressed', String(active));
-          });
-          renderGrid(true);
-        });
-      });
-
-      searchInput?.addEventListener('input', () => {
-        query = searchInput.value;
-        renderGrid(true);
-      });
-
-      grid.addEventListener('click', (event) => {
-        const resetBtn = event.target.closest('[data-reset-hub]');
-        if (resetBtn) {
-          activeFilter = 'all';
-          query = '';
-          if (searchInput) searchInput.value = '';
-          filterBtns.forEach((b) => {
-            const active = b.dataset.filter === 'all';
-            b.classList.toggle('is-active', active);
-            b.setAttribute('aria-pressed', String(active));
-          });
-          renderGrid(true);
-          return;
-        }
-
-        const openBtn = event.target.closest('[data-open-html]');
-        if (!openBtn) return;
-        const targetId = openBtn.dataset.openHtml;
-        const item = htmlLibraryItems.find((it) => it.id === targetId);
-        if (item) viewer.openViewer(item, openBtn);
-      });
-
-      renderGrid(false);
-      hubControllers.push({ updateCounts, renderGrid });
-    });
-
-    libraryPromise.then((dynamicItems) => {
-      if (!dynamicItems) return;
-      const merged = mergeLibraryItems(dynamicItems);
-      const changed = JSON.stringify(merged) !== JSON.stringify(htmlLibraryItems);
-      htmlLibraryItems = merged;
-      window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
-      if (!changed) return;
-
-      hubControllers.forEach(({ updateCounts, renderGrid }) => {
-        updateCounts();
-        renderGrid(true);
-      });
-    });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initHtmlHubs);
-  } else {
-    initHtmlHubs();
-  }
-})();
+          `;return}h.innerHTML=m.map((r,w)=>V(r,w,a)).join(""),typeof window.hdObserveMotion=="function"&&window.hdObserveMotion(h)}f.forEach(a=>{a.addEventListener("click",()=>{d=a.dataset.filter||"all",f.forEach(m=>{const r=m.dataset.filter===d;m.classList.toggle("is-active",r),m.setAttribute("aria-pressed",String(r))}),b(!0)})}),v?.addEventListener("input",()=>{u=v.value,b(!0)}),h.addEventListener("click",a=>{if(a.target.closest("[data-reset-hub]")){d="all",u="",v&&(v.value=""),f.forEach(T=>{const q=T.dataset.filter==="all";T.classList.toggle("is-active",q),T.setAttribute("aria-pressed",String(q))}),b(!0);return}const r=a.target.closest("[data-open-html]");if(!r)return;const w=r.dataset.openHtml,_=y.find(T=>T.id===w);_&&s.openViewer(_,r)}),b(!1),i.push({updateCounts:L,renderGrid:b})}),t.then(n=>{if(!n)return;const c=R(n),l=JSON.stringify(c)!==JSON.stringify(y);y=c,window.HTML_LIBRARY_ITEMS=y,l&&i.forEach(({updateCounts:g,renderGrid:d})=>{g(),d(!0)})})}document.readyState==="loading"?document.addEventListener("DOMContentLoaded",F):F()})();

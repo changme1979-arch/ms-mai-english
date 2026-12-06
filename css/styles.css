@@ -1190,23 +1190,17 @@ textarea:disabled {
   color: #e2e8f0;
 }
 
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge {
-  background: rgba(12, 20, 34, 0.86);
-  border-color: var(--color-pill-border);
-  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.45);
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge circle[r="54"] {
+  fill: #f8fbff;
+  stroke: var(--color-accent);
 }
 
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-title {
-  color: var(--color-accent);
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge text {
+  fill: var(--color-primary-dark);
 }
 
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-sub {
-  color: #cbd5e1;
-}
-
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-icon {
-  background: var(--color-accent);
-  color: #071422;
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge circle[r="18"] {
+  fill: var(--color-primary-dark);
 }
 
 .welcome-copy-zone {
@@ -1267,51 +1261,21 @@ textarea:disabled {
   }
 }
 
-/* Crisp Legible Seal Badge */
+/* Circular Rotating Stamp Badge */
 .hero-stamp-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 14px 7px 8px;
-  border-radius: 9999px;
-  background: var(--color-paper-2);
-  border: 1px solid var(--color-pill-border);
-  box-shadow: var(--shadow-card);
+  width: 5.5rem;
+  height: 5.5rem;
   flex-shrink: 0;
+  animation: stampSlowSpin 24s linear infinite;
 }
 
-.hero-stamp-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 9999px;
-  background: var(--color-primary);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.hero-stamp-copy {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.22;
-}
-
-.hero-stamp-title {
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--color-accent);
-  white-space: nowrap;
-}
-
-.hero-stamp-sub {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-muted);
-  white-space: nowrap;
+@keyframes stampSlowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Dedicated Login Screen Stage */
@@ -3741,8 +3705,9 @@ html[data-font-scale="xlarge"] {
   }
 
   .settings-row-value {
-    max-width: 34%;
-    font-size: var(--text-xs);
+    max-width: 60%;
+    flex-shrink: 0;
+    font-size: 0.75rem;
   }
 }
 

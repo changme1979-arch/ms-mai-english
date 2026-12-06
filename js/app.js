@@ -7885,7 +7885,7 @@
       <button type="button" id="brand-home-btn" class="brand-lockup-btn ${
         compactExam ? 'hidden sm:flex' : 'flex'
       } items-center gap-2 sm:gap-2.5 text-left cursor-pointer group min-w-0 shrink" aria-label="Ms. Mai Huynh English — Trang chủ cổng lớp học">
-        <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="brand-logo-img ${
+        <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="brand-logo-img ${
           compactExam ? 'hidden sm:block ' : ''
         }group-hover:scale-105 shrink-0" />
         <span class="hidden sm:block leading-tight truncate">
@@ -7899,15 +7899,17 @@
   function renderStampBadge() {
     return `
       <div class="hero-stamp-badge" aria-hidden="true">
-        <span class="hero-stamp-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        </span>
-        <span class="hero-stamp-copy">
-          <span class="hero-stamp-title">CÔ MAI ENGLISH</span>
-          <span class="hero-stamp-sub">THPT 10 · 11 · 12</span>
-        </span>
+        <svg viewBox="0 0 120 120" class="w-full h-full">
+          <defs>
+            <path id="stamp-circle-path" d="M 60, 60 m -42, 0 a 42,42 0 1,1 84,0 a 42,42 0 1,1 -84,0" />
+          </defs>
+          <circle cx="60" cy="60" r="54" fill="var(--color-paper-2)" stroke="var(--color-accent)" stroke-width="2" />
+          <text fill="var(--color-accent)" font-size="10.2" font-weight="800" letter-spacing="2.4">
+            <textPath href="#stamp-circle-path" startOffset="0%">CÔ MAI ENGLISH • THPT 10-11-12 • </textPath>
+          </text>
+          <circle cx="60" cy="60" r="18" fill="var(--color-primary)" />
+          <path d="M54 60l4 4 8-8" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
       </div>
     `;
   }
@@ -8150,7 +8152,7 @@
       `;
 
       return `
-        <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="glogin-logo is-compact" />
+        <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="glogin-logo is-compact" />
         <h1 class="glogin-title">Tham gia lớp học cô Mai</h1>
         <p class="glogin-sub">Nhập mã lớp và họ tên thật để cô Mai nhận ra và duyệt em vào lớp.</p>
 
@@ -8276,7 +8278,7 @@
       : '';
 
     return `
-      <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="glogin-logo" />
+      <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="glogin-logo" />
       <h1 class="glogin-title">Đăng nhập lớp học</h1>
       <p class="glogin-sub">
         Dùng tài khoản Google mà cô Mai đã đăng ký cho&nbsp;em.
@@ -17528,7 +17530,9 @@
     true
   );
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function startPortalApp() {
+    if (global.__MS_MAI_APP_BOOTED__) return;
+    global.__MS_MAI_APP_BOOTED__ = true;
     try {
       global.speechSynthesis?.getVoices?.();
     } catch (_) {}
@@ -17542,5 +17546,11 @@
         openSettingsModal('legal', { mobileView: 'detail' });
       }
     } catch {}
-  });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startPortalApp);
+  } else {
+    startPortalApp();
+  }
 })(window);
