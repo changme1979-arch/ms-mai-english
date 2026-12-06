@@ -10,31 +10,39 @@
     name="description"
     content="Cổng học tập, kho tài liệu, khóa học chuyên đề và phòng luyện đề Tiếng Anh THPT trực tuyến lớp Cô Mai Huỳnh."
   />
+  <link rel="canonical" href="https://msmaihuynhenglish.com/lop-hoc/" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" href="/assets/logo-mai-square.png" />
   <link rel="apple-touch-icon" href="/assets/logo-mai-square.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="vi_VN" />
+  <meta property="og:site_name" content="Ms. Mai Huynh English" />
+  <meta property="og:title" content="Ms. Mai Huynh English: Lớp học Tiếng Anh Cô Mai" />
+  <meta property="og:description" content="Cổng học tập, kho tài liệu, khóa học chuyên đề và phòng luyện đề Tiếng Anh THPT trực tuyến lớp Cô Mai Huỳnh." />
+  <meta property="og:url" content="https://msmaihuynhenglish.com/lop-hoc/" />
+  <meta property="og:image" content="https://msmaihuynhenglish.com/assets/og-cover.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&family=Outfit:wght@600;700;800;900&display=swap"
     rel="stylesheet"
   />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://unpkg.com/docx-preview@0.3.3/dist/docx-preview.min.js"></script>
-  <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="stylesheet" href="/css/styles.css" />
   <script>
     try {
       var _ss = JSON.parse(sessionStorage.getItem('ms_mai_session_v2') || '{}');
+      var _declined = /(?:^|;\s*)ms_mai_cookie_consent=declined(?:;|$)/.test(document.cookie || '') || sessionStorage.getItem('ms_mai_cookie_consent') === 'declined';
       if (_ss && _ss.currentUser && _ss.currentUser.role === 'teacher' && !_ss.previewingAsStudent) {
         document.documentElement.setAttribute('data-theme', 'crimson');
       } else {
-        var _tp = JSON.parse(localStorage.getItem('ms_mai_theme_prefs_v1') || '{}');
+        var _tp = _declined ? {} : JSON.parse(localStorage.getItem('ms_mai_theme_prefs_v1') || '{}');
         var _th = _tp && (_tp.activeFallback === 'emerald' || _tp.activeFallback === 'crimson') ? _tp.activeFallback : 'cobalt';
         document.documentElement.setAttribute('data-theme', _th);
       }
-      var _us = JSON.parse(localStorage.getItem('ms_mai_user_settings_v1') || '{}');
+      var _us = _declined ? {} : JSON.parse(localStorage.getItem('ms_mai_user_settings_v1') || '{}');
       document.documentElement.setAttribute(
         'data-workspace-bg',
         _us && _us.workspaceBgEnabled === false ? 'solid' : 'image'
@@ -57,22 +65,22 @@
   <div id="app" class="notranslate" translate="no">
     <header class="welcome-floating-header">
       <div class="welcome-floating-pill">
-        <button type="button" id="brand-home-btn" class="brand-lockup-btn flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer min-w-0 shrink">
-          <img src="/assets/logo-mai.png" alt="Nơi Học Tiếng Anh Mai" class="brand-logo-img shrink-0" />
+        <button type="button" id="brand-home-btn" class="brand-lockup-btn flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer min-w-0 shrink" aria-label="Ms. Mai Huynh English — Trang chủ cổng lớp học">
+          <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="brand-logo-img shrink-0" />
           <span class="hidden sm:block leading-tight truncate">
-            <span class="block text-sm font-extrabold text-ink-navy truncate">Ms. Mai Huynh</span>
-            <span class="block text-xs font-semibold text-ink-muted truncate">Nơi Học Tiếng Anh</span>
+            <span class="block text-sm font-extrabold text-ink-navy truncate">Ms. Mai Huynh English</span>
+            <span class="block text-xs font-semibold text-ink-muted truncate">Lớp học Cô Mai Huỳnh</span>
           </span>
         </button>
 
         <span class="welcome-nav-divider" aria-hidden="true"></span>
 
         <div class="welcome-nav-actions">
-          <a href="/" class="welcome-nav-settings-btn welcome-nav-home-btn" title="Về trang chủ Góc học mở" aria-label="Về trang chủ">
+          <a href="/" class="welcome-nav-settings-btn welcome-nav-home-btn" title="Về trang chủ Ms. Mai Huynh English" aria-label="Về trang chủ">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.8V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.8"/></svg>
             <span>Trang chủ</span>
           </a>
-          <button type="button" data-open-settings="appearance" class="welcome-nav-settings-btn cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">
+          <button type="button" data-open-settings="menu" class="welcome-nav-settings-btn cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">
             <span>Cài đặt</span>
           </button>
           <button type="button" id="btn-top-login" class="welcome-nav-login-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
@@ -115,18 +123,16 @@
               <span class="welcome-cta-dash hidden sm:inline-block" aria-hidden="true"></span>
 
               <div class="welcome-cta-stamp hidden sm:block" aria-hidden="true">
-                <div class="hero-stamp-badge scale-90">
-                  <svg viewBox="0 0 120 120" class="w-full h-full">
-                    <defs>
-                      <path id="stamp-circle-path" d="M 60, 60 m -42, 0 a 42,42 0 1,1 84,0 a 42,42 0 1,1 -84,0" />
-                    </defs>
-                    <circle cx="60" cy="60" r="54" fill="var(--color-paper-2)" stroke="var(--color-accent)" stroke-width="2" />
-                    <text fill="var(--color-accent)" font-size="10.2" font-weight="800" letter-spacing="2.4">
-                      <textPath href="#stamp-circle-path" startOffset="0%">CÔ MAI ENGLISH • THPT 10-11-12 • </textPath>
-                    </text>
-                    <circle cx="60" cy="60" r="18" fill="var(--color-primary)" />
-                    <path d="M54 60l4 4 8-8" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
+                <div class="hero-stamp-badge">
+                  <span class="hero-stamp-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  </span>
+                  <span class="hero-stamp-copy">
+                    <span class="hero-stamp-title">CÔ MAI ENGLISH</span>
+                    <span class="hero-stamp-sub">THPT 10 · 11 · 12</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -143,10 +149,6 @@
   <div id="modal-root"></div>
 
   <script src="/js/data.js"></script>
-  <script src="/js/parser.js"></script>
-  <script src="/js/exam-studio.js"></script>
-  <script src="/js/accounts-studio.js"></script>
-  <script src="/js/public-html-studio.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

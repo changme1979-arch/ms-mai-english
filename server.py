@@ -78,6 +78,27 @@ ALLOWED_AVATAR_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 HTML_APP_SANDBOX_CSP = (
     "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-pointer-lock"
 )
+PAGE_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://accounts.google.com https://unpkg.com https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "img-src 'self' data: blob: https:; "
+    "media-src 'self' data: blob: https:; "
+    "connect-src 'self' blob: https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://cdn.jsdelivr.net; "
+    "worker-src 'self' blob:; "
+    "frame-src 'self' blob: https://accounts.google.com https://drive.google.com https://docs.google.com; "
+    "frame-ancestors 'none'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+HTML_DOCS_CSP = (
+    "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; "
+    "frame-ancestors 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'"
+)
 ATTACHMENT_SANDBOX_CSP = "default-src 'none'; sandbox"
 ATTACHMENT_EXTS = {".svg", ".xml", ".xhtml", ".xht", ".mhtml", ".mht", ".swf"}
 
@@ -173,7 +194,7 @@ MIME_TYPES = {
     ".txt": "text/plain; charset=utf-8",
     ".md": "text/markdown; charset=utf-8",
     ".csv": "text/csv; charset=utf-8",
-    ".xml": "text/xml; charset=utf-8",
+    ".xml": "application/xml; charset=utf-8",
     ".vtt": "text/vtt; charset=utf-8",
     ".srt": "text/plain; charset=utf-8",
     ".png": "image/png",
@@ -222,7 +243,11 @@ MIME_TYPES = {
 ALLOWED_STATIC_DIRS = {"assets", "css", "js", "html-docs", "lop-hoc"}
 ALLOWED_STATIC_ROOT_FILES = {
     "index.html",
+    "404.html",
     "favicon.ico",
+    "robots.txt",
+    "sitemap.xml",
+    "manifest.json",
     "tai-lieu.html",
     "kham-pha.html",
     "khoa-hoc.html",
@@ -975,7 +1000,6 @@ def create_default_db() -> dict:
         },
         "teacherAccount": {
             "code": "COMAI",
-            "password": "123456",
             "name": "Cô Mai Huỳnh (Giáo viên)",
             "email": ADMIN_TEACHER_EMAIL,
             "role": "teacher",
@@ -2563,7 +2587,7 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
         return "application/octet-stream"
 
     def list_directory(self, path):
-        self.send_plain_not_found(is_head=(self.command == "HEAD"))
+        self.send_html_not_found(is_head=(self.command == "HEAD"))
         return None
 
     def _send_api_cors_headers(self):
@@ -2588,10 +2612,10 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
         if getattr(self, "_is_static_html", False):
             if getattr(self, "_frame_policy", None) == "sameorigin":
                 self.send_header("X-Frame-Options", "SAMEORIGIN")
-                self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+                self.send_header("Content-Security-Policy", HTML_DOCS_CSP)
             else:
                 self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+                self.send_header("Content-Security-Policy", PAGE_CSP)
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -2629,6 +2653,36 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
         finally:
             self._skip_default_headers = False
         self.wfile.write(body)
+
+    def send_html_not_found(self, is_head: bool = False):
+        not_found_file = os.path.join(BASE_DIR, "404.html")
+        body = b"Not found"
+        content_type = "text/plain; charset=utf-8"
+        if os.path.isfile(not_found_file):
+            try:
+                with open(not_found_file, "rb") as f:
+                    body = f.read()
+                content_type = "text/html; charset=utf-8"
+            except OSError:
+                body = b"Not found"
+                content_type = "text/plain; charset=utf-8"
+        self._skip_default_headers = True
+        try:
+            self.send_response(404)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Content-Language", "vi, en")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            if content_type.startswith("text/html"):
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", PAGE_CSP)
+            self.end_headers()
+        finally:
+            self._skip_default_headers = False
+        if not is_head:
+            self.wfile.write(body)
 
     def send_plain_not_found(self, is_head: bool = False, cross_origin: bool = False):
         body = b"Not found"
@@ -2840,7 +2894,7 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
 
         target_file = resolve_allowed_static_file(unquoted_path)
         if not target_file:
-            return self.send_plain_not_found(is_head=is_head)
+            return self.send_html_not_found(is_head=is_head)
 
         rel_norm = "/" if unquoted_path in ("", "/") else unquoted_path
         clean_key = rel_norm.rstrip("/")
@@ -2900,15 +2954,10 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/social/roster":
             session = get_session_from_headers(self.headers)
-            is_teacher = bool(session and session.get("role") == "teacher")
-            if not is_teacher:
-                qs = parse_qs(parsed.query)
-                claim_token = (
-                    (qs.get("claimToken", [""])[0] or "").strip()
-                    or (self.headers.get("X-Claim-Token") or self.headers.get("x-claim-token") or "").strip()
-                )
-                if not claim_token or not peek_claim_token(claim_token):
-                    return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
             try:
                 with DB_LOCK:
                     db = load_db()
@@ -2946,6 +2995,10 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                     teacher_state = copy.deepcopy(data)
                     if isinstance(teacher_state.get("teacherAccount"), dict):
                         teacher_state["teacherAccount"].pop("password", None)
+                    if isinstance(teacher_state.get("students"), list):
+                        for stu in teacher_state["students"]:
+                            if isinstance(stu, dict):
+                                stu.pop("password", None)
                     if not isinstance(teacher_state.get("courseReminders"), list):
                         teacher_state["courseReminders"] = []
                     if not isinstance(teacher_state.get("examReminders"), list):
@@ -3160,135 +3213,13 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
 
         if parsed.path == "/api/social/claim":
-            payload, ok = parse_json_dict(raw_body)
-            if not ok:
-                return self.send_json(400, {"ok": False, "error": "Dữ liệu không hợp lệ."})
-
-            claim_token = (
-                str(payload.get("claimToken") or "").strip()
-                or (self.headers.get("X-Claim-Token") or self.headers.get("x-claim-token") or "").strip()
+            return self.send_json(
+                403,
+                {
+                    "ok": False,
+                    "error": "Hệ thống đã chuyển sang đăng nhập bằng email lớp hoặc mã tham gia lớp.",
+                },
             )
-            if not claim_token:
-                return self.send_json(
-                    401,
-                    {
-                        "ok": False,
-                        "error": "Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
-                    },
-                )
-
-            student_code = str(payload.get("studentCode") or "").strip().upper()
-            if not student_code or len(student_code) > 80:
-                if not peek_claim_token(claim_token):
-                    return self.send_json(
-                        401,
-                        {
-                            "ok": False,
-                            "error": "Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
-                        },
-                    )
-                return self.send_json(400, {"ok": False, "error": "Em vui lòng chọn lớp và tên học sinh của mình."})
-
-            try:
-                with DB_LOCK:
-                    verified = peek_claim_token(claim_token)
-                    if not verified or not verified.get("socialId"):
-                        return self.send_json(
-                            401,
-                            {
-                                "ok": False,
-                                "error": "Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
-                            },
-                        )
-
-                    provider = "facebook" if verified.get("provider") == "facebook" else "google"
-                    social_id = str(verified.get("socialId") or "").strip().lower()
-                    display_name = str(verified.get("socialName") or verified.get("displayName") or social_id).strip()[:120]
-                    verified_avatar = sanitize_avatar_url(verified.get("avatarUrl"))
-                    if verified_avatar is None:
-                        return self.send_json(400, {"ok": False, "error": "Đường dẫn ảnh đại diện không hợp lệ."})
-
-                    db = load_db()
-                    students = db.get("students") or []
-
-                    for other in students:
-                        if not isinstance(other, dict):
-                            continue
-                        other_cb = other.get("claimedBy") if isinstance(other.get("claimedBy"), dict) else {}
-                        other_id = str(other_cb.get("socialId") or "").strip().lower()
-                        other_prov = str(other_cb.get("provider") or "").strip().lower()
-                        other_code = str(other.get("code") or "").strip().upper()
-                        if other_id == social_id and (not other_prov or other_prov == provider) and other_code != student_code:
-                            cls_label = f" ({other.get('className')})" if other.get("className") else ""
-                            return self.send_json(
-                                409,
-                                {
-                                    "ok": False,
-                                    "error": f"Tài khoản này đã được liên kết với học sinh {other.get('name')}{cls_label}.",
-                                    **build_social_roster(db),
-                                },
-                            )
-
-                    stu = next(
-                        (
-                            s
-                            for s in students
-                            if isinstance(s, dict) and str(s.get("code") or "").strip().upper() == student_code
-                        ),
-                        None,
-                    )
-                    if not stu:
-                        return self.send_json(404, {"ok": False, "error": "Không tìm thấy học sinh trong danh sách lớp."})
-
-                    existing_cb = stu.get("claimedBy") if isinstance(stu.get("claimedBy"), dict) else {}
-                    existing_id = str(existing_cb.get("socialId") or "").strip().lower()
-                    existing_prov = str(existing_cb.get("provider") or "").strip().lower()
-                    if existing_id and (existing_id != social_id or (existing_prov and existing_prov != provider)):
-                        return self.send_json(
-                            409,
-                            {
-                                "ok": False,
-                                "error": "Tên học sinh này đã có bạn khác chọn rồi! Em vui lòng chọn đúng tên của mình nhé.",
-                                **build_social_roster(db),
-                            },
-                        )
-
-                    if not consume_claim_token(claim_token):
-                        return self.send_json(
-                            401,
-                            {
-                                "ok": False,
-                                "error": "Phiên liên kết tài khoản đã được sử dụng hoặc đã hết hạn. Vui lòng đăng nhập lại.",
-                            },
-                        )
-
-                    stu["claimedBy"] = {
-                        "provider": provider,
-                        "socialId": social_id,
-                        "displayName": display_name,
-                        "avatarUrl": verified_avatar,
-                        "claimedAt": format_datetime_vn(),
-                    }
-                    save_db(db)
-
-                    prune_expired_sessions()
-                    token = secrets.token_hex(24)
-                    user_session = {
-                        "role": "student",
-                        "code": stu.get("code"),
-                        "name": stu.get("name", "Học sinh"),
-                        "className": stu.get("className") or "",
-                        "socialProvider": provider,
-                        "socialDisplayName": display_name,
-                        **extract_user_profile(stu, verified_avatar),
-                        "createdAt": time.time(),
-                    }
-                    SESSIONS[token] = user_session
-                    stu_clean = copy.deepcopy(stu)
-                    stu_clean.pop("password", None)
-                    return self.send_json(200, {"ok": True, "token": token, "user": user_session, "student": stu_clean})
-            except Exception:
-                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
 
         if parsed.path == "/api/social/unclaim":
             session = get_session_from_headers(self.headers)
@@ -4286,7 +4217,7 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         if new_pw:
                             if not verify_password(current_pw, str(target_rec.get("password") or "").strip()):
                                 return self.send_json(403, {"ok": False, "error": "Mật khẩu hiện tại chưa chính xác."})
-                            target_rec["password"] = new_pw
+                            target_rec["password"] = hash_password_pbkdf2(new_pw)
                         if new_name:
                             target_rec["name"] = new_name
                         target_rec.update(profile_updates)
@@ -5022,12 +4953,12 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         if isinstance(existing_db.get("teacherAccount"), dict)
                         else create_default_db()["teacherAccount"]
                     )
-                    existing_pw = existing_teacher.get("password") or "123456"
+                    existing_pw = str(existing_teacher.get("password") or "").strip()
 
                     if not isinstance(state.get("teacherAccount"), dict):
                         state["teacherAccount"] = copy.deepcopy(existing_teacher)
                     else:
-                        if not state["teacherAccount"].get("password"):
+                        if not state["teacherAccount"].get("password") and existing_pw:
                             state["teacherAccount"]["password"] = existing_pw
                         if not state["teacherAccount"].get("email") and existing_teacher.get("email"):
                             state["teacherAccount"]["email"] = existing_teacher["email"]
@@ -5055,7 +4986,8 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         if not k:
                             continue
                         existing_student_codes.add(k)
-                        existing_stu_passwords[k] = s.get("password", "123456")
+                        if s.get("password"):
+                            existing_stu_passwords[k] = s.get("password")
                         if s.get("claimedBy"):
                             existing_stu_claims[k] = copy.deepcopy(s.get("claimedBy"))
                         if isinstance(s.get("courseProgress"), dict):
@@ -5074,8 +5006,8 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         code_key = str(s.get("code", "")).strip().upper()
                         if code_key:
                             surviving_codes.add(code_key)
-                        if not s.get("password"):
-                            s["password"] = existing_stu_passwords.get(code_key, "123456")
+                        if not s.get("password") and code_key in existing_stu_passwords:
+                            s["password"] = existing_stu_passwords[code_key]
                         if not s.get("claimedBy") and code_key in existing_stu_claims:
                             s["claimedBy"] = existing_stu_claims[code_key]
                         meta = existing_stu_meta.get(code_key)
@@ -5566,6 +5498,13 @@ if __name__ == "__main__":
     mimetypes.add_type("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx")
     mimetypes.add_type("audio/mpeg", ".mp3")
     mimetypes.add_type("application/pdf", ".pdf")
+    mimetypes.add_type("image/webp", ".webp")
+    mimetypes.add_type("image/x-icon", ".ico")
+    mimetypes.add_type("application/json", ".json")
+    mimetypes.add_type("application/xml", ".xml")
+    mimetypes.add_type("text/plain", ".txt")
+    mimetypes.add_type("text/css", ".css")
+    mimetypes.add_type("application/javascript", ".js")
     server = ThreadingHTTPServer(("0.0.0.0", PORT), MsMaiHandler)
     print(f"Ms. Mai Huynh English server running at http://localhost:{PORT}")
     try:

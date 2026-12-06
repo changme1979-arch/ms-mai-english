@@ -573,7 +573,6 @@ function createDefaultDb() {
     },
     teacherAccount: {
       code: 'COMAI',
-      password: '123456',
       name: 'Cô Mai Huỳnh (Giáo viên)',
       email: ADMIN_TEACHER_EMAIL,
       role: 'teacher',
@@ -2418,18 +2417,14 @@ export async function onRequest(context) {
   }
 
   if (method === 'GET' && path === '/api/social/roster') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
     try {
-      const sessObj = await getSession(env, request);
-      const isTeacher = Boolean(sessObj && sessObj.user.role === 'teacher');
-      if (!isTeacher) {
-        const claimToken =
-          (url.searchParams.get('claimToken') || '').trim() ||
-          (request.headers.get('X-Claim-Token') || '').trim();
-        const claimData = claimToken ? await peekClaimToken(env, claimToken) : null;
-        if (!claimData) {
-          return res.json(401, { ok: false, error: 'Unauthorized' });
-        }
-      }
       const db = await loadDb(env);
       return res.json(200, { ok: true, ...buildSocialRoster(db) });
     } catch {
@@ -2462,6 +2457,13 @@ export async function onRequest(context) {
         const teacherState = structuredClone(data);
         if (isPlainObject(teacherState.teacherAccount)) {
           delete teacherState.teacherAccount.password;
+        }
+        if (Array.isArray(teacherState.students)) {
+          for (const s of teacherState.students) {
+            if (isPlainObject(s)) {
+              delete s.password;
+            }
+          }
         }
         if (!Array.isArray(teacherState.courseReminders)) {
           teacherState.courseReminders = [];
@@ -2690,167 +2692,10 @@ export async function onRequest(context) {
   }
 
   if (path === '/api/social/claim') {
-    const parsed = await readJsonObject(request);
-    if (!parsed.ok) {
-      return res.json(400, { ok: false, error: 'Dữ liệu không hợp lệ.' });
-    }
-    const payload = parsed.payload;
-    const claimToken =
-      String(payload.claimToken || '').trim() ||
-      (request.headers.get('X-Claim-Token') || '').trim();
-    if (!claimToken) {
-      return res.json(401, {
-        ok: false,
-        error: 'Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
-      });
-    }
-
-    const verified = await peekClaimToken(env, claimToken);
-    if (!verified || !verified.socialId) {
-      return res.json(401, {
-        ok: false,
-        error: 'Phiên liên kết tài khoản không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
-      });
-    }
-
-    const provider = verified.provider === 'facebook' ? 'facebook' : 'google';
-    const socialId = String(verified.socialId || '').trim().toLowerCase();
-    const displayName = String(verified.socialName || verified.displayName || socialId).trim().slice(0, 120);
-    const verifiedAvatar = sanitizeAvatarUrl(verified.avatarUrl);
-    if (verifiedAvatar === null) {
-      return res.json(400, { ok: false, error: 'Đường dẫn ảnh đại diện không hợp lệ.' });
-    }
-
-    const studentCode = String(payload.studentCode || '').trim().toUpperCase();
-    if (!studentCode || studentCode.length > 80) {
-      return res.json(400, { ok: false, error: 'Em vui lòng chọn lớp và tên học sinh của mình.' });
-    }
-
-    try {
-      // Pre-validate conflicts before consuming claimToken so user can retry another student on 404/409
-      const preDb = await loadDb(env);
-      const preStudents = Array.isArray(preDb.students) ? preDb.students : [];
-      for (const other of preStudents) {
-        if (!isPlainObject(other)) continue;
-        const ocb = isPlainObject(other.claimedBy) ? other.claimedBy : {};
-        const oId = String(ocb.socialId || '').trim().toLowerCase();
-        const oProv = String(ocb.provider || '').trim().toLowerCase();
-        const oCode = String(other.code || '').trim().toUpperCase();
-        if (oId === socialId && (!oProv || oProv === provider) && oCode !== studentCode) {
-          const clsLabel = other.className ? ` (${other.className})` : '';
-          return res.json(409, {
-            ok: false,
-            error: `Tài khoản này đã được liên kết với học sinh ${other.name}${clsLabel}.`,
-            ...buildSocialRoster(preDb),
-          });
-        }
-      }
-      const preStu = preStudents.find(
-        (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === studentCode
-      );
-      if (!preStu) {
-        return res.json(404, { ok: false, error: 'Không tìm thấy học sinh trong danh sách lớp.' });
-      }
-      const preCb = isPlainObject(preStu.claimedBy) ? preStu.claimedBy : {};
-      const preExistingId = String(preCb.socialId || '').trim().toLowerCase();
-      const preExistingProv = String(preCb.provider || '').trim().toLowerCase();
-      if (preExistingId && (preExistingId !== socialId || (preExistingProv && preExistingProv !== provider))) {
-        return res.json(409, {
-          ok: false,
-          error: 'Tên học sinh này đã có bạn khác chọn rồi! Em vui lòng chọn đúng tên của mình nhé.',
-          ...buildSocialRoster(preDb),
-        });
-      }
-
-      // Atomically consume single-use claimToken before committing state change
-      const consumed = await consumeClaimToken(env, claimToken);
-      if (!consumed) {
-        return res.json(401, {
-          ok: false,
-          error: 'Phiên liên kết tài khoản đã được sử dụng hoặc đã hết hạn. Vui lòng đăng nhập lại.',
-        });
-      }
-
-      const cas = await mutateDbWithCas(
-        env,
-        (db) => {
-          const students = Array.isArray(db.students) ? db.students : [];
-          for (const other of students) {
-            if (!isPlainObject(other)) continue;
-            const ocb = isPlainObject(other.claimedBy) ? other.claimedBy : {};
-            const oId = String(ocb.socialId || '').trim().toLowerCase();
-            const oProv = String(ocb.provider || '').trim().toLowerCase();
-            const oCode = String(other.code || '').trim().toUpperCase();
-            if (oId === socialId && (!oProv || oProv === provider) && oCode !== studentCode) {
-              const clsLabel = other.className ? ` (${other.className})` : '';
-              return {
-                abortResponse: res.json(409, {
-                  ok: false,
-                  error: `Tài khoản này đã được liên kết với học sinh ${other.name}${clsLabel}.`,
-                  ...buildSocialRoster(db),
-                }),
-              };
-            }
-          }
-          const stu = students.find(
-            (s) => isPlainObject(s) && String(s.code || '').trim().toUpperCase() === studentCode
-          );
-          if (!stu) {
-            return {
-              abortResponse: res.json(404, {
-                ok: false,
-                error: 'Không tìm thấy học sinh trong danh sách lớp.',
-              }),
-            };
-          }
-          const existingCb = isPlainObject(stu.claimedBy) ? stu.claimedBy : {};
-          const existingId = String(existingCb.socialId || '').trim().toLowerCase();
-          const existingProv = String(existingCb.provider || '').trim().toLowerCase();
-          if (existingId && (existingId !== socialId || (existingProv && existingProv !== provider))) {
-            return {
-              abortResponse: res.json(409, {
-                ok: false,
-                error: 'Tên học sinh này đã có bạn khác chọn rồi! Em vui lòng chọn đúng tên của mình nhé.',
-                ...buildSocialRoster(db),
-              }),
-            };
-          }
-          stu.claimedBy = {
-            provider,
-            socialId,
-            displayName,
-            avatarUrl: verifiedAvatar,
-            claimedAt: formatDateTimeVN(),
-          };
-          const stuClean = structuredClone(stu);
-          delete stuClean.password;
-          return { stu, stuClean };
-        },
-        res
-      );
-      if (cas.aborted) return cas.response;
-
-      const { stu, stuClean } = cas.result;
-      await pruneExpiredSessions(env);
-      const token = generateToken();
-      const userSession = {
-        role: 'student',
-        code: stu.code,
-        name: stu.name || 'Học sinh',
-        className: stu.className || '',
-        socialProvider: provider,
-        socialDisplayName: displayName,
-        ...extractUserProfile(stu, verifiedAvatar),
-        createdAt: Date.now() / 1000,
-      };
-      await env.DB.prepare('INSERT INTO sessions (token, user_json, created_at) VALUES (?, ?, ?)')
-        .bind(token, JSON.stringify(userSession), Date.now())
-        .run();
-
-      return res.json(200, { ok: true, token, user: userSession, student: stuClean });
-    } catch {
-      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
-    }
+    return res.json(403, {
+      ok: false,
+      error: 'Hệ thống đã chuyển sang đăng nhập bằng email lớp hoặc mã tham gia lớp.',
+    });
   }
 
   if (path === '/api/social/unclaim') {
@@ -3941,7 +3786,7 @@ export async function onRequest(context) {
     const codeUpper = String(session.code || '').trim().toUpperCase();
 
     try {
-      const hashedTeacherPw = role === 'teacher' && newPw ? await hashPasswordPbkdf2(newPw) : '';
+      const hashedNewPw = newPw ? await hashPasswordPbkdf2(newPw) : '';
 
       const cas = await mutateDbWithCas(
         env,
@@ -3960,7 +3805,7 @@ export async function onRequest(context) {
                   }),
                 };
               }
-              targetRec.password = hashedTeacherPw;
+              targetRec.password = hashedNewPw;
             }
           } else {
             targetRec = (db.students || []).find(
@@ -3981,7 +3826,7 @@ export async function onRequest(context) {
                   }),
                 };
               }
-              targetRec.password = newPw;
+              targetRec.password = hashedNewPw;
             }
           }
 
@@ -4813,12 +4658,12 @@ export async function onRequest(context) {
           const existingTeacher = isPlainObject(existingDb.teacherAccount)
             ? existingDb.teacherAccount
             : createDefaultDb().teacherAccount;
-          const existingPw = existingTeacher.password || '123456';
+          const existingPw = String(existingTeacher.password || '').trim();
 
           if (!isPlainObject(state.teacherAccount)) {
             state.teacherAccount = structuredClone(existingTeacher);
           } else {
-            if (!state.teacherAccount.password) {
+            if (!state.teacherAccount.password && existingPw) {
               state.teacherAccount.password = existingPw;
             }
             if (!state.teacherAccount.email && existingTeacher.email) {
@@ -4845,7 +4690,7 @@ export async function onRequest(context) {
             const k = String(s.code || '').trim().toUpperCase();
             if (!k) continue;
             existingStudentCodes.add(k);
-            existingStuPasswords.set(k, s.password || '123456');
+            if (s.password) existingStuPasswords.set(k, s.password);
             if (s.claimedBy) existingStuClaims.set(k, structuredClone(s.claimedBy));
             if (isPlainObject(s.courseProgress)) {
               existingStuProgress.set(k, structuredClone(s.courseProgress));
@@ -4863,7 +4708,9 @@ export async function onRequest(context) {
             if (!isPlainObject(s)) continue;
             const k = String(s.code || '').trim().toUpperCase();
             if (k) survivingCodes.add(k);
-            if (!s.password) s.password = existingStuPasswords.get(k) || '123456';
+            if (!s.password && existingStuPasswords.has(k)) {
+              s.password = existingStuPasswords.get(k);
+            }
             if (!s.claimedBy && existingStuClaims.has(k)) s.claimedBy = existingStuClaims.get(k);
             const meta = existingStuMeta.get(k);
             if (meta) {

@@ -9,7 +9,6 @@
     },
     teacherAccount: {
       code: 'COMAI',
-      password: '123456',
       name: 'Cô Mai Huỳnh (Giáo viên)',
       role: 'teacher',
     },

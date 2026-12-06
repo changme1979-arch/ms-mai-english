@@ -953,7 +953,7 @@ textarea:disabled {
 /* Floating Pill Welcome Navbar */
 .welcome-floating-header {
   position: fixed;
-  top: 16px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -964,11 +964,12 @@ textarea:disabled {
 .welcome-floating-pill {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
-  padding: 7px 9px 7px 14px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 8px 6px 12px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.88);
-  border: 1px solid var(--color-pill-border);
+  border: 1px solid rgba(21, 94, 148, 0.16);
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -1090,12 +1091,12 @@ textarea:disabled {
 }
 
 @media (max-width: 430px) {
-  .welcome-floating-pill [data-open-settings="appearance"] {
+  .welcome-floating-pill [data-open-settings] {
     padding: 0 9px;
     min-width: 36px;
   }
 
-  .welcome-floating-pill [data-open-settings="appearance"] span {
+  .welcome-floating-pill [data-open-settings] span {
     display: none;
   }
 }
@@ -1189,17 +1190,23 @@ textarea:disabled {
   color: #e2e8f0;
 }
 
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge circle[r="54"] {
-  fill: #f8fbff;
-  stroke: var(--color-accent);
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge {
+  background: rgba(12, 20, 34, 0.86);
+  border-color: var(--color-pill-border);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.45);
 }
 
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge text {
-  fill: var(--color-primary-dark);
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-title {
+  color: var(--color-accent);
 }
 
-:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-badge circle[r="18"] {
-  fill: var(--color-primary-dark);
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-sub {
+  color: #cbd5e1;
+}
+
+:root[data-color-mode="dark"] .welcome-cta-stamp .hero-stamp-icon {
+  background: var(--color-accent);
+  color: #071422;
 }
 
 .welcome-copy-zone {
@@ -1260,21 +1267,51 @@ textarea:disabled {
   }
 }
 
-/* Circular Rotating Stamp Badge */
+/* Crisp Legible Seal Badge */
 .hero-stamp-badge {
-  width: 5.5rem;
-  height: 5.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 9999px;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-pill-border);
+  box-shadow: var(--shadow-card);
   flex-shrink: 0;
-  animation: stampSlowSpin 24s linear infinite;
 }
 
-@keyframes stampSlowSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.hero-stamp-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--color-primary);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hero-stamp-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.22;
+}
+
+.hero-stamp-title {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.hero-stamp-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-muted);
+  white-space: nowrap;
 }
 
 /* Dedicated Login Screen Stage */
@@ -1638,9 +1675,10 @@ body.modal-open {
 
 .toast-stack {
   position: fixed;
-  top: 72px;
-  bottom: auto;
+  top: auto;
+  bottom: 24px;
   right: var(--space-lg);
+  left: auto;
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -2131,11 +2169,17 @@ body.modal-open {
   }
 
   .toast-stack {
-    top: 56px;
-    bottom: auto;
-    right: var(--space-sm);
-    left: var(--space-sm);
+    top: auto;
+    bottom: calc(16px + min(env(safe-area-inset-bottom, 0px), 20px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(calc(100vw - 24px), 24rem);
     max-width: none;
+  }
+
+  body.has-mobile-dock:not(.modal-open) .toast-stack {
+    bottom: calc(74px + min(env(safe-area-inset-bottom, 0px), 20px));
   }
 }
 
@@ -3299,6 +3343,18 @@ html[data-font-scale="xlarge"] {
   gap: var(--space-xs);
   margin-left: auto;
   max-width: 100%;
+}
+
+.settings-tts-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.settings-tts-actions .settings-pill-btn {
+  padding-inline: 10px;
 }
 
 .settings-option-row > button:last-child,
@@ -5116,10 +5172,11 @@ input[type="file"]:active::file-selector-button {
 /* Landscape Compact Chrome (e.g. 780x360 mobile landscape) */
 @media (max-height: 460px) {
   .toast-stack {
-    top: 58px;
-    bottom: auto;
+    top: auto;
+    bottom: 12px;
     right: 12px;
     left: auto;
+    transform: none;
     max-width: min(22rem, 45vw);
   }
 
@@ -17805,8 +17862,12 @@ button.cstudio-class-pill {
   }
 
   .toast-stack {
-    top: 54px;
-    bottom: auto;
+    top: auto;
+    bottom: calc(16px + min(env(safe-area-inset-bottom, 0px), 20px));
+  }
+
+  body.has-mobile-dock:not(.modal-open) .toast-stack {
+    bottom: calc(74px + min(env(safe-area-inset-bottom, 0px), 20px));
   }
 
   body.has-mobile-dock .cookie-consent-banner {
@@ -18252,7 +18313,12 @@ button.cstudio-class-pill {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(9, 17, 32, 0.56);
+  background: linear-gradient(
+    180deg,
+    rgba(6, 13, 28, 0.58) 0%,
+    rgba(8, 18, 36, 0.42) 48%,
+    rgba(6, 13, 28, 0.68) 100%
+  );
   pointer-events: none;
   z-index: 0;
 }
@@ -18261,7 +18327,11 @@ button.cstudio-class-pill {
 :root[data-color-mode="dark"][data-theme="cobalt"] .glogin-page,
 :root[data-color-mode="dark"][data-theme="emerald"] .glogin-page,
 :root[data-color-mode="dark"][data-theme="crimson"] .glogin-page {
-  --glogin-bg: #0b1424 url('../assets/login-campus-bg.jpg') center bottom / cover no-repeat;
+  --glogin-bg: #081224 url('../assets/hero-school-gate-night.jpg') center center / cover no-repeat;
+  background-image: image-set(
+    url('../assets/hero-school-gate-night.webp') type('image/webp'),
+    url('../assets/hero-school-gate-night.jpg') type('image/jpeg')
+  );
   --glogin-surface: #111f35;
   --glogin-surface-2: #182a47;
   --glogin-surface-muted: #1e3354;
@@ -20996,8 +21066,8 @@ button.cstudio-class-pill {
 
   .glogin-stage,
   .glogin-main {
-    justify-content: flex-start;
-    padding: 12px 14px 240px;
+    justify-content: center;
+    padding: 16px 14px 36px;
   }
 
   .glogin-card {

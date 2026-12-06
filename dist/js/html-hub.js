@@ -262,7 +262,7 @@
           <div class="hd-editorial-inner">
             <div class="hd-editorial-top">
               <span class="hd-editorial-kicker">${escapeHtml(item.categoryLabel)}</span>
-              <span class="hd-editorial-badge">Cô Mai</span>
+              <span class="hd-editorial-badge">Cô Mai Huỳnh</span>
             </div>
             <div class="hd-editorial-headline">${escapeHtml(item.title)}</div>
             <div class="hd-editorial-pills">
@@ -278,7 +278,7 @@
           </div>
           <h3>${escapeHtml(item.title)}</h3>
           <p>${escapeHtml(item.summary)}</p>
-          <div class="hd-html-soon-note">Cô Mai đang biên soạn — sẽ sớm mở tại đây.</div>
+          <div class="hd-html-soon-note">Cô Mai Huỳnh đang biên soạn — sẽ sớm mở tại đây.</div>
         </div>
       </article>
     `;
@@ -519,7 +519,7 @@
         if (htmlLibraryItems.length === 0) {
           grid.innerHTML = `
             <div class="hd-hub-empty hd-card-enter">
-              <p><strong>Kho Tài liệu &amp; Game HTML hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới cô Mai đăng tải sẽ hiển thị tự động ngay tại đây.</p>
+              <p><strong>Kho Tài liệu &amp; Game HTML hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
             </div>
           `;
           return;

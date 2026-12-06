@@ -142,6 +142,7 @@
       drawer.classList.remove('is-open');
       drawer.setAttribute('aria-hidden', 'true');
       toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Mở menu điều hướng');
       if (restoreFocus) toggle.focus();
     };
 
@@ -149,6 +150,7 @@
       drawer.classList.add('is-open');
       drawer.setAttribute('aria-hidden', 'false');
       toggle.setAttribute('aria-expanded', 'true');
+      toggle.setAttribute('aria-label', 'Đóng menu điều hướng');
     };
 
     toggle.addEventListener('click', () => {
@@ -320,6 +322,8 @@
      ------------------------------------------------------------------------ */
   let revealObserver = null;
   let ambientObserver = null;
+  let revealListenersBound = false;
+  let revealFallbackTimer = null;
 
   function settleWillChange(el) {
     const clear = () => {
@@ -327,6 +331,56 @@
     };
     el.addEventListener('transitionend', clear, { once: true });
     window.setTimeout(clear, 750);
+  }
+
+  function revealElement(el) {
+    if (!el || el.classList.contains('is-visible')) return;
+    el.classList.add('is-visible');
+    settleWillChange(el);
+    if (revealObserver) {
+      try {
+        revealObserver.unobserve(el);
+      } catch (_) {}
+    }
+  }
+
+  function revealVisibleInViewport() {
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    document
+      .querySelectorAll('[data-reveal]:not(.is-visible), .hd-reveal:not(.is-visible), .hd-split-words:not(.is-visible)')
+      .forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= vh + 220) {
+          revealElement(el);
+        }
+      });
+  }
+
+  function ensureRevealFallbacks() {
+    if (!revealListenersBound) {
+      revealListenersBound = true;
+      let tick = false;
+      const onScrollOrResize = () => {
+        if (tick) return;
+        tick = true;
+        requestAnimationFrame(() => {
+          tick = false;
+          revealVisibleInViewport();
+        });
+      };
+      window.addEventListener('scroll', onScrollOrResize, { passive: true });
+      window.addEventListener('resize', onScrollOrResize, { passive: true });
+      window.addEventListener('load', revealVisibleInViewport, { once: true });
+    }
+
+    if (revealFallbackTimer) {
+      window.clearTimeout(revealFallbackTimer);
+    }
+    revealFallbackTimer = window.setTimeout(() => {
+      document
+        .querySelectorAll('[data-reveal]:not(.is-visible), .hd-reveal:not(.is-visible), .hd-split-words:not(.is-visible)')
+        .forEach(revealElement);
+    }, 1800);
   }
 
   function observeMotionScope(scope = document) {
@@ -356,30 +410,29 @@
             (entries) => {
               entries.forEach((entry) => {
                 if (entry.isIntersecting) {
-                  entry.target.classList.add('is-visible');
-                  settleWillChange(entry.target);
-                  revealObserver.unobserve(entry.target);
+                  revealElement(entry.target);
                 }
               });
             },
             {
-              threshold: 0.12,
-              rootMargin: '0px 0px 40px 0px'
+              threshold: 0.01,
+              rootMargin: '0px 0px 320px 0px'
             }
           );
         }
 
-        const vh = window.innerHeight || document.documentElement.clientHeight;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 800;
         revealTargets.forEach((el) => {
           if (el.classList.contains('is-visible')) return;
           const rect = el.getBoundingClientRect();
-          if (rect.top < vh + 30) {
-            el.classList.add('is-visible');
-            settleWillChange(el);
+          if (rect.top <= vh + 220) {
+            revealElement(el);
           } else {
             revealObserver.observe(el);
           }
         });
+
+        ensureRevealFallbacks();
       }
     }
 

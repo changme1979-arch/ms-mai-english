@@ -5,6 +5,144 @@
   const COURSE_PROGRESS_CACHE_KEY = 'ms_mai_course_progress_v1';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
 
+  const TEACHER_STUDIO_SCRIPTS = [
+    '/js/parser.js',
+    '/js/exam-studio.js',
+    '/js/accounts-studio.js',
+    '/js/public-html-studio.js',
+  ];
+  const DOCX_LIB_SCRIPTS = [
+    'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',
+    'https://unpkg.com/docx-preview@0.3.3/dist/docx-preview.min.js',
+    'https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js',
+  ];
+  const _scriptLoadCache = new Map();
+  let _teacherStudiosPromise = null;
+  let _docxLibsPromise = null;
+
+  function loadScriptOnce(src) {
+    if (_scriptLoadCache.has(src)) return _scriptLoadCache.get(src);
+    const p = new Promise((resolve, reject) => {
+      const existing = Array.from(document.scripts || []).find(
+        (s) => s.getAttribute('src') === src || s.src === src
+      );
+      if (existing && existing.dataset.loaded === '1') {
+        resolve();
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      script.onload = () => {
+        script.dataset.loaded = '1';
+        resolve();
+      };
+      script.onerror = () => {
+        _scriptLoadCache.delete(src);
+        script.remove();
+        reject(new Error(`Không thể tải tệp hỗ trợ: ${src}`));
+      };
+      document.head.appendChild(script);
+    });
+    _scriptLoadCache.set(src, p);
+    return p;
+  }
+
+  function areTeacherStudiosLoaded() {
+    return Boolean(
+      global.MS_MAI_PARSER &&
+        global.MS_MAI_EXAM_STUDIO &&
+        global.MS_MAI_ACCOUNTS_STUDIO &&
+        global.MS_MAI_PUBLIC_HTML_STUDIO
+    );
+  }
+
+  function syncTeacherStudioInitialStates() {
+    if (!appState.examStudio && global.MS_MAI_EXAM_STUDIO) {
+      appState.examStudio = global.MS_MAI_EXAM_STUDIO.createInitialState();
+    }
+    if (!appState.accountsStudio && global.MS_MAI_ACCOUNTS_STUDIO) {
+      appState.accountsStudio = global.MS_MAI_ACCOUNTS_STUDIO.createInitialState();
+    }
+    if (!appState.publicHtmlStudio && global.MS_MAI_PUBLIC_HTML_STUDIO) {
+      appState.publicHtmlStudio = global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState();
+    }
+  }
+
+  async function ensureTeacherStudiosLoaded() {
+    if (!appState.sessionToken || appState.currentUser?.role !== 'teacher') {
+      return false;
+    }
+    if (areTeacherStudiosLoaded()) {
+      syncTeacherStudioInitialStates();
+      return true;
+    }
+    if (!_teacherStudiosPromise) {
+      _teacherStudiosPromise = Promise.all(TEACHER_STUDIO_SCRIPTS.map((src) => loadScriptOnce(src)))
+        .then(() => {
+          syncTeacherStudioInitialStates();
+          return true;
+        })
+        .catch((err) => {
+          _teacherStudiosPromise = null;
+          throw err;
+        });
+    }
+    return _teacherStudiosPromise;
+  }
+
+  async function ensureDocxLibsLoaded() {
+    if (global.JSZip && global.docx && global.mammoth) {
+      return true;
+    }
+    if (!_docxLibsPromise) {
+      _docxLibsPromise = Promise.all(DOCX_LIB_SCRIPTS.map((src) => loadScriptOnce(src)))
+        .then(() => true)
+        .catch((err) => {
+          _docxLibsPromise = null;
+          throw err;
+        });
+    }
+    return _docxLibsPromise;
+  }
+
+  let inMemoryConsentDeclined = false;
+  let inMemoryUserSettings = null;
+  let inMemoryThemePrefs = null;
+  const inMemoryCourseProgressMap = {};
+  const inMemoryHtmlAppStorageMap = {};
+  const inMemoryReminderReadMap = {};
+
+  function isStorageConsentDeclined() {
+    if (inMemoryConsentDeclined) return true;
+    try {
+      if (/(?:^|;\s*)ms_mai_cookie_consent=declined(?:;|$)/.test(document.cookie || '')) return true;
+      if (sessionStorage.getItem('ms_mai_cookie_consent') === 'declined') return true;
+      if (localStorage.getItem('ms_mai_cookie_consent') === 'declined') return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function clearPersistentPreferenceStorage() {
+    try {
+      [
+        USER_SETTINGS_KEY,
+        THEME_STORAGE_KEY,
+        COURSE_PROGRESS_CACHE_KEY,
+        SESSION_KEY,
+        'ms_mai_cookie_consent',
+      ].forEach((k) => localStorage.removeItem(k));
+      const prefixed = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('ms_mai_exam_reminders_read_v1:') || k.startsWith('ms_mai_html_app_v1:'))) {
+          prefixed.push(k);
+        }
+      }
+      prefixed.forEach((k) => localStorage.removeItem(k));
+    } catch (_) {}
+  }
+
   const TTS_RATE_CHOICES = [0.6, 0.8, 1.0, 1.3, 1.6];
 
   function normalizeTtsRate(val) {
@@ -42,6 +180,9 @@
   };
 
   function readUserSettings() {
+    if (isStorageConsentDeclined()) {
+      return { ...DEFAULT_USER_SETTINGS, ...(inMemoryUserSettings || {}) };
+    }
     try {
       const raw = localStorage.getItem(USER_SETTINGS_KEY);
       if (!raw) return { ...DEFAULT_USER_SETTINGS };
@@ -76,9 +217,12 @@
 
   function writeUserSettings(patch = {}) {
     const next = { ...readUserSettings(), ...patch };
-    try {
-      localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(next));
-    } catch (_) {}
+    inMemoryUserSettings = next;
+    if (!isStorageConsentDeclined()) {
+      try {
+        localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(next));
+      } catch (_) {}
+    }
     return applyUserSettingsToDom(next);
   }
 
@@ -114,8 +258,8 @@
     },
     {
       id: 'emerald',
-      name: 'Xanh Lá (Ngọc Lục)',
-      subtitle: 'Sắc xanh lá dịu mắt với nền đồi cỏ mây xanh, dễ đọc & thư thái.',
+      name: 'Ngọc Lục Bảo',
+      subtitle: 'Sắc ngọc lục bảo dịu mắt với nền đồi cỏ mây xanh, dễ đọc & thư thái.',
       railGrad: 'linear-gradient(180deg, #0D351E 0%, #15803D 100%)',
       primary: '#15803D',
       soft: '#D5ECDD',
@@ -123,8 +267,8 @@
     },
     {
       id: 'crimson',
-      name: 'Đỏ Hồng Ngọc',
-      subtitle: 'Sắc đỏ học thuật ấm áp, nổi bật & truyền cảm hứng.',
+      name: 'Hồng Ngọc',
+      subtitle: 'Sắc đỏ hồng ngọc học thuật ấm áp, nổi bật & truyền cảm hứng.',
       railGrad: 'linear-gradient(180deg, #5C0E18 0%, #9E1B2A 100%)',
       primary: '#B41625',
       soft: '#FCE8EC',
@@ -373,7 +517,7 @@
 
   // --- SVG Icon Library ---
   const ICONS = {
-    logoBook: `<img src="/assets/logo-mai.png" alt="Nơi Học Tiếng Anh Mai" class="w-full h-full object-contain" />`,
+    logoBook: `<img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="w-full h-full object-contain" />`,
     login: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"/></svg>`,
     home: `<svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M11.47 3.84a.75.75 0 0 1 1.06 0l8.69 8.69a.75.75 0 1 0 1.06-1.06l-8.689-8.69a2.25 2.25 0 0 0-3.182 0l-8.69 8.69a.75.75 0 0 0 1.061 1.06l8.69-8.69Z"/><path d="m12 5.432 8.159 8.159c.03.03.06.058.091.086v6.198c0 1.035-.84 1.875-1.875 1.875H15a.75.75 0 0 1-.75-.75v-4.5a.75.75 0 0 0-.75-.75h-3a.75.75 0 0 0-.75.75V21a.75.75 0 0 1-.75.75H5.625a1.875 1.875 0 0 1-1.875-1.875v-6.198a2.29 2.29 0 0 0 .091-.086L12 5.432Z"/></svg>`,
     doc: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-5 h-5 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/></svg>`,
@@ -812,6 +956,17 @@
   }
 
   function readThemePrefs() {
+    if (isStorageConsentDeclined()) {
+      return inMemoryThemePrefs
+        ? {
+            activeFallback: isValidThemeId(inMemoryThemePrefs.activeFallback)
+              ? inMemoryThemePrefs.activeFallback
+              : 'cobalt',
+            byUser: { ...(inMemoryThemePrefs.byUser || {}) },
+            userChosen: Boolean(inMemoryThemePrefs.userChosen),
+          }
+        : { activeFallback: 'cobalt', byUser: {}, userChosen: false };
+    }
     try {
       const raw = localStorage.getItem(THEME_STORAGE_KEY);
       if (!raw) return { activeFallback: 'cobalt', byUser: {}, userChosen: false };
@@ -832,6 +987,12 @@
   }
 
   function writeThemePrefs(prefs) {
+    inMemoryThemePrefs = {
+      activeFallback: isValidThemeId(prefs?.activeFallback) ? prefs.activeFallback : 'cobalt',
+      byUser: { ...(prefs?.byUser || {}) },
+      userChosen: Boolean(prefs?.userChosen),
+    };
+    if (isStorageConsentDeclined()) return;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(prefs));
     } catch (_) {}
@@ -1008,6 +1169,7 @@
   function normalizeSettingsSection(section, isTeacherOwner) {
     const mapped = SETTINGS_SECTION_ALIASES[section] || section;
     if (!Object.prototype.hasOwnProperty.call(SETTINGS_SECTION_TITLES, mapped)) return null;
+    if (!appState.currentUser && (mapped === 'account' || mapped === 'exam')) return 'appearance';
     if (mapped === 'classinfo' && !(isTeacherOwner && appState.data)) return 'data';
     return mapped;
   }
@@ -1046,7 +1208,7 @@
     const heroBgMode = rawBgMode === 'campus' ? 'campus' : 'gate';
     const isCampus = heroBgMode === 'campus';
     const activeThemeObj = THEME_OPTIONS.find((t) => t.id === activeTheme) || THEME_OPTIONS[0];
-    const shortThemeMap = { cobalt: 'Cobalt', emerald: 'Xanh Lá', crimson: 'Hồng Ngọc' };
+    const shortThemeMap = { cobalt: 'Xanh Đại Dương', emerald: 'Ngọc Lục Bảo', crimson: 'Hồng Ngọc' };
     const colorModeLabel = userSettings.colorMode === 'dark' ? 'Tối' : 'Sáng';
     const themeShortLabel = shortThemeMap[activeTheme] || activeThemeObj.name;
     const fontScaleLabel =
@@ -1275,10 +1437,12 @@
           <button type="button" data-set-tts-accent="en-GB" class="settings-pill-btn ${
             userSettings.ttsAccent === 'en-GB' ? 'is-active' : ''
           }">Anh - Anh</button>
-          <button type="button" id="btn-test-tts" class="settings-pill-btn settings-pill-action" title="Nghe thử mẫu">
-            ${ICONS.play} <span>Nghe thử</span>
-          </button>
-          <button type="button" id="btn-stop-test-tts" class="settings-pill-btn" title="Dừng đọc">Dừng</button>
+          <div class="settings-tts-actions">
+            <button type="button" id="btn-test-tts" class="settings-pill-btn settings-pill-action" title="Nghe thử mẫu">
+              ${ICONS.play} <span>Nghe thử</span>
+            </button>
+            <button type="button" id="btn-stop-test-tts" class="settings-pill-btn" title="Dừng đọc">Dừng</button>
+          </div>
         </div>
       `,
     });
@@ -1354,12 +1518,14 @@
   }
 
   function renderSyncNowRow(metaExtra = '') {
+    const hasSession = Boolean(appState.sessionToken);
     return renderSettingsOptionRow({
       label: 'Đồng bộ dữ liệu máy chủ',
+      desc: hasSession ? '' : 'Cần đăng nhập tài khoản lớp học để đồng bộ đám mây.',
       metaExtra,
       controlHtml: `
         <button type="button" id="btn-settings-sync-now" class="settings-pill-btn" ${
-          !appState.sessionToken ? 'disabled' : ''
+          !hasSession ? 'disabled' : ''
         }>
           Đồng bộ ngay
         </button>
@@ -1396,7 +1562,7 @@
       <div class="settings-detail-stack">
         <div class="settings-group-card">
           ${renderFontScaleRow(ctx)}
-          ${renderSidebarDefaultRow(ctx)}
+          ${ctx.currentUser ? renderSidebarDefaultRow(ctx) : ''}
           ${renderWorkspaceBgToggleRow(ctx.userSettings)}
           ${renderReducedMotionRow(ctx)}
         </div>
@@ -1666,7 +1832,7 @@
         <div class="settings-group-card">
           ${renderSettingsOptionRow({
             label: 'Đổi màu &amp; Chế độ nền',
-            desc: 'Chuyển Nền sáng / Nền tối và chọn gam màu Cobalt, Ngọc Lục Bảo hoặc Hồng Ngọc dịu mắt.',
+            desc: 'Chuyển Nền sáng / Nền tối và chọn gam màu Xanh Đại Dương, Ngọc Lục Bảo hoặc Hồng Ngọc dịu mắt.',
           })}
           ${renderSettingsOptionRow({
             label: 'Luyện nghe &amp; Phòng thi',
@@ -1674,7 +1840,7 @@
           })}
           ${renderSettingsOptionRow({
             label: 'Hỗ trợ tài khoản lớp học',
-            desc: 'Khi cần thêm email vào lớp, xin mã tham gia hoặc đổi thông tin học sinh, hãy nhắn trực tiếp Cô Mai Huỳnh để được hỗ trợ.',
+            desc: 'Khi cần thêm email vào lớp, xin mã tham gia hoặc đổi thông tin học sinh, hãy nhắn trực tiếp Cô Mai Huỳnh qua email <a href="mailto:huynhmai.edu@gmail.com" class="font-bold underline" style="color: var(--color-accent);">huynhmai.edu@gmail.com</a> để được hỗ trợ.',
           })}
         </div>
 
@@ -1695,8 +1861,8 @@
             <p class="settings-legal-meta">Cập nhật lần cuối: 22/11/2026 · Áp dụng cho trang web <b>msmaihuynhenglish.com</b>.</p>
             <p><b>1. Thông tin cần thiết cho việc học:</b> Trang web chỉ lưu các thông tin cơ bản để nhận diện học sinh trong lớp Tiếng Anh Cô Mai Huỳnh, gồm: họ tên, lớp học, địa chỉ email Google dùng để vào lớp, ảnh đại diện (nếu em tự chọn), điểm số bài làm và tiến độ học tập.</p>
             <p><b>2. Bảo mật &amp; Quyền riêng tư:</b> Toàn bộ kết quả học tập được lưu trữ an toàn và phân quyền rõ ràng theo vai trò Giáo viên / Học sinh. Chỉ cô Mai và chính em mới xem được thông tin, bài làm của em.</p>
-            <p><b>3. Ghi nhớ tùy chọn trên máy:</b> Trang web chỉ ghi nhớ lựa chọn đồng ý cookie cùng một số cài đặt cá nhân như giao diện Sáng/Tối, cỡ chữ và tốc độ đọc bài nghe để em không phải chọn lại mỗi lần mở trang.</p>
-            <p><b>4. Quyền của học sinh &amp; phụ huynh:</b> Học sinh và phụ huynh có thể liên hệ trực tiếp Cô Mai Huỳnh bất cứ lúc nào để kiểm tra, chỉnh sửa hoặc xóa thông tin học tập của mình.</p>
+            <p><b>3. Ghi nhớ tùy chọn trên máy:</b> Nếu em chọn <b>Chấp nhận</b> cookie/bộ nhớ trình duyệt, trang web sẽ lưu cài đặt giao diện (Sáng/Tối, gam màu, cỡ chữ) và tốc độ đọc trên máy. Nếu em chọn <b>Từ chối</b>, các tùy chọn này chỉ giữ tạm thời trong phiên hiện tại và không ghi vào <code>localStorage</code>.</p>
+            <p><b>4. Quyền của học sinh &amp; phụ huynh:</b> Học sinh và phụ huynh có thể liên hệ trực tiếp Cô Mai Huỳnh qua email <a href="mailto:huynhmai.edu@gmail.com" class="font-bold underline" style="color: var(--color-accent);">huynhmai.edu@gmail.com</a> bất cứ lúc nào để kiểm tra, chỉnh sửa hoặc xóa thông tin học tập của mình.</p>
           </div>
         </div>
 
@@ -1726,7 +1892,7 @@
         id: 'theme',
         section: 'appearance',
         sectionLabel: SETTINGS_SECTION_TITLES.appearance,
-        keywords: 'gam mau chu dao theme cobalt emerald crimson xanh dai duong xanh la ngoc luc bao do hong ngoc',
+        keywords: 'gam mau chu dao theme cobalt emerald crimson xanh dai duong ngoc luc bao hong ngoc',
         visible: true,
         render: (c) => renderThemeRow(c),
       },
@@ -1743,7 +1909,7 @@
         section: 'display',
         sectionLabel: SETTINGS_SECTION_TITLES.display,
         keywords: 'thanh menu trai sidebar thu gon mo rong bo cuc',
-        visible: true,
+        visible: Boolean(ctx.currentUser),
         render: (c) => renderSidebarDefaultRow(c),
       },
       {
@@ -1783,7 +1949,7 @@
         section: 'exam',
         sectionLabel: SETTINGS_SECTION_TITLES.exam,
         keywords: 'tu chuyen cau khi chon dap an phong thi trac nghiem luyen de auto advance',
-        visible: true,
+        visible: Boolean(ctx.currentUser),
         render: (c) => renderExamAutoAdvanceRow(c),
       },
       {
@@ -1791,7 +1957,7 @@
         section: 'exam',
         sectionLabel: SETTINGS_SECTION_TITLES.exam,
         keywords: 'xac nhan neu con cau bo trong nop bai phong thi canh bao',
-        visible: true,
+        visible: Boolean(ctx.currentUser),
         render: (c) => renderExamConfirmSubmitRow(c),
       },
       {
@@ -1800,7 +1966,7 @@
         sectionLabel: SETTINGS_SECTION_TITLES.account,
         keywords:
           'thong tin ca nhan anh dai dien avatar ho ten email ngay sinh gioi tinh tinh thanh pho so dien thoai facebook truong hoc gioi thieu ban than ho so mat khau password',
-        visible: true,
+        visible: Boolean(ctx.currentUser),
         render: () => `
           <button type="button" data-jump-section="account" class="settings-search-jump">
             <span class="settings-option-text">
@@ -1932,15 +2098,18 @@
     const accountRowSub = currentUser
       ? `${activeProfile?.name || accountName} · ${activeProfile?.email || accountSub}`
       : 'Chế độ Khách · Chưa đăng nhập';
-    const items = [
-      {
+    const items = [];
+    if (currentUser) {
+      items.push({
         id: 'account',
         title: 'Thông tin cá nhân',
         sub: accountRowSub,
         subClass: 'settings-row-sub-email',
         value: '',
         icon: avatarIconHtml,
-      },
+      });
+    }
+    items.push(
       {
         id: 'appearance',
         title: 'Giao diện & Màu sắc',
@@ -1961,15 +2130,17 @@
         sub: '',
         value: `${accentLabel} · ${formatTtsRateLabel(normalizeTtsRate(userSettings.ttsRate))}`,
         icon: ICONS.volume,
-      },
-      {
+      }
+    );
+    if (currentUser) {
+      items.push({
         id: 'exam',
         title: 'Phòng thi Trắc nghiệm',
         sub: '',
         value: examSummary,
         icon: ICONS.exam,
-      },
-    ];
+      });
+    }
 
     if (isTeacherOwner && appState.data) {
       items.push({
@@ -2197,9 +2368,7 @@
     if (gotoLoginBtn) {
       gotoLoginBtn.addEventListener('click', () => {
         closeModal();
-        appState.screen = 'login';
-        appState.loginError = '';
-        render();
+        goToLoginScreen();
       });
     }
 
@@ -2468,9 +2637,7 @@
     detailPane.querySelectorAll('[data-settings-goto-login]').forEach((btn) => {
       btn.addEventListener('click', () => {
         closeModal();
-        appState.screen = 'login';
-        appState.loginError = '';
-        render();
+        goToLoginScreen();
       });
     });
 
@@ -3013,8 +3180,9 @@
   function openSettingsModal(initialSection = null, opts = {}) {
     const isTeacherOwner = isTeacherOwnerMode();
     const isInternalReopen = Boolean(opts && opts.preserveUi);
+    const wantsMenuOverview = !initialSection || initialSection === 'menu' || initialSection === '1';
 
-    if (initialSection) {
+    if (!wantsMenuOverview) {
       const mapped = normalizeSettingsSection(initialSection, isTeacherOwner);
       if (mapped) appState.settingsSection = mapped;
     } else if (!normalizeSettingsSection(appState.settingsSection, isTeacherOwner)) {
@@ -3030,7 +3198,7 @@
       if (opts && (opts.mobileView === 'list' || opts.mobileView === 'detail')) {
         appState.settingsMobileView = opts.mobileView;
       } else {
-        appState.settingsMobileView = initialSection ? 'detail' : 'list';
+        appState.settingsMobileView = wantsMenuOverview ? 'list' : 'detail';
       }
       if (!(opts && opts.preserveSearch)) {
         appState.settingsSearch = '';
@@ -3439,6 +3607,14 @@
       return false;
     }
 
+    if (json.user.role === 'teacher') {
+      try {
+        await ensureTeacherStudiosLoaded();
+      } catch (err) {
+        showToast(err?.message || 'Không thể tải công cụ quản trị giáo viên.', 'error');
+      }
+    }
+
     appState.screen = json.user.role === 'teacher' ? 'teacher' : 'student';
     appState.studentTab = 'home';
     appState.teacherTab = 'students';
@@ -3456,6 +3632,7 @@
     appState.dailyQuizBonusXp = 0;
     syncAndApplyUserTheme();
     persistSession();
+    syncPortalHistory(appState.screen, { push: false });
     const handledDeepLink = tryHandlePendingExamDeepLink();
     if (!handledDeepLink) {
       render();
@@ -4372,6 +4549,11 @@
   }
 
   function readCourseProgressCacheMap(userKey) {
+    if (isStorageConsentDeclined()) {
+      return inMemoryCourseProgressMap[userKey] && typeof inMemoryCourseProgressMap[userKey] === 'object'
+        ? inMemoryCourseProgressMap[userKey]
+        : {};
+    }
     try {
       const raw = localStorage.getItem(COURSE_PROGRESS_CACHE_KEY);
       if (!raw) return {};
@@ -4383,10 +4565,13 @@
   }
 
   function writeCourseProgressCacheMap(userKey, progressMap) {
+    const clean = progressMap && typeof progressMap === 'object' ? progressMap : {};
+    inMemoryCourseProgressMap[userKey] = clean;
+    if (isStorageConsentDeclined()) return;
     try {
       const raw = localStorage.getItem(COURSE_PROGRESS_CACHE_KEY);
       const all = raw ? JSON.parse(raw) || {} : {};
-      all[userKey] = progressMap && typeof progressMap === 'object' ? progressMap : {};
+      all[userKey] = clean;
       localStorage.setItem(COURSE_PROGRESS_CACHE_KEY, JSON.stringify(all));
     } catch (_) {}
   }
@@ -4762,7 +4947,7 @@
   }
 
   const COURSE_COVER_GRADIENTS = [
-    { key: 'from-rose-600 to-red-700', label: 'Đỏ Hồng Ngọc', css: 'linear-gradient(135deg, #E11D48, #9F1239)' },
+    { key: 'from-rose-600 to-red-700', label: 'Hồng Ngọc', css: 'linear-gradient(135deg, #E11D48, #9F1239)' },
     { key: 'from-blue-600 to-indigo-700', label: 'Xanh Đại Dương', css: 'linear-gradient(135deg, #2563EB, #1E40AF)' },
     { key: 'from-emerald-600 to-teal-700', label: 'Xanh Ngọc Lục', css: 'linear-gradient(135deg, #059669, #0F766E)' },
     { key: 'from-amber-500 to-orange-600', label: 'Vàng Hổ Phách', css: 'linear-gradient(135deg, #F59E0B, #EA580C)' },
@@ -6331,6 +6516,7 @@
       if (!viewer) return;
       (async () => {
         try {
+          await ensureDocxLibsLoaded();
           const resp = await fetch(fUrl);
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           const arrayBuffer = await resp.arrayBuffer();
@@ -6851,6 +7037,7 @@
   }
 
   async function unpackHtmlAppZip(file) {
+    await ensureDocxLibsLoaded();
     if (!global.JSZip) {
       throw new Error('Thư viện giải nén JSZip chưa sẵn sàng. Vui lòng tải lại trang.');
     }
@@ -7107,8 +7294,12 @@
   }
 
   function readHtmlAppStorage(matId, studentCode) {
+    const storageKey = getHtmlAppStorageKey(matId, studentCode);
+    if (isStorageConsentDeclined()) {
+      return inMemoryHtmlAppStorageMap[storageKey] ? { ...inMemoryHtmlAppStorageMap[storageKey] } : {};
+    }
     try {
-      const raw = localStorage.getItem(getHtmlAppStorageKey(matId, studentCode));
+      const raw = localStorage.getItem(storageKey);
       if (!raw) return {};
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -7137,10 +7328,13 @@
       clean[k] = v;
       approxBytes += entryCost;
     }
+    const storageKey = getHtmlAppStorageKey(matId, studentCode);
+    inMemoryHtmlAppStorageMap[storageKey] = clean;
+    if (isStorageConsentDeclined()) return;
     try {
       const serialized = JSON.stringify(clean);
       if (serialized.length <= HTML_APP_STORAGE_CAP_BYTES) {
-        localStorage.setItem(getHtmlAppStorageKey(matId, studentCode), serialized);
+        localStorage.setItem(storageKey, serialized);
       }
     } catch (_) {}
   }
@@ -7413,6 +7607,9 @@
 
   function getReadExamReminderIds() {
     const code = String(appState.currentUser?.code || 'GUEST').trim().toUpperCase();
+    if (isStorageConsentDeclined()) {
+      return inMemoryReminderReadMap[code] ? new Set(inMemoryReminderReadMap[code]) : new Set();
+    }
     try {
       const raw = localStorage.getItem(`${EXAM_REMINDER_READ_PREFIX}${code}`);
       if (!raw) return new Set();
@@ -7428,8 +7625,11 @@
     const code = String(appState.currentUser?.code || 'GUEST').trim().toUpperCase();
     const set = getReadExamReminderIds();
     set.add(String(reminderId));
+    const arr = Array.from(set).slice(-200);
+    inMemoryReminderReadMap[code] = arr;
+    if (isStorageConsentDeclined()) return;
     try {
-      localStorage.setItem(`${EXAM_REMINDER_READ_PREFIX}${code}`, JSON.stringify(Array.from(set).slice(-200)));
+      localStorage.setItem(`${EXAM_REMINDER_READ_PREFIX}${code}`, JSON.stringify(arr));
     } catch (_) {}
   }
 
@@ -7678,39 +7878,36 @@
     scrollTopInstant();
   }
 
-  // --- Shared Brand Lockup, Rotating Stamp & Footer ---
+  // --- Shared Brand Lockup, Seal Badge & Footer ---
   function renderBrandLockup(opts = {}) {
     const compactExam = Boolean(opts && opts.compactExam);
     return `
       <button type="button" id="brand-home-btn" class="brand-lockup-btn ${
         compactExam ? 'hidden sm:flex' : 'flex'
-      } items-center gap-2 sm:gap-2.5 text-left cursor-pointer group min-w-0 shrink">
-        <img src="/assets/logo-mai.png" alt="Nơi Học Tiếng Anh Mai" class="brand-logo-img ${
+      } items-center gap-2 sm:gap-2.5 text-left cursor-pointer group min-w-0 shrink" aria-label="Ms. Mai Huynh English — Trang chủ cổng lớp học">
+        <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="brand-logo-img ${
           compactExam ? 'hidden sm:block ' : ''
         }group-hover:scale-105 shrink-0" />
         <span class="hidden sm:block leading-tight truncate">
-          <span class="block text-sm font-extrabold text-ink-navy font-display tracking-tight truncate">Ms. Mai Huynh</span>
-          <span class="block text-xs font-bold text-ink-muted truncate">Nơi Học Tiếng Anh</span>
+          <span class="block text-sm font-extrabold text-ink-navy font-display tracking-tight truncate">Ms. Mai Huynh English</span>
+          <span class="block text-xs font-bold text-ink-muted truncate">Lớp học Cô Mai Huỳnh</span>
         </span>
       </button>
     `;
   }
 
-  function renderStampBadge(suffix = 'hero', compact = false) {
-    const pathId = `stamp-ring-${suffix}`;
+  function renderStampBadge() {
     return `
-      <div class="hero-stamp-badge ${compact ? 'scale-90' : ''}" aria-hidden="true">
-        <svg viewBox="0 0 120 120" class="w-full h-full">
-          <defs>
-            <path id="${pathId}" d="M 60, 60 m -42, 0 a 42,42 0 1,1 84,0 a 42,42 0 1,1 -84,0" />
-          </defs>
-          <circle cx="60" cy="60" r="54" fill="var(--color-paper-2)" stroke="var(--color-accent)" stroke-width="2" />
-          <text fill="var(--color-accent)" font-size="10.2" font-weight="800" letter-spacing="2.4">
-            <textPath href="#${pathId}" startOffset="0%">CÔ MAI ENGLISH • THPT 10-11-12 • </textPath>
-          </text>
-          <circle cx="60" cy="60" r="18" fill="var(--color-primary)" />
-          <path d="M54 60l4 4 8-8" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+      <div class="hero-stamp-badge" aria-hidden="true">
+        <span class="hero-stamp-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </span>
+        <span class="hero-stamp-copy">
+          <span class="hero-stamp-title">CÔ MAI ENGLISH</span>
+          <span class="hero-stamp-sub">THPT 10 · 11 · 12</span>
+        </span>
       </div>
     `;
   }
@@ -7826,8 +8023,8 @@
 
   function renderOutsideThemePickerHtml(activeThemeId) {
     const items = [
-      { id: 'cobalt', label: 'Đại Dương', dot: '#155E94' },
-      { id: 'emerald', label: 'Xanh Lá', dot: '#15803D' },
+      { id: 'cobalt', label: 'Xanh Đại Dương', dot: '#155E94' },
+      { id: 'emerald', label: 'Ngọc Lục Bảo', dot: '#15803D' },
       { id: 'crimson', label: 'Hồng Ngọc', dot: '#B41625' },
     ];
     return `
@@ -7861,11 +8058,11 @@
           ${renderBrandLockup()}
           <span class="welcome-nav-divider" aria-hidden="true"></span>
           <div class="welcome-nav-actions">
-            <a href="/" class="welcome-nav-settings-btn welcome-nav-home-btn" title="Về trang chủ Góc học mở" aria-label="Về trang chủ">
+            <a href="/" class="welcome-nav-settings-btn welcome-nav-home-btn" title="Về trang chủ Ms. Mai Huynh English" aria-label="Về trang chủ">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.8V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.8"/></svg>
               <span>Trang chủ</span>
             </a>
-            <button type="button" data-open-settings="appearance" class="welcome-nav-settings-btn cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">
+            <button type="button" data-open-settings="menu" class="welcome-nav-settings-btn cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">
               ${ICONS.settings}
               <span>Cài đặt</span>
             </button>
@@ -7953,7 +8150,7 @@
       `;
 
       return `
-        <img src="/assets/logo-mai.png" alt="Nơi Học Tiếng Anh Mai" class="glogin-logo is-compact" />
+        <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="glogin-logo is-compact" />
         <h1 class="glogin-title">Tham gia lớp học cô Mai</h1>
         <p class="glogin-sub">Nhập mã lớp và họ tên thật để cô Mai nhận ra và duyệt em vào lớp.</p>
 
@@ -8079,7 +8276,7 @@
       : '';
 
     return `
-      <img src="/assets/logo-mai.png" alt="Nơi Học Tiếng Anh Mai" class="glogin-logo" />
+      <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="glogin-logo" />
       <h1 class="glogin-title">Đăng nhập lớp học</h1>
       <p class="glogin-sub">
         Dùng tài khoản Google mà cô Mai đã đăng ký cho&nbsp;em.
@@ -8117,12 +8314,12 @@
     return `
       <div class="glogin-page">
         <header class="glogin-topbar">
-          <button type="button" id="btn-back-welcome" class="glogin-back-pill cursor-pointer">
-            ${ICONS.home}
-            <span>Trang chủ</span>
+          <button type="button" id="btn-back-welcome" class="glogin-back-pill cursor-pointer" aria-label="Quay lại trang chào cổng lớp học" title="Quay lại">
+            ${ICONS.backArrow}
+            <span>Quay lại</span>
           </button>
           <div class="glogin-topbar-actions">
-            <button type="button" data-open-settings="appearance" class="glogin-settings-pill cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">
+            <button type="button" data-open-settings="menu" class="glogin-settings-pill cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">
               ${ICONS.settings}
               <span>Cài đặt</span>
             </button>
@@ -8240,11 +8437,11 @@
         <aside class="side-rail ${expanded ? 'is-expanded' : ''}" aria-label="${role === 'teacher' ? 'Menu quản trị Cô Mai' : 'Menu chính học sinh'}">
           <div>
             <div class="rail-brand-row">
-              <button type="button" id="brand-home-btn" class="rail-brand-btn" title="Ms. Mai Huynh English" aria-label="Ms. Mai Huynh English">
+              <button type="button" id="brand-home-btn" class="rail-brand-btn" title="Ms. Mai Huynh English" aria-label="Ms. Mai Huynh English — Trang chủ cổng lớp học">
                 <span class="rail-logo-tile">${ICONS.logoBook}</span>
                 <span class="rail-label text-left leading-tight">
-                  <span class="block text-sm font-extrabold font-display">Ms. Mai</span>
-                  <span class="block text-xs font-semibold" style="color: var(--color-rail-subtext);">English Class</span>
+                  <span class="block text-sm font-extrabold font-display">Ms. Mai Huynh</span>
+                  <span class="block text-xs font-semibold" style="color: var(--color-rail-subtext);">English</span>
                 </span>
               </button>
             </div>
@@ -10388,7 +10585,7 @@
       return `
         <header id="exam-topbar" class="eresult-topbar">
           <div class="eresult-topbar-inner">
-            <button type="button" id="brand-home-btn" class="eresult-brand-btn" aria-label="Ms. Mai Huynh English - Về trang chủ">
+            <button type="button" id="brand-home-btn" class="eresult-brand-btn" aria-label="Ms. Mai Huynh English — Trang chủ cổng lớp học">
               <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="eresult-brand-logo" />
               <span class="eresult-brand-text">
                 <span class="eresult-brand-title">Ms. Mai Huynh</span>
@@ -13982,6 +14179,56 @@
     }, LOADER_SAFETY_TIMEOUT_MS);
   }
 
+  let pushedLoginHistory = false;
+
+  function syncPortalHistory(screen, { push = false } = {}) {
+    try {
+      if (!global.history || typeof global.history.pushState !== 'function') return;
+      const cur = global.history.state && typeof global.history.state === 'object' ? global.history.state : {};
+      const targetUrl = `${global.location.pathname || '/lop-hoc/'}${global.location.search || ''}`;
+      if (screen === 'login') {
+        if (cur.portalView === 'login') return;
+        if (push) {
+          global.history.pushState({ ...cur, portalView: 'login' }, '', targetUrl);
+          pushedLoginHistory = true;
+        } else {
+          global.history.replaceState({ ...cur, portalView: 'login' }, '', targetUrl);
+        }
+      } else {
+        const viewName = screen === 'welcome' ? 'welcome' : 'portal';
+        if (cur.portalView === viewName) return;
+        global.history.replaceState({ ...cur, portalView: viewName }, '', targetUrl);
+      }
+    } catch (_) {}
+  }
+
+  function goToLoginScreen() {
+    appState.screen = 'login';
+    appState.loginError = '';
+    appState.socialFlow = null;
+    syncPortalHistory('login', { push: true });
+    render();
+  }
+
+  function goToWelcomeScreen({ fromPopstate = false } = {}) {
+    closeModal();
+    appState.screen = 'welcome';
+    appState.loginError = '';
+    appState.socialFlow = null;
+    if (!fromPopstate && pushedLoginHistory && global.history.state?.portalView === 'login') {
+      pushedLoginHistory = false;
+      render();
+      try {
+        global.history.back();
+      } catch (_) {}
+      return;
+    }
+    if (!fromPopstate) {
+      syncPortalHistory('welcome', { push: false });
+    }
+    render();
+  }
+
   // --- Main Render & Event Wiring ---
   function render() {
     clearCountdownTimer();
@@ -14013,6 +14260,20 @@
     }
     if (appState.screen === 'exam' && !appState.activeExam) {
       appState.screen = appState.currentUser?.role === 'teacher' ? 'teacher' : 'student';
+    }
+
+    if (
+      appState.screen === 'teacher' &&
+      appState.currentUser?.role === 'teacher' &&
+      !areTeacherStudiosLoaded()
+    ) {
+      ensureTeacherStudiosLoaded()
+        .then((ok) => {
+          if (ok && appState.screen === 'teacher') render();
+        })
+        .catch((err) => {
+          showToast(err?.message || 'Không thể tải công cụ quản trị giáo viên.', 'error');
+        });
     }
 
     applyDomTheme(resolvePreferredTheme());
@@ -14050,6 +14311,14 @@
     bindGlobalButtonLoaderOnce();
     ensureGlobalDotsLoader();
     bindEvents();
+    if (
+      appState.screen === 'teacher' &&
+      appState.currentUser?.role === 'teacher' &&
+      ((appState.teacherTab === 'exams' && appState.examStudio?.view === 'wizard') ||
+        Boolean(document.getElementById('acc-excel-file-input')))
+    ) {
+      ensureDocxLibsLoaded().catch(() => {});
+    }
     startHomeCountdownTimer();
     if (
       prevTabKey &&
@@ -14071,9 +14340,7 @@
     document.querySelectorAll('#brand-home-btn, #mobile-brand-btn').forEach((brandBtn) => {
       brandBtn.onclick = () => {
         if (appState.screen === 'welcome' || appState.screen === 'login') {
-          appState.screen = 'welcome';
-          appState.loginError = '';
-          render();
+          goToWelcomeScreen();
         } else if (appState.screen === 'teacher') {
           appState.teacherTab = 'students';
           persistSession();
@@ -14097,7 +14364,7 @@
     document.querySelectorAll('[data-open-settings]').forEach((btn) => {
       btn.onclick = () => {
         const sec = btn.getAttribute('data-open-settings');
-        openSettingsModal(sec && sec !== '1' ? sec : null);
+        openSettingsModal(sec && sec !== '1' && sec !== 'menu' ? sec : null);
       };
     });
 
@@ -14158,10 +14425,7 @@
       const btn = document.getElementById(id);
       if (btn) {
         btn.onclick = () => {
-          appState.screen = 'login';
-          appState.loginError = '';
-          appState.socialFlow = null;
-          render();
+          goToLoginScreen();
         };
       }
     });
@@ -14170,10 +14434,7 @@
     const backWelcomeBtn = document.getElementById('btn-back-welcome');
     if (backWelcomeBtn) {
       backWelcomeBtn.onclick = () => {
-        appState.screen = 'welcome';
-        appState.loginError = '';
-        appState.socialFlow = null;
-        render();
+        goToWelcomeScreen();
       };
     }
 
@@ -16940,6 +17201,15 @@
   // --- Bootstrap ---
   async function bootApp() {
     installPageIntegrityAndTranslateGuard();
+    if (isStorageConsentDeclined()) {
+      inMemoryConsentDeclined = true;
+      inMemoryUserSettings = { ...DEFAULT_USER_SETTINGS };
+      inMemoryThemePrefs = { activeFallback: 'cobalt', byUser: {}, userChosen: false };
+      try {
+        sessionStorage.setItem('ms_mai_cookie_consent', 'declined');
+      } catch (_) {}
+      clearPersistentPreferenceStorage();
+    }
     applyUserSettingsToDom();
     applyDomTheme(resolvePreferredTheme());
 
@@ -17047,6 +17317,11 @@
         }
 
         if (appState.currentUser.role === 'teacher') {
+          try {
+            await ensureTeacherStudiosLoaded();
+          } catch (err) {
+            showToast(err?.message || 'Không thể tải công cụ quản trị giáo viên.', 'error');
+          }
           appState.screen = 'teacher';
           appState.courseJourneyCourseId = null;
           if (
@@ -17092,6 +17367,7 @@
           }
         }
         persistSession();
+        syncPortalHistory(appState.screen, { push: false });
         render();
         return;
       }
@@ -17102,12 +17378,17 @@
       appState.pendingExamDeepLink = initialDeepExamId;
       appState.screen = 'login';
     }
+    syncPortalHistory(appState.screen, { push: false });
     render();
   }
 
   function initCookieConsentBanner() {
     try {
-      if (document.cookie.includes('ms_mai_cookie_consent=') || localStorage.getItem('ms_mai_cookie_consent')) {
+      if (
+        document.cookie.includes('ms_mai_cookie_consent=') ||
+        localStorage.getItem('ms_mai_cookie_consent') ||
+        sessionStorage.getItem('ms_mai_cookie_consent')
+      ) {
         return;
       }
       if (document.getElementById('cookie-consent-banner')) return;
@@ -17118,7 +17399,7 @@
       banner.setAttribute('aria-label', 'Thông báo Cookie');
       banner.innerHTML = `
         <p class="cookie-consent-text">
-          Website sử dụng cookie và bộ nhớ trình duyệt để ghi nhớ đăng nhập, giao diện và trải nghiệm học tập của bạn. Xem
+          Website sử dụng bộ nhớ trình duyệt để lưu tùy chọn giao diện (Sáng/Tối, gam màu, cỡ chữ) và phiên học. Nếu chọn <b>Từ chối</b>, tùy chọn giao diện chỉ giữ tạm thời trong phiên này và không lưu vào <code>localStorage</code>. Xem
           <button type="button" data-legal-doc="privacy" class="legal-footer-link">Chính sách bảo mật</button>
           và
           <button type="button" data-legal-doc="terms" class="legal-footer-link">Điều khoản sử dụng</button>.
@@ -17130,10 +17411,29 @@
       `;
       document.body.appendChild(banner);
       const saveChoice = (val) => {
-        try {
-          document.cookie = `ms_mai_cookie_consent=${val}; path=/; max-age=15552000; SameSite=Lax`;
-          localStorage.setItem('ms_mai_cookie_consent', val);
-        } catch {}
+        if (val === 'declined') {
+          inMemoryUserSettings = { ...readUserSettings() };
+          inMemoryThemePrefs = { ...readThemePrefs() };
+          inMemoryConsentDeclined = true;
+          try {
+            document.cookie = 'ms_mai_cookie_consent=declined; path=/; SameSite=Lax';
+            sessionStorage.setItem('ms_mai_cookie_consent', 'declined');
+          } catch (_) {}
+          clearPersistentPreferenceStorage();
+        } else {
+          inMemoryConsentDeclined = false;
+          try {
+            document.cookie = 'ms_mai_cookie_consent=accepted; path=/; max-age=15552000; SameSite=Lax';
+            sessionStorage.removeItem('ms_mai_cookie_consent');
+            localStorage.setItem('ms_mai_cookie_consent', 'accepted');
+            if (inMemoryUserSettings) {
+              localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(inMemoryUserSettings));
+            }
+            if (inMemoryThemePrefs) {
+              localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(inMemoryThemePrefs));
+            }
+          } catch (_) {}
+        }
         banner.remove();
       };
       document.getElementById('btn-cookie-decline')?.addEventListener('click', () => saveChoice('declined'));
@@ -17150,7 +17450,7 @@
           <li><b>Bước 1 — Chọn đúng tài khoản Google:</b> Nhấn <b>Đăng nhập bằng Google</b> và chọn đúng địa chỉ Gmail mà cô Mai đã đăng ký cho em.</li>
           <li><b>Bước 2 — Nếu Gmail chưa có trong lớp:</b> Em có thể đổi sang tài khoản Google khác, hoặc nhập <b>Mã tham gia lớp</b> (VD: <code>12A1-K7M2Q9</code>) do cô Mai gửi để xin vào lớp.</li>
           <li><b>Bước 3 — Chờ cô duyệt:</b> Sau khi gửi mã tham gia, khi cô Mai duyệt xong em chỉ cần nhấn <b>Kiểm tra lại</b> là có thể vào học ngay.</li>
-          <li><b>Cần hỗ trợ thêm:</b> Em hãy nhắn trực tiếp cho cô Mai kèm địa chỉ Gmail để cô kiểm tra và thêm vào lớp nhé.</li>
+          <li><b>Cần hỗ trợ thêm:</b> Em hãy nhắn trực tiếp cho Cô Mai Huỳnh qua email <a href="mailto:huynhmai.edu@gmail.com" class="font-bold underline" style="color: var(--color-accent);">huynhmai.edu@gmail.com</a> kèm địa chỉ Gmail để cô kiểm tra và thêm vào lớp nhé.</li>
         </ul>
         <div class="pt-2 flex justify-end">
           <button type="button" id="btn-close-login-help" class="btn-cobalt px-5 py-2.5 min-h-[42px] rounded-xl text-sm font-bold cursor-pointer">
@@ -17172,8 +17472,8 @@
           <p class="settings-legal-meta">Cập nhật lần cuối: 22/11/2026 · Áp dụng cho trang web <b>msmaihuynhenglish.com</b>.</p>
           <p><b>1. Thông tin cần thiết cho việc học:</b> Trang web chỉ lưu các thông tin cơ bản để nhận diện học sinh trong lớp Tiếng Anh Cô Mai Huỳnh, gồm: họ tên, lớp học, địa chỉ email Google dùng để vào lớp, ảnh đại diện (nếu em tự chọn), điểm số bài làm và tiến độ học tập.</p>
           <p><b>2. Bảo mật &amp; Quyền riêng tư:</b> Toàn bộ kết quả học tập được lưu trữ an toàn và phân quyền rõ ràng theo vai trò Giáo viên / Học sinh. Chỉ cô Mai và chính em mới xem được thông tin, bài làm của em.</p>
-          <p><b>3. Ghi nhớ tùy chọn trên máy:</b> Trang web chỉ ghi nhớ lựa chọn đồng ý cookie cùng một số cài đặt cá nhân như giao diện Sáng/Tối, cỡ chữ và tốc độ đọc bài nghe để em không phải chọn lại mỗi lần mở trang.</p>
-          <p><b>4. Quyền của học sinh &amp; phụ huynh:</b> Học sinh và phụ huynh có thể liên hệ trực tiếp Cô Mai Huỳnh bất cứ lúc nào để kiểm tra, chỉnh sửa hoặc xóa thông tin học tập của mình.</p>
+          <p><b>3. Ghi nhớ tùy chọn trên máy:</b> Nếu em chọn <b>Chấp nhận</b> cookie/bộ nhớ trình duyệt, trang web sẽ lưu cài đặt giao diện (Sáng/Tối, gam màu, cỡ chữ) và tốc độ đọc trên máy. Nếu em chọn <b>Từ chối</b>, các tùy chọn này chỉ giữ tạm thời trong phiên hiện tại và không ghi vào <code>localStorage</code>.</p>
+          <p><b>4. Quyền của học sinh &amp; phụ huynh:</b> Học sinh và phụ huynh có thể liên hệ trực tiếp Cô Mai Huỳnh qua email <a href="mailto:huynhmai.edu@gmail.com" class="font-bold underline" style="color: var(--color-accent);">huynhmai.edu@gmail.com</a> bất cứ lúc nào để kiểm tra, chỉnh sửa hoặc xóa thông tin học tập của mình.</p>
         </div>`
       : `<div class="space-y-3 text-sm leading-relaxed text-ink-navy settings-legal-content">
           <p class="settings-legal-meta">Cập nhật lần cuối: 22/11/2026 · Áp dụng cho trang web <b>msmaihuynhenglish.com</b>.</p>
@@ -17183,6 +17483,21 @@
         </div>`;
     openModal(title, bodyHtml, 'max-w-2xl');
   }
+
+  global.addEventListener('popstate', (e) => {
+    const view = e?.state?.portalView;
+    if (!appState.currentUser) {
+      if (appState.screen === 'login' && view !== 'login') {
+        pushedLoginHistory = false;
+        goToWelcomeScreen({ fromPopstate: true });
+      } else if (appState.screen === 'welcome' && view === 'login') {
+        appState.screen = 'login';
+        appState.loginError = '';
+        appState.socialFlow = null;
+        render();
+      }
+    }
+  });
 
   document.addEventListener('click', (e) => {
     const helpBtn = e.target?.closest?.('[data-open-login-help], #btn-register-help');
