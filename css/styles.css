@@ -938,10 +938,10 @@ textarea:disabled {
 .hero-backdrop.hero-bus-bg {
   position: relative;
   background-color: #dbeeff;
-  background-image: url('../assets/hero-bus-day-desktop.jpg');
+  background-image: url('../assets/hero-bus-day-desktop.jpg?v=2');
   background-image: image-set(
-    url('../assets/hero-bus-day-desktop.webp') type('image/webp'),
-    url('../assets/hero-bus-day-desktop.jpg') type('image/jpeg')
+    url('../assets/hero-bus-day-desktop.webp?v=2') type('image/webp'),
+    url('../assets/hero-bus-day-desktop.jpg?v=2') type('image/jpeg')
   );
   background-size: cover;
   background-position: right center;
@@ -951,10 +951,10 @@ textarea:disabled {
 :root[data-color-mode="dark"] .hero-backdrop,
 :root[data-color-mode="dark"] .hero-backdrop.hero-bus-bg {
   background-color: #09172e;
-  background-image: url('../assets/hero-bus-night-desktop.jpg');
+  background-image: url('../assets/hero-bus-night-desktop.jpg?v=2');
   background-image: image-set(
-    url('../assets/hero-bus-night-desktop.webp') type('image/webp'),
-    url('../assets/hero-bus-night-desktop.jpg') type('image/jpeg')
+    url('../assets/hero-bus-night-desktop.webp?v=2') type('image/webp'),
+    url('../assets/hero-bus-night-desktop.jpg?v=2') type('image/jpeg')
   );
   background-size: cover;
   background-position: right center;
@@ -23955,10 +23955,10 @@ button.cstudio-class-pill {
 @media (max-width: 767px) {
   .hero-backdrop:not(.hero-gate-bg):not(.hero-campus-bg),
   .hero-backdrop.hero-bus-bg {
-    background-image: url('../assets/hero-bus-day-mobile.jpg');
+    background-image: url('../assets/hero-bus-day-mobile.jpg?v=2');
     background-image: image-set(
-      url('../assets/hero-bus-day-mobile.webp') type('image/webp'),
-      url('../assets/hero-bus-day-mobile.jpg') type('image/jpeg')
+      url('../assets/hero-bus-day-mobile.webp?v=2') type('image/webp'),
+      url('../assets/hero-bus-day-mobile.jpg?v=2') type('image/jpeg')
     );
     background-size: cover;
     background-position: center bottom;
@@ -23966,10 +23966,10 @@ button.cstudio-class-pill {
 
   :root[data-color-mode="dark"] .hero-backdrop:not(.hero-gate-bg):not(.hero-campus-bg),
   :root[data-color-mode="dark"] .hero-backdrop.hero-bus-bg {
-    background-image: url('../assets/hero-bus-night-mobile.jpg');
+    background-image: url('../assets/hero-bus-night-mobile.jpg?v=2');
     background-image: image-set(
-      url('../assets/hero-bus-night-mobile.webp') type('image/webp'),
-      url('../assets/hero-bus-night-mobile.jpg') type('image/jpeg')
+      url('../assets/hero-bus-night-mobile.webp?v=2') type('image/webp'),
+      url('../assets/hero-bus-night-mobile.jpg?v=2') type('image/jpeg')
     );
     background-size: cover;
     background-position: center bottom;
