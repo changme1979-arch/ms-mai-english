@@ -16,6 +16,7 @@
     reducedMotion: false,
     ttsAccent: 'en-US',
     ttsRate: 1.0,
+    heroBgMode: 'bus',
   };
 
   const THEME_OPTIONS = [
@@ -252,8 +253,8 @@
 
   const state = {
     screen: 'welcome',
-    heroBgMode: 'gate',
-    loginBgMode: 'gate',
+    heroBgMode: readUserSettings().heroBgMode === 'gate' ? 'gate' : 'bus',
+    loginBgMode: readUserSettings().heroBgMode === 'gate' ? 'gate' : 'bus',
     loginSubmitting: false,
     loginError: '',
     socialFlow: null,
@@ -909,9 +910,14 @@
     `;
   }
 
+  function getHeroBgMode() {
+    return state.heroBgMode === 'gate' ? 'gate' : 'bus';
+  }
+
   function renderWelcomeScreen() {
-    const bgCls = state.heroBgMode === 'campus' ? 'hero-campus-bg' : 'hero-gate-bg';
-    const nextBgLabel = state.heroBgMode === 'campus' ? 'Sân trường' : 'Cổng trường';
+    const mode = getHeroBgMode();
+    const bgCls = mode === 'gate' ? 'hero-gate-bg' : 'hero-bus-bg';
+    const bgLabel = mode === 'gate' ? 'Cổng trường' : 'Chuyến xe tiếng Anh';
     return `
       <header class="welcome-floating-header">
         <div class="welcome-floating-pill">
@@ -957,7 +963,7 @@
               </div>
             </div>
           </div>
-          <button type="button" id="btn-toggle-welcome-bg" class="bg-switcher-pill" aria-label="Đổi ảnh nền: ${nextBgLabel}">Ảnh nền: ${nextBgLabel}</button>
+          <button type="button" id="btn-toggle-welcome-bg" class="welcome-bg-pill" data-action="toggle-hero-bg" aria-label="Đổi ảnh nền (hiện tại: ${bgLabel})">Ảnh nền: ${bgLabel}</button>
         </section>
       </main>
     `;
@@ -1058,9 +1064,14 @@
     document.getElementById('btn-top-login')?.addEventListener('click', goToLoginScreen);
     document.getElementById('btn-hero-start')?.addEventListener('click', goToLoginScreen);
     document.getElementById('btn-back-welcome')?.addEventListener('click', () => goToWelcomeScreen());
-    document.getElementById('btn-toggle-welcome-bg')?.addEventListener('click', () => {
-      state.heroBgMode = state.heroBgMode === 'campus' ? 'gate' : 'campus';
-      render();
+    document.querySelectorAll('[data-action="toggle-hero-bg"], #btn-toggle-welcome-bg').forEach((btn) => {
+      btn.onclick = () => {
+        const nextMode = getHeroBgMode() === 'gate' ? 'bus' : 'gate';
+        state.heroBgMode = nextMode;
+        state.loginBgMode = nextMode;
+        saveUserSettings({ heroBgMode: nextMode });
+        render();
+      };
     });
     document.getElementById('btn-login-theme-toggle')?.addEventListener('click', () => {
       const next = readUserSettings().colorMode === 'dark' ? 'light' : 'dark';

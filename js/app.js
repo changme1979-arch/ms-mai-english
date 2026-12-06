@@ -177,6 +177,7 @@
     ttsRate: 1.0, // 0.6 | 0.8 | 1.0 | 1.3 | 1.6
     examAutoAdvance: false,
     examConfirmSubmit: true,
+    heroBgMode: 'bus', // 'bus' | 'gate'
   };
 
   function readUserSettings() {
@@ -196,6 +197,12 @@
         parsed.ttsRate === undefined || parsed.ttsRate === null
           ? DEFAULT_USER_SETTINGS.ttsRate
           : normalizeTtsRate(parsed.ttsRate);
+      const heroBgMode =
+        parsed.heroBgMode === 'gate'
+          ? 'gate'
+          : parsed.heroBgMode === 'campus'
+          ? 'campus'
+          : 'bus';
       return {
         colorMode,
         fontScale,
@@ -209,6 +216,7 @@
         ttsRate,
         examAutoAdvance: Boolean(parsed.examAutoAdvance),
         examConfirmSubmit: parsed.examConfirmSubmit !== false,
+        heroBgMode,
       };
     } catch (_) {
       return { ...DEFAULT_USER_SETTINGS };
@@ -424,8 +432,8 @@
     loginError: '',
     loginSubmitting: false,
     socialFlow: null,
-    heroBgMode: 'gate', // 'gate' (hero-school-gate.jpg) | 'campus' (hero-school-bg.jpg)
-    loginBgMode: 'gate', // 'gate' (hero-school-gate.jpg) | 'campus' (hero-school-bg.jpg)
+    heroBgMode: readUserSettings().heroBgMode || 'bus', // 'bus' (hero-bus-*) | 'gate' (hero-school-gate.jpg)
+    loginBgMode: readUserSettings().heroBgMode || 'bus', // 'bus' (hero-bus-*) | 'gate' (hero-school-gate.jpg)
     dailySparkIndex: 0,
     dailyQuizIndex: 0,
     dailyQuizSelected: null,
@@ -1184,7 +1192,9 @@
   }
 
   function getHeroBgClass(mode) {
-    return mode === 'campus' ? 'hero-campus-bg' : 'hero-gate-bg';
+    if (mode === 'gate') return 'hero-gate-bg';
+    if (mode === 'campus') return 'hero-campus-bg';
+    return 'hero-bus-bg';
   }
 
   function buildSettingsContext() {
@@ -1205,7 +1215,7 @@
         : `Mã ${currentUser.code || ''} · Chưa phân lớp`
       : 'Chế độ Khách';
     const rawBgMode = appState.screen === 'login' ? appState.loginBgMode : appState.heroBgMode;
-    const heroBgMode = rawBgMode === 'campus' ? 'campus' : 'gate';
+    const heroBgMode = rawBgMode === 'gate' ? 'gate' : rawBgMode === 'campus' ? 'campus' : 'bus';
     const isCampus = heroBgMode === 'campus';
     const activeThemeObj = THEME_OPTIONS.find((t) => t.id === activeTheme) || THEME_OPTIONS[0];
     const shortThemeMap = { cobalt: 'Xanh Đại Dương', emerald: 'Ngọc Lục Bảo', crimson: 'Hồng Ngọc' };
@@ -1376,12 +1386,12 @@
       metaExtra,
       controlHtml: `
         <div class="settings-pill-group">
+          <button type="button" data-set-hero-bg="bus" class="settings-pill-btn ${
+            heroBgMode !== 'gate' && heroBgMode !== 'campus' ? 'is-active' : ''
+          }">Chuyến xe tiếng Anh</button>
           <button type="button" data-set-hero-bg="gate" class="settings-pill-btn ${
-            heroBgMode !== 'campus' ? 'is-active' : ''
+            heroBgMode === 'gate' ? 'is-active' : ''
           }">Cổng trường</button>
-          <button type="button" data-set-hero-bg="campus" class="settings-pill-btn ${
-            heroBgMode === 'campus' ? 'is-active' : ''
-          }">Sân trường</button>
         </div>
       `,
     });
@@ -2700,11 +2710,12 @@
     detailPane.querySelectorAll('[data-set-hero-bg]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const raw = btn.getAttribute('data-set-hero-bg');
-        const bg = raw === 'campus' ? 'campus' : 'gate';
+        const bg = raw === 'gate' ? 'gate' : raw === 'campus' ? 'campus' : 'bus';
         appState.heroBgMode = bg;
         appState.loginBgMode = bg;
+        writeUserSettings({ heroBgMode: bg });
         render();
-        const label = bg === 'campus' ? 'Sân trường' : 'Cổng trường';
+        const label = bg === 'gate' ? 'Cổng trường' : bg === 'campus' ? 'Sân trường' : 'Chuyến xe tiếng Anh';
         showToast(`Đã đổi sang ảnh nền ${label}.`, 'info');
         refreshSettingsModalDom();
       });
@@ -3148,8 +3159,8 @@
           onConfirm: () => {
             writeUserSettings({ ...DEFAULT_USER_SETTINGS });
             appState.sidebarExpanded = DEFAULT_USER_SETTINGS.sidebarDefaultExpanded;
-            appState.heroBgMode = 'gate';
-            appState.loginBgMode = 'gate';
+            appState.heroBgMode = 'bus';
+            appState.loginBgMode = 'bus';
             const prefs = readThemePrefs();
             const userCode = appState.currentUser?.code ? String(appState.currentUser.code).toUpperCase() : '';
             if (userCode && prefs.byUser[userCode]) delete prefs.byUser[userCode];
@@ -8054,6 +8065,9 @@
 
   // --- Screen 1: Welcome ---
   function renderWelcomeScreen() {
+    const mode = appState.heroBgMode === 'gate' ? 'gate' : appState.heroBgMode === 'campus' ? 'campus' : 'bus';
+    const bgCls = getHeroBgClass(mode);
+    const bgLabel = mode === 'gate' ? 'Cổng trường' : mode === 'campus' ? 'Sân trường' : 'Chuyến xe tiếng Anh';
     return `
       <header class="welcome-floating-header">
         <div class="welcome-floating-pill">
@@ -8076,11 +8090,11 @@
         </div>
       </header>
 
-      <section class="hero-backdrop welcome-stage hero-gate-bg" aria-labelledby="welcome-heading">
+      <section class="hero-backdrop welcome-stage ${bgCls}" aria-labelledby="welcome-heading">
         <div class="welcome-stage-inner max-w-6xl mx-auto px-4 sm:px-6">
           <div class="welcome-copy-zone">
             <div class="welcome-eyebrow-pill inline-flex items-center gap-2 max-w-full px-3.5 py-1.5 rounded-full text-xs font-extrabold">
-              ${ICONS.spark}
+              <span class="w-2 h-2 rounded-full bg-brand-red" aria-hidden="true"></span>
               <span>Cổng học tập · Cô Mai Huỳnh</span>
             </div>
             <h1 id="welcome-heading" class="font-display hero-title">
@@ -8099,6 +8113,7 @@
             </div>
           </div>
         </div>
+        <button type="button" id="btn-toggle-welcome-bg" class="welcome-bg-pill" data-action="toggle-hero-bg" data-toggle-hero-bg="welcome" aria-label="Đổi ảnh nền (hiện tại: ${bgLabel})">Ảnh nền: ${bgLabel}</button>
         ${renderFooter()}
       </section>
     `;
@@ -14408,15 +14423,16 @@
       };
     });
 
-    // Discreet Background Switcher on Welcome & Login (gate <-> campus)
-    const toggleHeroBg = (cur) => (cur === 'campus' ? 'gate' : 'campus');
-    document.querySelectorAll('[data-toggle-hero-bg]').forEach((btn) => {
+    // Discreet Background Switcher on Welcome & Login (bus <-> gate)
+    const toggleHeroBg = (cur) => (cur === 'gate' ? 'bus' : 'gate');
+    document.querySelectorAll('[data-action="toggle-hero-bg"], [data-toggle-hero-bg]').forEach((btn) => {
       btn.onclick = () => {
         const target = btn.getAttribute('data-toggle-hero-bg');
         if (target === 'login') {
           appState.loginBgMode = toggleHeroBg(appState.loginBgMode);
         } else {
           appState.heroBgMode = toggleHeroBg(appState.heroBgMode);
+          writeUserSettings({ heroBgMode: appState.heroBgMode });
         }
         render();
       };
