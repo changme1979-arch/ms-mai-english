@@ -4,7 +4,7 @@
   const SESSION_KEY = 'ms_mai_session_v2';
   const THEME_STORAGE_KEY = 'ms_mai_theme_prefs_v1';
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
-  const COOKIE_CONSENT_KEY = 'ms_mai_cookie_consent_v1';
+  const COOKIE_CONSENT_KEY = 'ms_mai_cookie_consent';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
   const TTS_RATE_CHOICES = [0.6, 0.8, 1.0, 1.3, 1.6];
 
@@ -1118,28 +1118,46 @@
 
   function initCookieConsentBanner() {
     try {
-      if (memoryCookieConsent) return;
-      if (document.getElementById('msmai-cookie-banner')) return;
-      const banner = document.createElement('aside');
-      banner.id = 'msmai-cookie-banner';
-      banner.setAttribute('aria-label', 'Thông báo bộ nhớ trình duyệt');
+      if (
+        memoryCookieConsent ||
+        document.cookie.includes('ms_mai_cookie_consent=') ||
+        localStorage.getItem(COOKIE_CONSENT_KEY) ||
+        sessionStorage.getItem(COOKIE_CONSENT_KEY)
+      ) {
+        return;
+      }
+      if (document.getElementById('cookie-consent-banner')) return;
+      const banner = document.createElement('div');
+      banner.id = 'cookie-consent-banner';
+      banner.className = 'cookie-consent-banner';
+      banner.setAttribute('role', 'region');
+      banner.setAttribute('aria-label', 'Thông báo Cookie');
       banner.innerHTML = `
-        <div class="msmai-cookie-text">Website sử dụng bộ nhớ trình duyệt để lưu tùy chọn giao diện (Sáng/Tối, gam màu, cỡ chữ) và phiên học. Nếu chọn <b>Từ chối</b>, tùy chọn giao diện chỉ giữ tạm thời trong phiên này và không lưu vào <code>localStorage</code>. Xem <button type="button" data-legal-doc="privacy" class="msmai-cookie-link">Chính sách bảo mật</button> và <button type="button" data-legal-doc="terms" class="msmai-cookie-link">Điều khoản sử dụng</button>.</div>
-        <div class="msmai-cookie-actions">
-          <button type="button" id="btn-cookie-decline" class="msmai-cookie-btn msmai-cookie-btn-ghost">Từ chối</button>
-          <button type="button" id="btn-cookie-accept" class="msmai-cookie-btn msmai-cookie-btn-primary">Chấp nhận</button>
+        <p class="cookie-consent-text">
+          Website sử dụng bộ nhớ trình duyệt để lưu tùy chọn giao diện (Sáng/Tối, gam màu, cỡ chữ) và phiên học. Nếu chọn <b>Từ chối</b>, tùy chọn giao diện chỉ giữ tạm thời trong phiên này và không lưu vào <code>localStorage</code>. Xem
+          <button type="button" data-legal-doc="privacy" class="legal-footer-link">Chính sách bảo mật</button>
+          và
+          <button type="button" data-legal-doc="terms" class="legal-footer-link">Điều khoản sử dụng</button>.
+        </p>
+        <div class="cookie-consent-actions">
+          <button type="button" id="btn-cookie-decline" class="cookie-consent-btn-decline">Từ chối</button>
+          <button type="button" id="btn-cookie-accept" class="cookie-consent-btn-accept">Chấp nhận</button>
         </div>
       `;
       document.body.appendChild(banner);
       const saveChoice = (val) => {
         memoryCookieConsent = val;
         if (val === 'declined') {
+          try {
+            document.cookie = 'ms_mai_cookie_consent=declined; path=/; SameSite=Lax';
+            sessionStorage.setItem(COOKIE_CONSENT_KEY, 'declined');
+          } catch {}
           clearDeclinedLocalStorage();
-          try { sessionStorage.setItem(COOKIE_CONSENT_KEY, 'declined'); } catch {}
         } else {
           try {
+            document.cookie = 'ms_mai_cookie_consent=accepted; path=/; max-age=15552000; SameSite=Lax';
+            sessionStorage.removeItem(COOKIE_CONSENT_KEY);
             localStorage.setItem(COOKIE_CONSENT_KEY, 'accepted');
-            sessionStorage.setItem(COOKIE_CONSENT_KEY, 'accepted');
           } catch {}
           saveUserSettings(readUserSettings());
         }
