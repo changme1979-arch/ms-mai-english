@@ -220,7 +220,6 @@
       const actionLabel = item.category === 'game' ? 'Mở chơi ngay' : 'Xem ngay';
       const btnVariant = tone === 'emerald' ? 'hd-btn--moss' : tone === 'cobalt' ? 'hd-btn--cobalt' : 'hd-btn--crimson';
       const statusText = item.category === 'game' ? 'Chơi trực tiếp · HTML5' : 'Mở xem · HTML5';
-      const filename = getDownloadFilename({ ...item, file: safeFile });
       const tags = Array.isArray(item.tags) ? item.tags : [];
 
       return `
@@ -246,7 +245,6 @@
               ${renderHandCutButton(actionLabel, btnVariant, `data-open-html="${escapeHtml(item.id)}"`)}
               <div class="hd-html-secondary-links">
                 <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener">Mở tab mới</a>
-                <a class="hd-html-link-pill hd-html-link-pill--download" href="${escapeHtml(safeFile)}" download="${escapeHtml(filename)}">Tải file .html</a>
               </div>
             </div>
           </div>
@@ -305,7 +303,6 @@
           <div class="hd-viewer-controls">
             <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
             <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
-            <a id="hd-viewer-download" class="hd-viewer-btn hd-viewer-btn--emerald" href="#" download>Tải file .html</a>
             <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
           </div>
         </header>
@@ -325,7 +322,6 @@
     const elCat = dialog.querySelector('#hd-viewer-category');
     const btnFullscreen = dialog.querySelector('#hd-viewer-fullscreen');
     const linkNewTab = dialog.querySelector('#hd-viewer-newtab');
-    const linkDownload = dialog.querySelector('#hd-viewer-download');
     const btnClose = dialog.querySelector('#hd-viewer-close');
     const iframe = dialog.querySelector('#hd-viewer-frame');
 
@@ -381,15 +377,10 @@
       }
       isClosing = false;
       lastTrigger = triggerEl || null;
-      const filename = getDownloadFilename({ ...item, file: safeFile });
 
       if (elTitle) elTitle.textContent = item.title || '';
       if (elCat) elCat.textContent = item.categoryLabel || '';
       if (linkNewTab) linkNewTab.href = safeFile;
-      if (linkDownload) {
-        linkDownload.href = safeFile;
-        linkDownload.setAttribute('download', filename);
-      }
       if (iframe) {
         iframe.title = item.title || 'Nội dung tương tác HTML';
         iframe.src = safeFile;
