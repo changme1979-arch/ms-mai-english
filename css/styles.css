@@ -22409,6 +22409,7 @@ button.cstudio-class-pill {
 }
 
 .pubhtml-form-card,
+.pubhtml-cat-mgr,
 .pubhtml-list-section {
   display: flex;
   flex-direction: column;
@@ -22421,6 +22422,7 @@ button.cstudio-class-pill {
 }
 
 .pubhtml-form-head,
+.pubhtml-cat-mgr-head,
 .pubhtml-list-header {
   display: flex;
   align-items: flex-start;
@@ -22430,6 +22432,7 @@ button.cstudio-class-pill {
 }
 
 .pubhtml-form-title,
+.pubhtml-cat-mgr-title,
 .pubhtml-list-title {
   margin: 0;
   font-family: var(--font-display);
@@ -22440,6 +22443,7 @@ button.cstudio-class-pill {
 }
 
 .pubhtml-form-desc,
+.pubhtml-cat-mgr-desc,
 .pubhtml-list-desc {
   margin: 4px 0 0;
   font-size: 0.84rem;
@@ -23002,6 +23006,270 @@ button.cstudio-class-pill {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Category Manager & Step 2 Quick Category Create */
+.pubhtml-cat-mgr {
+  gap: 12px;
+}
+
+.pubhtml-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pubhtml-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 12px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--color-rule-strong);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pubhtml-cat-chip.is-editing {
+  border-radius: 14px;
+  padding: 6px 8px;
+  border-color: var(--color-primary);
+  background-color: var(--color-accent-soft);
+  flex-wrap: wrap;
+}
+
+.pubhtml-cat-chip-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pubhtml-cat-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background-color: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-border-soft);
+  color: var(--color-accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.pubhtml-cat-chip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pubhtml-cat-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-rule-strong);
+  background-color: var(--color-paper-2);
+  color: var(--color-ink);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+
+.pubhtml-cat-chip-btn.is-save,
+.pubhtml-quick-cat-save {
+  border: 0;
+  background: var(--grad-cobalt);
+  color: #ffffff;
+}
+
+.pubhtml-cat-chip-btn.is-del {
+  background-color: #fff1f2;
+  border-color: #fecdd3;
+  color: #be123c;
+}
+
+.pubhtml-cat-chip-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+:root[data-color-mode="dark"] .pubhtml-cat-chip-btn.is-del {
+  background-color: var(--dark-rose-bg);
+  border-color: var(--dark-rose-border);
+  color: var(--dark-rose-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pubhtml-cat-chip-btn.is-edit:hover:not(:disabled),
+  .pubhtml-cat-chip-btn.is-cancel:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    background-color: var(--color-accent-soft);
+  }
+
+  .pubhtml-cat-chip-btn.is-del:hover:not(:disabled) {
+    background-color: #ffe4e6;
+    border-color: #fda4af;
+  }
+}
+
+.pubhtml-cat-edit-input {
+  min-width: 140px;
+  flex: 1 1 160px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--color-primary);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.pubhtml-cat-mgr-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pubhtml-cat-add-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.pubhtml-cat-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--grad-cobalt);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity var(--dur-micro) var(--ease-out);
+}
+
+.pubhtml-cat-add-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pubhtml-cat-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pubhtml-cat-select-row .pubhtml-select {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.pubhtml-quick-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-accent-border-soft);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pubhtml-quick-cat-btn:hover {
+    background-color: var(--color-accent-soft-hover);
+    border-color: var(--color-accent-border);
+  }
+}
+
+.pubhtml-quick-cat-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--color-accent-border-soft);
+  background-color: var(--color-accent-soft);
+  min-width: 0;
+}
+
+.pubhtml-quick-cat-input {
+  flex: 1 1 150px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+
+.pubhtml-quick-cat-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pubhtml-quick-cat-save,
+.pubhtml-quick-cat-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pubhtml-quick-cat-cancel {
+  border: 1px solid var(--color-rule-strong);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.pubhtml-quick-cat-save:disabled,
+.pubhtml-quick-cat-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .pubhtml-filter-pill {
@@ -23141,6 +23409,12 @@ button.cstudio-class-pill {
   background-color: #ecfdf5;
   color: #047857;
   border: 1px solid #a7f3d0;
+}
+
+.pubhtml-cat-pill.is-custom {
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent-border-soft);
 }
 
 .pubhtml-tone-pill.is-crimson {
@@ -23311,6 +23585,12 @@ button.cstudio-class-pill {
 .pubhtml-btn-secondary:focus-visible,
 .pubhtml-filter-pill:focus-visible,
 .pubhtml-action-btn:focus-visible,
+.pubhtml-cat-chip-btn:focus-visible,
+.pubhtml-cat-add-btn:focus-visible,
+.pubhtml-cat-edit-input:focus-visible,
+.pubhtml-quick-cat-btn:focus-visible,
+.pubhtml-quick-cat-save:focus-visible,
+.pubhtml-quick-cat-cancel:focus-visible,
 .pubhtml-input:focus-visible,
 .pubhtml-select:focus-visible,
 .pubhtml-textarea:focus-visible,
@@ -23333,6 +23613,7 @@ button.cstudio-class-pill {
   }
 
   .pubhtml-form-card,
+  .pubhtml-cat-mgr,
   .pubhtml-list-section {
     padding: 15px 14px;
     border-radius: 16px;
@@ -23371,6 +23652,7 @@ button.cstudio-class-pill {
   }
 
   .pubhtml-form-card,
+  .pubhtml-cat-mgr,
   .pubhtml-list-section {
     padding: 12px;
     gap: 12px;
@@ -23378,8 +23660,28 @@ button.cstudio-class-pill {
   }
 
   .pubhtml-form-title,
+  .pubhtml-cat-mgr-title,
   .pubhtml-list-title {
     font-size: 0.96rem;
+  }
+
+  .pubhtml-cat-mgr-add {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pubhtml-cat-add-input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .pubhtml-cat-add-btn {
+    width: 100%;
+  }
+
+  .pubhtml-cat-edit-input,
+  .pubhtml-quick-cat-input {
+    font-size: 16px !important;
   }
 
   .pubhtml-mode-btn {

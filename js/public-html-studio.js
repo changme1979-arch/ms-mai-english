@@ -22,6 +22,85 @@
 
   const VALID_COVERS = new Set(COVER_PRESETS.map((p) => p.path));
 
+  const DEFAULT_CATEGORIES = [
+    { id: 'game', label: 'Game vui HTML' },
+    { id: 'doc', label: 'Tài liệu HTML' },
+  ];
+
+  const CATEGORY_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+  let bgCategorySyncPromise = null;
+  let bgCategorySyncAt = 0;
+
+  function normalizeCategoryId(raw) {
+    const clean = String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '');
+    if (!clean || clean === 'all' || clean === 'soon' || !CATEGORY_SLUG_RE.test(clean)) {
+      return '';
+    }
+    return clean;
+  }
+
+  function getDefaultCategoryLabel(catId) {
+    if (catId === 'game') return 'Game vui HTML';
+    if (catId === 'doc') return 'Tài liệu HTML';
+    return catId || 'Tài liệu HTML';
+  }
+
+  function getCategories(ctx) {
+    const rawCats = ctx?.appState?.data?.publicHtmlCategories;
+    const baseList =
+      Array.isArray(rawCats) && rawCats.length > 0 ? rawCats : DEFAULT_CATEGORIES;
+    const list = [];
+    const seen = new Set();
+
+    baseList.forEach((cat) => {
+      if (!cat || typeof cat !== 'object') return;
+      const id = normalizeCategoryId(cat.id);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const label = String(cat.label || '').trim().slice(0, 60) || getDefaultCategoryLabel(id);
+      list.push({ id, label });
+    });
+
+    if (list.length === 0) {
+      DEFAULT_CATEGORIES.forEach((cat) => {
+        seen.add(cat.id);
+        list.push({ ...cat });
+      });
+    }
+
+    const items = getPublicItems(ctx);
+    items.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      const id = normalizeCategoryId(item.category);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const label =
+        String(item.categoryLabel || '').trim().slice(0, 60) || getDefaultCategoryLabel(id);
+      list.push({ id, label });
+    });
+
+    return list;
+  }
+
+  function resolveCategoryLabel(ctx, catId, fallbackLabel) {
+    const id = normalizeCategoryId(catId);
+    const categories = getCategories(ctx);
+    const match = categories.find((c) => c.id === id);
+    if (match && match.label) return match.label;
+    const fb = String(fallbackLabel || '').trim().slice(0, 60);
+    if (fb) return fb;
+    return getDefaultCategoryLabel(id || 'doc');
+  }
+
+  function getDefaultCategoryId(categories) {
+    if (!Array.isArray(categories) || categories.length === 0) return 'game';
+    const game = categories.find((c) => c.id === 'game');
+    return game ? game.id : categories[0].id;
+  }
+
   function createInitialState() {
     return {
       step: 1, // 1 | 'code' | 2
@@ -43,6 +122,13 @@
       statusText: '',
       searchQuery: '',
       filterCat: 'all',
+      newCatInput: '',
+      editingCatId: '',
+      editingCatLabel: '',
+      catSaving: false,
+      quickCatOpen: false,
+      quickCatLabel: '',
+      quickCatSaving: false,
     };
   }
 
@@ -62,19 +148,46 @@
         st.step = 1;
       }
     }
-    if (st.category !== 'game' && st.category !== 'doc') st.category = 'game';
+    const categories = getCategories(ctx);
+    const validCatIds = new Set(categories.map((c) => c.id));
+    const normCat = normalizeCategoryId(st.category);
+    if (!normCat || !validCatIds.has(normCat)) {
+      st.category = getDefaultCategoryId(categories);
+    } else {
+      st.category = normCat;
+    }
     if (!['crimson', 'cobalt', 'emerald'].includes(st.tone)) st.tone = 'crimson';
     if (!VALID_COVERS.has(st.cover)) st.cover = '/assets/card-html-game.svg';
-    if (!['all', 'game', 'doc'].includes(st.filterCat)) st.filterCat = 'all';
+    const normFilter = st.filterCat === 'all' ? 'all' : normalizeCategoryId(st.filterCat);
+    if (normFilter !== 'all' && !validCatIds.has(normFilter)) {
+      st.filterCat = 'all';
+    } else {
+      st.filterCat = normFilter || 'all';
+    }
+    if (typeof st.newCatInput !== 'string') st.newCatInput = '';
+    if (typeof st.editingCatId !== 'string') st.editingCatId = '';
+    if (typeof st.editingCatLabel !== 'string') st.editingCatLabel = '';
+    if (typeof st.quickCatLabel !== 'string') st.quickCatLabel = '';
+    st.quickCatOpen = Boolean(st.quickCatOpen);
+    st.catSaving = Boolean(st.catSaving);
+    st.quickCatSaving = Boolean(st.quickCatSaving);
     return st;
   }
 
-  function resetFormState(st) {
+  function resetFormState(st, ctx) {
     const keepSearch = st.searchQuery || '';
     const keepFilter = st.filterCat || 'all';
+    const keepNewCat = st.newCatInput || '';
+    const keepEditingCatId = st.editingCatId || '';
+    const keepEditingCatLabel = st.editingCatLabel || '';
+    const defaultCat = getDefaultCategoryId(getCategories(ctx));
     Object.assign(st, createInitialState(), {
+      category: defaultCat,
       searchQuery: keepSearch,
       filterCat: keepFilter,
+      newCatInput: keepNewCat,
+      editingCatId: keepEditingCatId,
+      editingCatLabel: keepEditingCatLabel,
     });
   }
 
@@ -147,12 +260,73 @@
     return Array.isArray(raw) ? raw : [];
   }
 
+  function buildCategoryCountMap(items) {
+    const map = new Map();
+    items.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      const cid = normalizeCategoryId(item.category) || 'doc';
+      map.set(cid, (map.get(cid) || 0) + 1);
+    });
+    return map;
+  }
+
+  function applyCategoryApiSync(ctx, res) {
+    if (!ctx.appState.data) ctx.appState.data = {};
+    if (Array.isArray(res?.categories)) {
+      ctx.appState.data.publicHtmlCategories = res.categories;
+    }
+    if (Array.isArray(res?.items)) {
+      ctx.appState.data.publicHtmlItems = res.items;
+    }
+  }
+
+  function ensureCategoriesSynced(ctx) {
+    if (!ctx || typeof ctx.apiFetch !== 'function') return;
+    const rawCats = ctx?.appState?.data?.publicHtmlCategories;
+    if (Array.isArray(rawCats) && rawCats.length > 0) return;
+    if (bgCategorySyncPromise || Date.now() - bgCategorySyncAt < 3000) return;
+
+    bgCategorySyncPromise = Promise.resolve()
+      .then(() => ctx.apiFetch('/api/public/html-library'))
+      .then((res) => {
+        if (!res || !res.ok) return;
+        if (!ctx.appState.data) ctx.appState.data = {};
+        let changed = false;
+        if (Array.isArray(res.categories) && res.categories.length > 0) {
+          ctx.appState.data.publicHtmlCategories = res.categories;
+          changed = true;
+        }
+        if (
+          Array.isArray(res.items) &&
+          (!Array.isArray(ctx.appState.data.publicHtmlItems) ||
+            ctx.appState.data.publicHtmlItems.length === 0)
+        ) {
+          ctx.appState.data.publicHtmlItems = res.items;
+          changed = true;
+        }
+        if (
+          changed &&
+          ctx.appState?.screen === 'teacher' &&
+          ctx.appState?.teacherTab === 'publicHtml' &&
+          typeof ctx.render === 'function'
+        ) {
+          ctx.render();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        bgCategorySyncPromise = null;
+        bgCategorySyncAt = Date.now();
+      });
+  }
+
   function getFilteredItems(items, st) {
     const q = normalizeText(st.searchQuery);
     const cat = st.filterCat || 'all';
     return items.filter((item) => {
       if (!item || typeof item !== 'object') return false;
-      if (cat !== 'all' && item.category !== cat) return false;
+      const itemCat = normalizeCategoryId(item.category) || 'doc';
+      if (cat !== 'all' && itemCat !== cat) return false;
       if (!q) return true;
       const hay = normalizeText(
         [
@@ -165,6 +339,73 @@
       );
       return hay.includes(q);
     });
+  }
+
+  function renderCategoryManagerHtml(ctx, categories, countMap, st) {
+    const canDelete = categories.length > 1;
+    const chipsHtml = categories
+      .map((cat) => {
+        const count = countMap.get(cat.id) || 0;
+        const isEditing = st.editingCatId === cat.id;
+        if (isEditing) {
+          return `
+            <div class="pubhtml-cat-chip is-editing" data-pubhtml-cat-chip="${esc(ctx, cat.id)}">
+              <input id="pubhtml-edit-cat-input" data-pubhtml-edit-input="${esc(ctx, cat.id)}" type="text" maxlength="60" class="pubhtml-cat-edit-input" value="${esc(
+            ctx,
+            st.editingCatLabel
+          )}" placeholder="Tên phân loại..." ${st.catSaving ? 'disabled' : ''} />
+              <div class="pubhtml-cat-chip-actions">
+                <button type="button" data-pubhtml-save-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-save" ${
+            st.catSaving ? 'disabled' : ''
+          }>${st.catSaving ? 'Đang lưu...' : 'Lưu'}</button>
+                <button type="button" data-pubhtml-cancel-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-cancel" ${
+            st.catSaving ? 'disabled' : ''
+          }>Hủy</button>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="pubhtml-cat-chip" data-pubhtml-cat-chip="${esc(ctx, cat.id)}">
+            <span class="pubhtml-cat-chip-label">${esc(ctx, cat.label)}</span>
+            <span class="pubhtml-cat-chip-count">${count}</span>
+            <div class="pubhtml-cat-chip-actions">
+              <button type="button" data-pubhtml-edit-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-edit" aria-label="Đổi tên phân loại ${esc(
+          ctx,
+          cat.label
+        )}" title="Đổi tên" ${st.catSaving ? 'disabled' : ''}>Sửa</button>
+              <button type="button" data-pubhtml-del-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-del" aria-label="Xóa phân loại ${esc(
+          ctx,
+          cat.label
+        )}" title="${canDelete ? 'Xóa phân loại' : 'Cần giữ lại ít nhất 1 phân loại'}" ${
+          !canDelete || st.catSaving ? 'disabled' : ''
+        }>Xóa</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <section class="pubhtml-cat-mgr surface-panel" aria-label="Quản lý phân loại Thư viện mở">
+        <div class="pubhtml-cat-mgr-head">
+          <div>
+            <h2 class="pubhtml-cat-mgr-title">Quản lý phân loại (${categories.length})</h2>
+            <p class="pubhtml-cat-mgr-desc">Thêm, đổi tên hoặc xóa phân loại; mục thuộc phân loại bị xóa sẽ tự động chuyển sang phân loại đầu tiên còn lại.</p>
+          </div>
+        </div>
+        <div class="pubhtml-cat-chips">${chipsHtml}</div>
+        <div class="pubhtml-cat-mgr-add">
+          <input id="pubhtml-new-cat-input" type="text" maxlength="60" class="pubhtml-input pubhtml-cat-add-input" placeholder="Nhập tên phân loại mới (ví dụ: Từ vựng lớp 12)..." value="${esc(
+            ctx,
+            st.newCatInput
+          )}" ${st.catSaving ? 'disabled' : ''} />
+          <button type="button" id="pubhtml-add-cat-btn" class="pubhtml-cat-add-btn" ${
+            st.catSaving ? 'disabled' : ''
+          }>+ Thêm phân loại</button>
+        </div>
+      </section>
+    `;
   }
 
   function renderItemCardsHtml(ctx, items, st) {
@@ -189,8 +430,11 @@
     return filtered
       .map((item) => {
         const id = String(item.id || '');
-        const isDoc = item.category === 'doc';
-        const catLabel = item.categoryLabel || (isDoc ? 'Tài liệu HTML' : 'Game vui HTML');
+        const catId = normalizeCategoryId(item.category) || 'doc';
+        const isDoc = catId === 'doc';
+        const isGame = catId === 'game';
+        const catLabel = resolveCategoryLabel(ctx, catId, item.categoryLabel);
+        const catPillClass = isDoc ? 'is-doc' : isGame ? 'is-game' : 'is-custom';
         const cover = VALID_COVERS.has(item.cover)
           ? item.cover
           : isDoc
@@ -210,7 +454,7 @@
             </div>
             <div class="pubhtml-item-body">
               <div class="pubhtml-item-meta">
-                <span class="pubhtml-cat-pill ${isDoc ? 'is-doc' : 'is-game'}">${esc(ctx, catLabel)}</span>
+                <span class="pubhtml-cat-pill ${catPillClass}">${esc(ctx, catLabel)}</span>
                 <span class="pubhtml-tone-pill is-${esc(ctx, tone)}">${
           tone === 'cobalt' ? 'Cobalt' : tone === 'emerald' ? 'Emerald' : 'Crimson'
         }</span>
@@ -256,9 +500,11 @@
   function render(ctx) {
     const st = ensureState(ctx);
     const items = getPublicItems(ctx);
+    const categories = getCategories(ctx);
+    const countMap = buildCategoryCountMap(items);
     const totalCount = items.length;
-    const gameCount = items.filter((it) => it && it.category === 'game').length;
-    const docCount = items.filter((it) => it && it.category === 'doc').length;
+    const primaryCat = categories[0] || DEFAULT_CATEGORIES[0];
+    const primaryCatCount = countMap.get(primaryCat.id) || 0;
 
     const uploadIcon = ctx?.ICONS?.upload || '';
     const codeIcon = ctx?.ICONS?.codeTag || '';
@@ -407,10 +653,41 @@
 
             <div class="pubhtml-field">
               <label for="pubhtml-category" class="pubhtml-label">Phân loại</label>
-              <select id="pubhtml-category" class="pubhtml-select">
-                <option value="game" ${st.category === 'game' ? 'selected' : ''}>Game vui HTML</option>
-                <option value="doc" ${st.category === 'doc' ? 'selected' : ''}>Tài liệu HTML</option>
-              </select>
+              <div class="pubhtml-cat-select-row">
+                <select id="pubhtml-category" class="pubhtml-select">
+                  ${categories
+                    .map(
+                      (cat) =>
+                        `<option value="${esc(ctx, cat.id)}" ${
+                          st.category === cat.id ? 'selected' : ''
+                        }>${esc(ctx, cat.label)}</option>`
+                    )
+                    .join('')}
+                </select>
+                <button type="button" id="pubhtml-quick-add-cat" class="pubhtml-quick-cat-btn" aria-expanded="${
+                  st.quickCatOpen ? 'true' : 'false'
+                }">+ Tạo mới</button>
+              </div>
+              ${
+                st.quickCatOpen
+                  ? `
+                    <div class="pubhtml-quick-cat-box">
+                      <input id="pubhtml-quick-cat-input" type="text" maxlength="60" class="pubhtml-input pubhtml-quick-cat-input" placeholder="Tên phân loại mới..." value="${esc(
+                        ctx,
+                        st.quickCatLabel
+                      )}" ${st.quickCatSaving ? 'disabled' : ''} />
+                      <div class="pubhtml-quick-cat-actions">
+                        <button type="button" id="pubhtml-quick-cat-save" class="pubhtml-quick-cat-save" ${
+                          st.quickCatSaving ? 'disabled' : ''
+                        }>${st.quickCatSaving ? 'Đang lưu...' : 'Lưu'}</button>
+                        <button type="button" id="pubhtml-quick-cat-cancel" class="pubhtml-quick-cat-cancel" ${
+                          st.quickCatSaving ? 'disabled' : ''
+                        }>Hủy</button>
+                      </div>
+                    </div>
+                  `
+                  : ''
+              }
             </div>
 
             <div class="pubhtml-field">
@@ -508,17 +785,14 @@
           </div>
           <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
             <div class="text-xs font-bold text-ink-muted">
-              <span class="mob-hide">Game vui HTML</span>
-              <span class="mob-only">Game vui</span>
+              <span class="mob-hide">Số phân loại</span>
+              <span class="mob-only">Phân loại</span>
             </div>
-            <div class="text-lg sm:text-2xl font-black text-brand-red font-display tabular-nums mt-1">${gameCount}</div>
+            <div class="text-lg sm:text-2xl font-black text-brand-red font-display tabular-nums mt-1">${categories.length}</div>
           </div>
           <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted">
-              <span class="mob-hide">Tài liệu HTML</span>
-              <span class="mob-only">Tài liệu</span>
-            </div>
-            <div class="text-lg sm:text-2xl font-black text-emerald-700 font-display tabular-nums mt-1">${docCount}</div>
+            <div class="text-xs font-bold text-ink-muted truncate">${esc(ctx, primaryCat.label)}</div>
+            <div class="text-lg sm:text-2xl font-black text-emerald-700 font-display tabular-nums mt-1">${primaryCatCount}</div>
           </div>
         </section>
 
@@ -553,6 +827,8 @@
           ${formSectionBodyHtml}
         </section>
 
+        ${renderCategoryManagerHtml(ctx, categories, countMap, st)}
+
         <section class="pubhtml-list-section surface-panel" aria-label="Danh sách HTML đang công khai">
           <div class="pubhtml-list-header">
             <div>
@@ -573,12 +849,17 @@
               <button type="button" data-pubhtml-filter="all" class="pubhtml-filter-pill ${
                 st.filterCat === 'all' ? 'is-active' : ''
               }">Tất cả (${totalCount})</button>
-              <button type="button" data-pubhtml-filter="game" class="pubhtml-filter-pill ${
-                st.filterCat === 'game' ? 'is-active' : ''
-              }">Game vui (${gameCount})</button>
-              <button type="button" data-pubhtml-filter="doc" class="pubhtml-filter-pill ${
-                st.filterCat === 'doc' ? 'is-active' : ''
-              }">Tài liệu (${docCount})</button>
+              ${categories
+                .map((cat) => {
+                  const cnt = countMap.get(cat.id) || 0;
+                  return `<button type="button" data-pubhtml-filter="${esc(
+                    ctx,
+                    cat.id
+                  )}" class="pubhtml-filter-pill ${
+                    st.filterCat === cat.id ? 'is-active' : ''
+                  }">${esc(ctx, cat.label)} (${cnt})</button>`;
+                })
+                .join('')}
             </div>
           </div>
 
@@ -604,7 +885,10 @@
         st.step = 2;
         st.uploadMode = 'file';
         st.title = item.title || '';
-        st.category = item.category === 'doc' ? 'doc' : 'game';
+        st.category =
+          normalizeCategoryId(item.category) || getDefaultCategoryId(getCategories(ctx));
+        st.quickCatOpen = false;
+        st.quickCatLabel = '';
         st.tone = ['crimson', 'cobalt', 'emerald'].includes(item.tone) ? item.tone : 'crimson';
         st.cover = VALID_COVERS.has(item.cover) ? item.cover : '/assets/card-html-game.svg';
         st.summary = item.summary || '';
@@ -643,11 +927,14 @@
             return;
           }
           if (!ctx.appState.data) ctx.appState.data = {};
+          if (Array.isArray(res.categories)) {
+            ctx.appState.data.publicHtmlCategories = res.categories;
+          }
           ctx.appState.data.publicHtmlItems = Array.isArray(res.items)
             ? res.items
             : getPublicItems(ctx).filter((it) => String(it?.id || '') !== id);
           if (st.editingId === id) {
-            resetFormState(st);
+            resetFormState(st, ctx);
           }
           ctx.showToast('Đã xóa mục HTML khỏi Trang chủ.', 'success');
           ctx.render();
@@ -675,6 +962,7 @@
 
   function bindEvents(ctx) {
     const st = ensureState(ctx);
+    ensureCategoriesSynced(ctx);
 
     const syncDraftFromDom = () => {
       const titleEl = document.getElementById('pubhtml-title');
@@ -684,8 +972,14 @@
       const sumEl = document.getElementById('pubhtml-summary');
       const codeEl = document.getElementById('pubhtml-code-input');
       const entryEl = document.getElementById('pubhtml-entry-select');
+      const newCatEl = document.getElementById('pubhtml-new-cat-input');
+      const editCatEl = document.getElementById('pubhtml-edit-cat-input');
+      const quickCatEl = document.getElementById('pubhtml-quick-cat-input');
       if (titleEl) st.title = titleEl.value;
-      if (catEl) st.category = catEl.value === 'doc' ? 'doc' : 'game';
+      if (catEl) {
+        const picked = normalizeCategoryId(catEl.value);
+        if (picked) st.category = picked;
+      }
       if (toneEl && ['crimson', 'cobalt', 'emerald'].includes(toneEl.value)) st.tone = toneEl.value;
       if (tagsEl) st.tagsText = tagsEl.value;
       if (sumEl) st.summary = sumEl.value;
@@ -693,6 +987,30 @@
       if (entryEl && st.pendingBundle && !st.pendingBundle.error) {
         st.pendingBundle.entryFile = entryEl.value;
       }
+      if (newCatEl) st.newCatInput = newCatEl.value;
+      if (editCatEl) st.editingCatLabel = editCatEl.value;
+      if (quickCatEl) st.quickCatLabel = quickCatEl.value;
+    };
+
+    const saveCategoryOnServer = async (body) => {
+      const res = await ctx.apiFetch('/api/public-html/categories/save', {
+        method: 'POST',
+        body,
+      });
+      if (!res || !res.ok) {
+        throw new Error(res?.error || 'Không thể lưu phân loại.');
+      }
+      applyCategoryApiSync(ctx, res);
+      if (
+        res.category &&
+        res.category.id &&
+        (!Array.isArray(ctx.appState.data.publicHtmlCategories) ||
+          !ctx.appState.data.publicHtmlCategories.some((c) => c.id === res.category.id))
+      ) {
+        const existing = getCategories(ctx).filter((c) => c.id !== res.category.id);
+        ctx.appState.data.publicHtmlCategories = [...existing, res.category];
+      }
+      return res;
     };
 
     const handlePickedFile = async (file) => {
@@ -799,7 +1117,7 @@
     const resetStep1Btn = document.getElementById('pubhtml-reset-step1');
     if (resetStep1Btn) {
       resetStep1Btn.onclick = () => {
-        resetFormState(st);
+        resetFormState(st, ctx);
         ctx.render();
       };
     }
@@ -842,7 +1160,9 @@
     if (catEl) {
       catEl.onchange = () => {
         const prevCat = st.category;
-        st.category = catEl.value === 'doc' ? 'doc' : 'game';
+        const nextCat = normalizeCategoryId(catEl.value);
+        if (!nextCat) return;
+        st.category = nextCat;
         if (
           !st.editingId &&
           ((prevCat === 'game' && st.cover === '/assets/card-html-game.svg' && st.category === 'doc') ||
@@ -852,6 +1172,82 @@
           syncDraftFromDom();
           ctx.render();
         }
+      };
+    }
+
+    const quickAddCatBtn = document.getElementById('pubhtml-quick-add-cat');
+    if (quickAddCatBtn) {
+      quickAddCatBtn.onclick = () => {
+        syncDraftFromDom();
+        st.quickCatOpen = !st.quickCatOpen;
+        if (st.quickCatOpen) st.quickCatLabel = '';
+        ctx.render();
+        if (st.quickCatOpen) {
+          setTimeout(() => document.getElementById('pubhtml-quick-cat-input')?.focus(), 0);
+        }
+      };
+    }
+
+    const quickCatInput = document.getElementById('pubhtml-quick-cat-input');
+    if (quickCatInput) {
+      quickCatInput.oninput = () => {
+        st.quickCatLabel = quickCatInput.value;
+      };
+      quickCatInput.onkeydown = (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          document.getElementById('pubhtml-quick-cat-save')?.click();
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          document.getElementById('pubhtml-quick-cat-cancel')?.click();
+        }
+      };
+    }
+
+    const quickCatSaveBtn = document.getElementById('pubhtml-quick-cat-save');
+    if (quickCatSaveBtn) {
+      quickCatSaveBtn.onclick = async () => {
+        if (st.quickCatSaving) return;
+        syncDraftFromDom();
+        const label = String(st.quickCatLabel || '').trim();
+        if (!label) {
+          ctx.showToast('Vui lòng nhập tên phân loại mới.', 'warning');
+          document.getElementById('pubhtml-quick-cat-input')?.focus();
+          return;
+        }
+        if (label.length > 60) {
+          ctx.showToast('Tên phân loại tối đa 60 ký tự.', 'warning');
+          document.getElementById('pubhtml-quick-cat-input')?.focus();
+          return;
+        }
+        st.quickCatSaving = true;
+        ctx.render();
+        try {
+          const res = await saveCategoryOnServer({ label });
+          const createdId = normalizeCategoryId(res.category?.id);
+          if (createdId) {
+            st.category = createdId;
+          }
+          st.quickCatOpen = false;
+          st.quickCatLabel = '';
+          st.quickCatSaving = false;
+          ctx.showToast(`Đã tạo phân loại "${res.category?.label || label}".`, 'success');
+          ctx.render();
+        } catch (err) {
+          st.quickCatSaving = false;
+          ctx.showToast(err?.message || 'Không thể tạo phân loại mới.', 'error');
+          ctx.render();
+        }
+      };
+    }
+
+    const quickCatCancelBtn = document.getElementById('pubhtml-quick-cat-cancel');
+    if (quickCatCancelBtn) {
+      quickCatCancelBtn.onclick = () => {
+        syncDraftFromDom();
+        st.quickCatOpen = false;
+        st.quickCatLabel = '';
+        ctx.render();
       };
     }
 
@@ -895,7 +1291,7 @@
     const cancelEditBtn = document.getElementById('pubhtml-cancel-edit');
     if (cancelEditBtn) {
       cancelEditBtn.onclick = () => {
-        resetFormState(st);
+        resetFormState(st, ctx);
         ctx.render();
       };
     }
@@ -984,9 +1380,12 @@
           }
 
           updateStatus('Đang lưu vào Thư viện Trang chủ...');
+          const selectedCat =
+            normalizeCategoryId(st.category) || getDefaultCategoryId(getCategories(ctx));
           const payload = {
             title,
-            category: st.category === 'doc' ? 'doc' : 'game',
+            category: selectedCat,
+            categoryLabel: resolveCategoryLabel(ctx, selectedCat),
             tone: ['crimson', 'cobalt', 'emerald'].includes(st.tone) ? st.tone : 'crimson',
             cover: VALID_COVERS.has(st.cover) ? st.cover : '/assets/card-html-game.svg',
             summary: String(st.summary || '').trim().slice(0, 320),
@@ -1013,6 +1412,9 @@
 
           const wasEditing = Boolean(st.editingId);
           if (!ctx.appState.data) ctx.appState.data = {};
+          if (Array.isArray(res.categories)) {
+            ctx.appState.data.publicHtmlCategories = res.categories;
+          }
           if (Array.isArray(res.items)) {
             ctx.appState.data.publicHtmlItems = res.items;
           } else if (res.item) {
@@ -1020,7 +1422,7 @@
             ctx.appState.data.publicHtmlItems = [res.item, ...prev];
           }
 
-          resetFormState(st);
+          resetFormState(st, ctx);
           ctx.showToast(
             wasEditing ? 'Đã cập nhật mục HTML trên Trang chủ!' : 'Đã đăng mục HTML lên Trang chủ!',
             'success'
@@ -1038,6 +1440,207 @@
       };
     }
 
+    const newCatInput = document.getElementById('pubhtml-new-cat-input');
+    if (newCatInput) {
+      newCatInput.oninput = () => {
+        st.newCatInput = newCatInput.value;
+      };
+      newCatInput.onkeydown = (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          document.getElementById('pubhtml-add-cat-btn')?.click();
+        }
+      };
+    }
+
+    const addCatBtn = document.getElementById('pubhtml-add-cat-btn');
+    if (addCatBtn) {
+      addCatBtn.onclick = async () => {
+        if (st.catSaving) return;
+        syncDraftFromDom();
+        const label = String(st.newCatInput || '').trim();
+        if (!label) {
+          ctx.showToast('Vui lòng nhập tên phân loại mới.', 'warning');
+          document.getElementById('pubhtml-new-cat-input')?.focus();
+          return;
+        }
+        if (label.length > 60) {
+          ctx.showToast('Tên phân loại tối đa 60 ký tự.', 'warning');
+          document.getElementById('pubhtml-new-cat-input')?.focus();
+          return;
+        }
+        st.catSaving = true;
+        ctx.render();
+        try {
+          const res = await saveCategoryOnServer({ label });
+          st.newCatInput = '';
+          st.catSaving = false;
+          ctx.showToast(`Đã thêm phân loại "${res.category?.label || label}".`, 'success');
+          ctx.render();
+        } catch (err) {
+          st.catSaving = false;
+          ctx.showToast(err?.message || 'Không thể thêm phân loại mới.', 'error');
+          ctx.render();
+        }
+      };
+    }
+
+    document.querySelectorAll('[data-pubhtml-edit-cat]').forEach((btn) => {
+      btn.onclick = () => {
+        if (st.catSaving) return;
+        const id = normalizeCategoryId(btn.getAttribute('data-pubhtml-edit-cat'));
+        const cat = getCategories(ctx).find((c) => c.id === id);
+        if (!cat) return;
+        syncDraftFromDom();
+        st.editingCatId = cat.id;
+        st.editingCatLabel = cat.label;
+        ctx.render();
+        setTimeout(() => {
+          const inp = document.getElementById('pubhtml-edit-cat-input');
+          if (inp) {
+            inp.focus();
+            if (typeof inp.select === 'function') inp.select();
+          }
+        }, 0);
+      };
+    });
+
+    const editCatInput = document.getElementById('pubhtml-edit-cat-input');
+    if (editCatInput) {
+      editCatInput.oninput = () => {
+        st.editingCatLabel = editCatInput.value;
+      };
+      editCatInput.onkeydown = (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const id = editCatInput.getAttribute('data-pubhtml-edit-input') || st.editingCatId;
+          document.querySelector(`[data-pubhtml-save-cat="${id}"]`)?.click();
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          const id = editCatInput.getAttribute('data-pubhtml-edit-input') || st.editingCatId;
+          document.querySelector(`[data-pubhtml-cancel-cat="${id}"]`)?.click();
+        }
+      };
+    }
+
+    document.querySelectorAll('[data-pubhtml-save-cat]').forEach((btn) => {
+      btn.onclick = async () => {
+        if (st.catSaving) return;
+        const id = normalizeCategoryId(btn.getAttribute('data-pubhtml-save-cat'));
+        if (!id) return;
+        syncDraftFromDom();
+        const label = String(st.editingCatLabel || '').trim();
+        if (!label) {
+          ctx.showToast('Tên phân loại không được để trống.', 'warning');
+          document.getElementById('pubhtml-edit-cat-input')?.focus();
+          return;
+        }
+        if (label.length > 60) {
+          ctx.showToast('Tên phân loại tối đa 60 ký tự.', 'warning');
+          document.getElementById('pubhtml-edit-cat-input')?.focus();
+          return;
+        }
+        st.catSaving = true;
+        ctx.render();
+        try {
+          const res = await saveCategoryOnServer({ id, label });
+          st.editingCatId = '';
+          st.editingCatLabel = '';
+          st.catSaving = false;
+          ctx.showToast(`Đã đổi tên thành "${res.category?.label || label}".`, 'success');
+          ctx.render();
+        } catch (err) {
+          st.catSaving = false;
+          ctx.showToast(err?.message || 'Không thể đổi tên phân loại.', 'error');
+          ctx.render();
+        }
+      };
+    });
+
+    document.querySelectorAll('[data-pubhtml-cancel-cat]').forEach((btn) => {
+      btn.onclick = () => {
+        syncDraftFromDom();
+        st.editingCatId = '';
+        st.editingCatLabel = '';
+        ctx.render();
+      };
+    });
+
+    document.querySelectorAll('[data-pubhtml-del-cat]').forEach((btn) => {
+      btn.onclick = () => {
+        if (st.catSaving) return;
+        const id = normalizeCategoryId(btn.getAttribute('data-pubhtml-del-cat'));
+        const categories = getCategories(ctx);
+        if (categories.length <= 1) {
+          ctx.showToast('Cần giữ lại ít nhất 1 mục phân loại.', 'warning');
+          return;
+        }
+        const cat = categories.find((c) => c.id === id);
+        if (!cat) return;
+        const remaining = categories.filter((c) => c.id !== id);
+        const fallbackCat = remaining[0];
+        const items = getPublicItems(ctx);
+        const affectedCount = items.filter(
+          (it) => normalizeCategoryId(it?.category) === id
+        ).length;
+        const confirmMsg =
+          affectedCount > 0 && fallbackCat
+            ? `Bạn có chắc chắn muốn xóa phân loại "${cat.label}"? ${affectedCount} mục hiện tại sẽ tự động chuyển sang "${fallbackCat.label}".`
+            : `Bạn có chắc chắn muốn xóa phân loại "${cat.label}" không?`;
+
+        const executeDeleteCat = async () => {
+          syncDraftFromDom();
+          st.catSaving = true;
+          ctx.render();
+          try {
+            const res = await ctx.apiFetch('/api/public-html/categories/delete', {
+              method: 'POST',
+              body: { id },
+            });
+            if (!res || !res.ok) {
+              throw new Error(res?.error || 'Không thể xóa phân loại này.');
+            }
+            applyCategoryApiSync(ctx, res);
+            const nextCats = getCategories(ctx);
+            if (st.category === id) {
+              st.category = getDefaultCategoryId(nextCats);
+            }
+            if (st.filterCat === id) {
+              st.filterCat = 'all';
+            }
+            if (st.editingCatId === id) {
+              st.editingCatId = '';
+              st.editingCatLabel = '';
+            }
+            st.catSaving = false;
+            ctx.showToast(`Đã xóa phân loại "${cat.label}".`, 'success');
+            ctx.render();
+          } catch (err) {
+            st.catSaving = false;
+            ctx.showToast(err?.message || 'Không thể xóa phân loại này.', 'error');
+            ctx.render();
+          }
+        };
+
+        if (typeof ctx.openConfirmModal === 'function') {
+          ctx.openConfirmModal({
+            title: 'Xác nhận xóa phân loại',
+            message: confirmMsg,
+            confirmLabel: 'Xóa phân loại',
+            cancelLabel: 'Hủy',
+            danger: true,
+            onConfirm: executeDeleteCat,
+          });
+        } else if (typeof ctx.confirmAction === 'function') {
+          Promise.resolve(ctx.confirmAction(confirmMsg)).then((ok) => {
+            if (ok) executeDeleteCat();
+          });
+        } else if (global.confirm(confirmMsg)) {
+          executeDeleteCat();
+        }
+      };
+    });
+
     const searchInput = document.getElementById('pubhtml-search');
     if (searchInput) {
       searchInput.oninput = () => {
@@ -1052,8 +1655,9 @@
 
     document.querySelectorAll('[data-pubhtml-filter]').forEach((btn) => {
       btn.onclick = () => {
-        const nextCat = btn.getAttribute('data-pubhtml-filter');
-        if (!['all', 'game', 'doc'].includes(nextCat) || st.filterCat === nextCat) return;
+        const nextCat = btn.getAttribute('data-pubhtml-filter') || '';
+        const validFilters = new Set(['all', ...getCategories(ctx).map((c) => c.id)]);
+        if (!validFilters.has(nextCat) || st.filterCat === nextCat) return;
         syncDraftFromDom();
         st.filterCat = nextCat;
         ctx.render();

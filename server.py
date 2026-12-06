@@ -647,6 +647,16 @@ PUBLIC_HTML_ALLOWED_COVERS = {
     "/assets/card-gold-orange-pattern.svg",
     "/assets/card-pink-plum-pattern.svg",
 }
+PUBLIC_HTML_CATEGORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
+PUBLIC_HTML_RESERVED_CATEGORIES = {"all", "soon"}
+DEFAULT_PUBLIC_HTML_CATEGORIES = [
+    {"id": "game", "label": "Game vui HTML"},
+    {"id": "doc", "label": "Tài liệu HTML"},
+]
+
+
+def create_default_public_html_categories() -> list[dict]:
+    return [{"id": c["id"], "label": c["label"]} for c in DEFAULT_PUBLIC_HTML_CATEGORIES]
 
 
 def format_public_html_created_at_vn(ts_ms: int | float | None = None) -> str:
@@ -728,12 +738,100 @@ def delete_html_app_bundle(app_key: str):
         shutil.rmtree(app_dir)
 
 
-def normalize_public_html_category(raw_cat) -> str:
-    return "game" if str(raw_cat or "").strip().lower() == "game" else "doc"
+def normalize_public_html_category_id(raw_cat) -> str:
+    clean = str(raw_cat or "").strip().lower()
+    if not clean or clean in PUBLIC_HTML_RESERVED_CATEGORIES:
+        return ""
+    return clean if PUBLIC_HTML_CATEGORY_ID_RE.fullmatch(clean) else ""
 
 
-def get_public_html_category_label(category: str) -> str:
-    return "Game vui HTML" if category == "game" else "Tài liệu HTML"
+def normalize_public_html_category(raw_cat, fallback: str = "doc") -> str:
+    clean = normalize_public_html_category_id(raw_cat)
+    return clean or fallback
+
+
+def get_default_public_html_category_label(category: str) -> str:
+    if category == "game":
+        return "Game vui HTML"
+    if category == "doc":
+        return "Tài liệu HTML"
+    return str(category or "doc")
+
+
+def normalize_public_html_categories(raw_list) -> list[dict]:
+    if not isinstance(raw_list, list):
+        return []
+    out = []
+    seen_ids = set()
+    seen_labels = set()
+    for entry in raw_list:
+        if not isinstance(entry, dict):
+            continue
+        cat_id = normalize_public_html_category_id(entry.get("id"))
+        label = str(entry.get("label") or "").strip()[:60]
+        if not cat_id or not label:
+            continue
+        label_key = label.lower()
+        if cat_id in seen_ids or label_key in seen_labels:
+            continue
+        seen_ids.add(cat_id)
+        seen_labels.add(label_key)
+        out.append({"id": cat_id, "label": label})
+    return out
+
+
+def ensure_public_html_categories(raw_list) -> list[dict]:
+    normalized = normalize_public_html_categories(raw_list)
+    return normalized if normalized else create_default_public_html_categories()
+
+
+def generate_public_html_category_slug(label: str, used_ids: set[str] | None = None) -> str:
+    raw = str(label or "").strip().replace("đ", "d").replace("Đ", "d")
+    nfd = unicodedata.normalize("NFD", raw)
+    ascii_only = "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn").lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_only).strip("-")
+    base = slug[:48].rstrip("-")
+    if not base or base in PUBLIC_HTML_RESERVED_CATEGORIES or not PUBLIC_HTML_CATEGORY_ID_RE.fullmatch(base):
+        base = "category"
+    taken = used_ids if isinstance(used_ids, set) else set()
+    candidate = base
+    counter = 2
+    while candidate in taken or candidate in PUBLIC_HTML_RESERVED_CATEGORIES:
+        suffix = f"-{counter}"
+        head = base[: 48 - len(suffix)].rstrip("-") or "cat"
+        candidate = f"{head}{suffix}"
+        counter += 1
+    return candidate
+
+
+def get_public_html_category_label(category: str, categories=None, fallback_label: str = "") -> str:
+    cat_id = normalize_public_html_category(category)
+    if isinstance(categories, list):
+        for c in categories:
+            if isinstance(c, dict) and normalize_public_html_category_id(c.get("id")) == cat_id:
+                lbl = str(c.get("label") or "").strip()[:60]
+                if lbl:
+                    return lbl
+    fb = str(fallback_label or "").strip()[:60]
+    if fb:
+        return fb
+    return get_default_public_html_category_label(cat_id)
+
+
+def build_public_html_categories_from_db(db_categories, items: list) -> list[dict]:
+    base = ensure_public_html_categories(db_categories)
+    out = [{"id": c["id"], "label": c["label"]} for c in base]
+    seen_ids = {c["id"] for c in out}
+    for it in (items if isinstance(items, list) else []):
+        if not isinstance(it, dict):
+            continue
+        cat_id = normalize_public_html_category(it.get("category"))
+        if cat_id in seen_ids:
+            continue
+        seen_ids.add(cat_id)
+        label = str(it.get("categoryLabel") or "").strip()[:60] or get_default_public_html_category_label(cat_id)
+        out.append({"id": cat_id, "label": label})
+    return out
 
 
 def normalize_public_html_tone(raw_tone, category: str) -> str:
@@ -815,7 +913,7 @@ def derive_public_html_file_name(raw_file_name, file_url: str) -> str:
     return tail[:180] or "index.html"
 
 
-def sanitize_public_html_item(raw_item) -> dict | None:
+def sanitize_public_html_item(raw_item, category_map: dict | None = None) -> dict | None:
     if not isinstance(raw_item, dict):
         return None
     item_id = str(raw_item.get("id") or "").strip()
@@ -824,6 +922,9 @@ def sanitize_public_html_item(raw_item) -> dict | None:
     if not item_id or not title or not (file_url.startswith("/html-apps/") or file_url.startswith("/html-docs/")):
         return None
     category = normalize_public_html_category(raw_item.get("category"))
+    mapped_label = category_map.get(category, "") if isinstance(category_map, dict) else ""
+    raw_label = str(raw_item.get("categoryLabel") or "").strip()[:60]
+    category_label = mapped_label or raw_label or get_default_public_html_category_label(category)
     tone = normalize_public_html_tone(raw_item.get("tone"), category)
     cover = normalize_public_html_cover(raw_item.get("cover"), category)
     summary = str(raw_item.get("summary") or "").strip()[:320]
@@ -841,7 +942,7 @@ def sanitize_public_html_item(raw_item) -> dict | None:
         "id": item_id,
         "title": title,
         "category": category,
-        "categoryLabel": get_public_html_category_label(category),
+        "categoryLabel": category_label,
         "status": "live",
         "tone": tone,
         "file": file_url,
@@ -1013,6 +1114,7 @@ def create_default_db() -> dict:
         "examReminders": [],
         "materials": [],
         "publicHtmlItems": [],
+        "publicHtmlCategories": create_default_public_html_categories(),
         "exams": [],
         "submissions": [],
     }
@@ -1095,6 +1197,7 @@ def load_db() -> dict:
             data["loginReminders"] = []
         if not isinstance(data.get("publicHtmlItems"), list):
             data["publicHtmlItems"] = []
+        data["publicHtmlCategories"] = ensure_public_html_categories(data.get("publicHtmlCategories"))
         return data
 
 
@@ -2551,6 +2654,7 @@ def sanitize_state_for_student(data: dict, session: dict) -> dict:
     sanitized.pop("classJoinCodes", None)
     sanitized.pop("loginReminders", None)
     sanitized.pop("publicHtmlItems", None)
+    sanitized.pop("publicHtmlCategories", None)
     return sanitized
 
 
@@ -2969,15 +3073,22 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
             try:
                 with DB_LOCK:
                     db = load_db()
+                    base_categories = ensure_public_html_categories(db.get("publicHtmlCategories"))
+                    cat_map = {c["id"]: c["label"] for c in base_categories}
                     raw_items = db.get("publicHtmlItems") if isinstance(db.get("publicHtmlItems"), list) else []
                     sanitized_items = []
                     for it in raw_items:
-                        clean = sanitize_public_html_item(it)
+                        clean = sanitize_public_html_item(it, cat_map)
                         if clean is not None:
                             sanitized_items.append(clean)
+                    categories = build_public_html_categories_from_db(base_categories, sanitized_items)
                     return self.send_json(
                         200,
-                        {"ok": True, "items": sort_public_html_items_desc(sanitized_items)},
+                        {
+                            "ok": True,
+                            "items": sort_public_html_items_desc(sanitized_items),
+                            "categories": categories,
+                        },
                     )
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
@@ -3011,6 +3122,9 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         teacher_state["loginReminders"] = []
                     if not isinstance(teacher_state.get("publicHtmlItems"), list):
                         teacher_state["publicHtmlItems"] = []
+                    teacher_state["publicHtmlCategories"] = ensure_public_html_categories(
+                        teacher_state.get("publicHtmlCategories")
+                    )
                     teacher_state["classLeaderboard"] = compute_class_leaderboard(data, None)
                     exam_lbs, exam_counts = compute_exam_stats(data, None)
                     teacher_state["examLeaderboards"] = exam_lbs
@@ -5076,6 +5190,16 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                             if isinstance(existing_db.get("publicHtmlItems"), list)
                             else []
                         )
+                    incoming_categories = (
+                        normalize_public_html_categories(state.get("publicHtmlCategories"))
+                        if "publicHtmlCategories" in raw_state and isinstance(state.get("publicHtmlCategories"), list)
+                        else []
+                    )
+                    state["publicHtmlCategories"] = (
+                        incoming_categories
+                        if incoming_categories
+                        else ensure_public_html_categories(existing_db.get("publicHtmlCategories"))
+                    )
 
                     # Time-shortening guard on exams that already have >= 1 student submission
                     teacher_code_upper = str(existing_teacher.get("code") or "COMAI").strip().upper()
@@ -5327,10 +5451,11 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
             if not file_ok:
                 return self.send_json(400, {"ok": False, "error": file_err})
 
-            category = normalize_public_html_category(payload.get("category"))
-            category_label = get_public_html_category_label(category)
-            tone = normalize_public_html_tone(payload.get("tone"), category)
-            cover = normalize_public_html_cover(payload.get("cover"), category)
+            raw_category = payload.get("category")
+            raw_category_label = str(payload.get("categoryLabel") or "").strip()[:60]
+            tone_hint = normalize_public_html_category(raw_category)
+            tone = normalize_public_html_tone(payload.get("tone"), tone_hint)
+            cover = normalize_public_html_cover(payload.get("cover"), tone_hint)
             summary = str(payload.get("summary") or "").strip()[:320]
             tags = normalize_public_html_tags(payload.get("tags"))
             file_name = derive_public_html_file_name(payload.get("fileName"), file_url)
@@ -5340,6 +5465,23 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
             try:
                 with DB_LOCK:
                     db = load_db()
+                    categories = ensure_public_html_categories(db.get("publicHtmlCategories"))
+                    category = normalize_public_html_category_id(raw_category)
+                    if not category:
+                        has_doc = any(c["id"] == "doc" for c in categories)
+                        category = "doc" if has_doc else categories[0]["id"]
+                    found_cat = next((c for c in categories if c["id"] == category), None)
+                    if found_cat is not None:
+                        category_label = found_cat["label"]
+                    elif raw_category_label:
+                        category_label = raw_category_label
+                        label_lower = raw_category_label.lower()
+                        if not any(c["label"].lower() == label_lower for c in categories):
+                            categories.append({"id": category, "label": raw_category_label})
+                    else:
+                        category_label = get_default_public_html_category_label(category)
+                    db["publicHtmlCategories"] = categories
+
                     items = db.get("publicHtmlItems") if isinstance(db.get("publicHtmlItems"), list) else []
                     existing_idx = -1
                     if req_id:
@@ -5409,6 +5551,138 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         {
                             "ok": True,
                             "item": copy.deepcopy(saved_item),
+                            "items": copy.deepcopy(sorted_items),
+                            "categories": copy.deepcopy(categories),
+                        },
+                    )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
+
+        if parsed.path == "/api/public-html/categories/save":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+
+            raw_label = payload.get("label")
+            if not isinstance(raw_label, str):
+                return self.send_json(400, {"ok": False, "error": "Tên phân loại không được để trống."})
+            label = raw_label.strip()[:60]
+            if not label:
+                return self.send_json(400, {"ok": False, "error": "Tên phân loại không được để trống."})
+
+            raw_id_val = payload.get("id")
+            raw_id_str = str(raw_id_val).strip() if raw_id_val is not None else ""
+            req_id = normalize_public_html_category_id(raw_id_str) if raw_id_str else ""
+            if raw_id_str and not req_id:
+                return self.send_json(400, {"ok": False, "error": "Mã phân loại không hợp lệ."})
+
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    categories = ensure_public_html_categories(db.get("publicHtmlCategories"))
+                    items = db.get("publicHtmlItems") if isinstance(db.get("publicHtmlItems"), list) else []
+                    next_items = [copy.deepcopy(it) for it in items if isinstance(it, dict)]
+                    label_lower = label.lower()
+
+                    if req_id:
+                        existing_idx = next((idx for idx, c in enumerate(categories) if c["id"] == req_id), -1)
+                        if existing_idx < 0:
+                            return self.send_json(404, {"ok": False, "error": "Không tìm thấy phân loại."})
+                        if any(
+                            idx != existing_idx and c["label"].strip().lower() == label_lower
+                            for idx, c in enumerate(categories)
+                        ):
+                            return self.send_json(400, {"ok": False, "error": "Tên phân loại đã tồn tại."})
+                        saved_category = {"id": req_id, "label": label}
+                        categories[existing_idx] = saved_category
+                        for it in next_items:
+                            if normalize_public_html_category(it.get("category")) == req_id:
+                                it["category"] = req_id
+                                it["categoryLabel"] = label
+                    else:
+                        if any(c["label"].strip().lower() == label_lower for c in categories):
+                            return self.send_json(400, {"ok": False, "error": "Tên phân loại đã tồn tại."})
+                        used_ids = {c["id"] for c in categories}
+                        for it in next_items:
+                            item_cat = normalize_public_html_category_id(it.get("category"))
+                            if item_cat:
+                                used_ids.add(item_cat)
+                        new_id = generate_public_html_category_slug(label, used_ids)
+                        saved_category = {"id": new_id, "label": label}
+                        categories.append(saved_category)
+
+                    sorted_items = sort_public_html_items_desc(next_items)
+                    db["publicHtmlCategories"] = categories
+                    db["publicHtmlItems"] = sorted_items
+                    save_db(db)
+                    return self.send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "category": copy.deepcopy(saved_category),
+                            "categories": copy.deepcopy(categories),
+                            "items": copy.deepcopy(sorted_items),
+                        },
+                    )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
+
+        if parsed.path == "/api/public-html/categories/delete":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+
+            target_id = normalize_public_html_category_id(payload.get("id"))
+            if not target_id:
+                return self.send_json(400, {"ok": False, "error": "Thiếu mã phân loại (id)."})
+
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    categories = ensure_public_html_categories(db.get("publicHtmlCategories"))
+                    target_idx = next((idx for idx, c in enumerate(categories) if c["id"] == target_id), -1)
+                    if target_idx < 0:
+                        return self.send_json(404, {"ok": False, "error": "Không tìm thấy phân loại."})
+                    if len(categories) <= 1:
+                        return self.send_json(
+                            400,
+                            {"ok": False, "error": "Cần giữ lại ít nhất 1 mục phân loại."},
+                        )
+
+                    remaining_categories = [c for c in categories if c["id"] != target_id]
+                    fallback_cat = remaining_categories[0]
+                    items = db.get("publicHtmlItems") if isinstance(db.get("publicHtmlItems"), list) else []
+                    next_items = []
+                    for it in items:
+                        if not isinstance(it, dict):
+                            continue
+                        copy_it = copy.deepcopy(it)
+                        if normalize_public_html_category(copy_it.get("category")) == target_id:
+                            copy_it["category"] = fallback_cat["id"]
+                            copy_it["categoryLabel"] = fallback_cat["label"]
+                        next_items.append(copy_it)
+
+                    sorted_items = sort_public_html_items_desc(next_items)
+                    db["publicHtmlCategories"] = remaining_categories
+                    db["publicHtmlItems"] = sorted_items
+                    save_db(db)
+                    return self.send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "categories": copy.deepcopy(remaining_categories),
                             "items": copy.deepcopy(sorted_items),
                         },
                     )

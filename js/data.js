@@ -11,6 +11,7 @@
     courses: [],
     materials: [],
     publicHtmlItems: [],
+    publicHtmlCategories: [],
     exams: [],
     submissions: [],
   };

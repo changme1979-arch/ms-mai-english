@@ -586,6 +586,7 @@ function createDefaultDb() {
     examReminders: [],
     materials: [],
     publicHtmlItems: [],
+    publicHtmlCategories: createDefaultPublicHtmlCategories(),
     exams: [],
     submissions: [],
   };
@@ -641,6 +642,7 @@ async function loadDbWithVersion(env) {
   if (!Array.isArray(parsed.publicHtmlItems)) {
     parsed.publicHtmlItems = [];
   }
+  parsed.publicHtmlCategories = ensurePublicHtmlCategories(parsed.publicHtmlCategories);
   return { data: parsed, updatedAt: row.updated_at };
 }
 
@@ -1746,6 +1748,7 @@ function sanitizeStateForStudent(data, session) {
   delete sanitized.classJoinCodes;
   delete sanitized.loginReminders;
   delete sanitized.publicHtmlItems;
+  delete sanitized.publicHtmlCategories;
   return sanitized;
 }
 
@@ -1872,6 +1875,16 @@ const PUBLIC_HTML_ALLOWED_COVERS = new Set([
   '/assets/card-gold-orange-pattern.svg',
   '/assets/card-pink-plum-pattern.svg',
 ]);
+const PUBLIC_HTML_CATEGORY_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+const PUBLIC_HTML_RESERVED_CATEGORIES = new Set(['all', 'soon']);
+const DEFAULT_PUBLIC_HTML_CATEGORIES = [
+  { id: 'game', label: 'Game vui HTML' },
+  { id: 'doc', label: 'Tài liệu HTML' },
+];
+
+function createDefaultPublicHtmlCategories() {
+  return DEFAULT_PUBLIC_HTML_CATEGORIES.map((c) => ({ id: c.id, label: c.label }));
+}
 
 function formatPublicHtmlCreatedAtVN(ms = Date.now()) {
   const vn = new Date(Number(ms) + 7 * 3600 * 1000);
@@ -1955,12 +1968,99 @@ async function deleteHtmlAppBundleFromD1(env, appKey) {
     .run();
 }
 
-function normalizePublicHtmlCategory(rawCat) {
-  return String(rawCat || '').trim().toLowerCase() === 'game' ? 'game' : 'doc';
+function normalizePublicHtmlCategoryId(rawCat) {
+  const clean = String(rawCat || '').trim().toLowerCase();
+  if (!clean || PUBLIC_HTML_RESERVED_CATEGORIES.has(clean)) return '';
+  return PUBLIC_HTML_CATEGORY_ID_RE.test(clean) ? clean : '';
 }
 
-function getPublicHtmlCategoryLabel(category) {
-  return category === 'game' ? 'Game vui HTML' : 'Tài liệu HTML';
+function normalizePublicHtmlCategory(rawCat, fallback = 'doc') {
+  const clean = normalizePublicHtmlCategoryId(rawCat);
+  return clean || fallback;
+}
+
+function getDefaultPublicHtmlCategoryLabel(category) {
+  if (category === 'game') return 'Game vui HTML';
+  if (category === 'doc') return 'Tài liệu HTML';
+  return String(category || 'doc');
+}
+
+function normalizePublicHtmlCategories(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seenIds = new Set();
+  const seenLabels = new Set();
+  for (const entry of rawList) {
+    if (!isPlainObject(entry)) continue;
+    const id = normalizePublicHtmlCategoryId(entry.id);
+    const label = String(entry.label || '').trim().slice(0, 60);
+    if (!id || !label) continue;
+    const labelKey = label.toLowerCase();
+    if (seenIds.has(id) || seenLabels.has(labelKey)) continue;
+    seenIds.add(id);
+    seenLabels.add(labelKey);
+    out.push({ id, label });
+  }
+  return out;
+}
+
+function ensurePublicHtmlCategories(rawList) {
+  const normalized = normalizePublicHtmlCategories(rawList);
+  return normalized.length > 0 ? normalized : createDefaultPublicHtmlCategories();
+}
+
+function generatePublicHtmlCategorySlug(label, usedIds = null) {
+  const ascii = String(label || '')
+    .trim()
+    .replace(/[đĐ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  let base = ascii.slice(0, 48).replace(/-+$/g, '');
+  if (!base || PUBLIC_HTML_RESERVED_CATEGORIES.has(base) || !PUBLIC_HTML_CATEGORY_ID_RE.test(base)) {
+    base = 'category';
+  }
+  const taken = usedIds instanceof Set ? usedIds : new Set();
+  let candidate = base;
+  let counter = 2;
+  while (taken.has(candidate) || PUBLIC_HTML_RESERVED_CATEGORIES.has(candidate)) {
+    const suffix = `-${counter}`;
+    const head = base.slice(0, 48 - suffix.length).replace(/-+$/g, '') || 'cat';
+    candidate = `${head}${suffix}`;
+    counter += 1;
+  }
+  return candidate;
+}
+
+function getPublicHtmlCategoryLabel(category, categories = null, fallbackLabel = '') {
+  const catId = normalizePublicHtmlCategory(category);
+  if (Array.isArray(categories)) {
+    const found = categories.find((c) => isPlainObject(c) && normalizePublicHtmlCategoryId(c.id) === catId);
+    if (found && String(found.label || '').trim()) {
+      return String(found.label).trim().slice(0, 60);
+    }
+  }
+  const fb = String(fallbackLabel || '').trim().slice(0, 60);
+  if (fb) return fb;
+  return getDefaultPublicHtmlCategoryLabel(catId);
+}
+
+function buildPublicHtmlCategoriesFromDb(dbCategories, items) {
+  const base = ensurePublicHtmlCategories(dbCategories);
+  const out = base.map((c) => ({ id: c.id, label: c.label }));
+  const seenIds = new Set(out.map((c) => c.id));
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!isPlainObject(it)) continue;
+    const catId = normalizePublicHtmlCategory(it.category);
+    if (seenIds.has(catId)) continue;
+    seenIds.add(catId);
+    const label =
+      String(it.categoryLabel || '').trim().slice(0, 60) || getDefaultPublicHtmlCategoryLabel(catId);
+    out.push({ id: catId, label });
+  }
+  return out;
 }
 
 function normalizePublicHtmlTone(rawTone, category) {
@@ -2070,7 +2170,7 @@ function validatePublicHtmlFileAndAppKey(rawFile, rawAppKey) {
   };
 }
 
-function sanitizePublicHtmlItem(rawItem) {
+function sanitizePublicHtmlItem(rawItem, categoryMap = null) {
   if (!isPlainObject(rawItem)) return null;
   const itemId = String(rawItem.id || '').trim();
   const title = String(rawItem.title || '').trim().slice(0, 160);
@@ -2079,6 +2179,9 @@ function sanitizePublicHtmlItem(rawItem) {
     return null;
   }
   const category = normalizePublicHtmlCategory(rawItem.category);
+  const mappedLabel = categoryMap instanceof Map ? categoryMap.get(category) : '';
+  const rawLabel = String(rawItem.categoryLabel || '').trim().slice(0, 60);
+  const categoryLabel = mappedLabel || rawLabel || getDefaultPublicHtmlCategoryLabel(category);
   const tone = normalizePublicHtmlTone(rawItem.tone, category);
   const cover = normalizePublicHtmlCover(rawItem.cover, category);
   const summary = String(rawItem.summary || '').trim().slice(0, 320);
@@ -2096,7 +2199,7 @@ function sanitizePublicHtmlItem(rawItem) {
     id: itemId,
     title,
     category,
-    categoryLabel: getPublicHtmlCategoryLabel(category),
+    categoryLabel,
     status: 'live',
     tone,
     file: fileUrl,
@@ -2435,13 +2538,20 @@ export async function onRequest(context) {
   if (method === 'GET' && path === '/api/public/html-library') {
     try {
       const db = await loadDb(env);
+      const baseCategories = ensurePublicHtmlCategories(db.publicHtmlCategories);
+      const catMap = new Map(baseCategories.map((c) => [c.id, c.label]));
       const rawItems = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
       const sanitizedItems = [];
       for (const it of rawItems) {
-        const clean = sanitizePublicHtmlItem(it);
+        const clean = sanitizePublicHtmlItem(it, catMap);
         if (clean) sanitizedItems.push(clean);
       }
-      return res.json(200, { ok: true, items: sortPublicHtmlItemsDesc(sanitizedItems) });
+      const categories = buildPublicHtmlCategoriesFromDb(baseCategories, sanitizedItems);
+      return res.json(200, {
+        ok: true,
+        items: sortPublicHtmlItemsDesc(sanitizedItems),
+        categories,
+      });
     } catch {
       return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
     }
@@ -2483,6 +2593,9 @@ export async function onRequest(context) {
         if (!Array.isArray(teacherState.publicHtmlItems)) {
           teacherState.publicHtmlItems = [];
         }
+        teacherState.publicHtmlCategories = ensurePublicHtmlCategories(
+          teacherState.publicHtmlCategories
+        );
         teacherState.classLeaderboard = computeClassLeaderboard(data, null);
         const { leaderboards, attemptCounts } = computeExamStats(data, null);
         teacherState.examLeaderboards = leaderboards;
@@ -4770,6 +4883,14 @@ export async function onRequest(context) {
               ? structuredClone(existingDb.publicHtmlItems)
               : [];
           }
+          const incomingCategories =
+            hasOwn(rawState, 'publicHtmlCategories') && Array.isArray(state.publicHtmlCategories)
+              ? normalizePublicHtmlCategories(state.publicHtmlCategories)
+              : [];
+          state.publicHtmlCategories =
+            incomingCategories.length > 0
+              ? incomingCategories
+              : ensurePublicHtmlCategories(existingDb.publicHtmlCategories);
 
           // Time-shortening guard on exams that already have >= 1 student submission
           const teacherCodeUpper = String(existingTeacher.code || 'COMAI').trim().toUpperCase();
@@ -5098,10 +5219,11 @@ export async function onRequest(context) {
       return res.json(400, { ok: false, error: fileCheck.error });
     }
 
-    const category = normalizePublicHtmlCategory(payload.category);
-    const categoryLabel = getPublicHtmlCategoryLabel(category);
-    const tone = normalizePublicHtmlTone(payload.tone, category);
-    const cover = normalizePublicHtmlCover(payload.cover, category);
+    const rawCategory = payload.category;
+    const rawCategoryLabel = String(payload.categoryLabel || '').trim().slice(0, 60);
+    const toneHint = normalizePublicHtmlCategory(rawCategory);
+    const tone = normalizePublicHtmlTone(payload.tone, toneHint);
+    const cover = normalizePublicHtmlCover(payload.cover, toneHint);
     const summary = String(payload.summary || '').trim().slice(0, 320);
     const tags = normalizePublicHtmlTags(payload.tags);
     const fileName = derivePublicHtmlFileName(payload.fileName, fileCheck.file);
@@ -5112,6 +5234,27 @@ export async function onRequest(context) {
       const cas = await mutateDbWithCas(
         env,
         (db) => {
+          const categories = ensurePublicHtmlCategories(db.publicHtmlCategories);
+          let category = normalizePublicHtmlCategoryId(rawCategory);
+          if (!category) {
+            const hasDoc = categories.some((c) => c.id === 'doc');
+            category = hasDoc ? 'doc' : categories[0].id;
+          }
+          let foundCat = categories.find((c) => c.id === category);
+          let categoryLabel = '';
+          if (foundCat) {
+            categoryLabel = foundCat.label;
+          } else if (rawCategoryLabel) {
+            categoryLabel = rawCategoryLabel;
+            const labelLower = rawCategoryLabel.toLowerCase();
+            if (!categories.some((c) => c.label.toLowerCase() === labelLower)) {
+              categories.push({ id: category, label: rawCategoryLabel });
+            }
+          } else {
+            categoryLabel = getDefaultPublicHtmlCategoryLabel(category);
+          }
+          db.publicHtmlCategories = categories;
+
           const items = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
           const existingIdx = reqId
             ? items.findIndex((it) => isPlainObject(it) && String(it.id || '').trim() === reqId)
@@ -5173,7 +5316,7 @@ export async function onRequest(context) {
               ? oldAppKey
               : '';
 
-          return { savedItem, sortedItems, oldAppKeyToDelete };
+          return { savedItem, sortedItems, categories, oldAppKeyToDelete };
         },
         res
       );
@@ -5188,6 +5331,179 @@ export async function onRequest(context) {
       return res.json(200, {
         ok: true,
         item: cas.result.savedItem,
+        items: cas.result.sortedItems,
+        categories: cas.result.categories,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/public-html/categories/save') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const payload = parsed.payload;
+
+    if (typeof payload.label !== 'string') {
+      return res.json(400, { ok: false, error: 'Tên phân loại không được để trống.' });
+    }
+    const label = payload.label.trim().slice(0, 60);
+    if (!label) {
+      return res.json(400, { ok: false, error: 'Tên phân loại không được để trống.' });
+    }
+
+    const rawIdStr =
+      payload.id !== undefined && payload.id !== null ? String(payload.id).trim() : '';
+    const reqId = rawIdStr ? normalizePublicHtmlCategoryId(rawIdStr) : '';
+    if (rawIdStr && !reqId) {
+      return res.json(400, { ok: false, error: 'Mã phân loại không hợp lệ.' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const categories = ensurePublicHtmlCategories(db.publicHtmlCategories);
+          const items = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
+          const labelLower = label.toLowerCase();
+
+          let savedCategory = null;
+          let nextItems = items.filter((it) => isPlainObject(it)).map((it) => ({ ...it }));
+
+          if (reqId) {
+            const existingIdx = categories.findIndex((c) => c.id === reqId);
+            if (existingIdx < 0) {
+              return {
+                abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy phân loại.' }),
+              };
+            }
+            const dup = categories.some(
+              (c, idx) => idx !== existingIdx && c.label.trim().toLowerCase() === labelLower
+            );
+            if (dup) {
+              return {
+                abortResponse: res.json(400, { ok: false, error: 'Tên phân loại đã tồn tại.' }),
+              };
+            }
+            savedCategory = { id: reqId, label };
+            categories[existingIdx] = savedCategory;
+            for (const it of nextItems) {
+              if (normalizePublicHtmlCategory(it.category) === reqId) {
+                it.category = reqId;
+                it.categoryLabel = label;
+              }
+            }
+          } else {
+            const dup = categories.some((c) => c.label.trim().toLowerCase() === labelLower);
+            if (dup) {
+              return {
+                abortResponse: res.json(400, { ok: false, error: 'Tên phân loại đã tồn tại.' }),
+              };
+            }
+            const usedIds = new Set(categories.map((c) => c.id));
+            for (const it of nextItems) {
+              const itemCat = normalizePublicHtmlCategoryId(it.category);
+              if (itemCat) usedIds.add(itemCat);
+            }
+            const newId = generatePublicHtmlCategorySlug(label, usedIds);
+            savedCategory = { id: newId, label };
+            categories.push(savedCategory);
+          }
+
+          const sortedItems = sortPublicHtmlItemsDesc(nextItems);
+          db.publicHtmlCategories = categories;
+          db.publicHtmlItems = sortedItems;
+          return { savedCategory, categories, sortedItems };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        category: cas.result.savedCategory,
+        categories: cas.result.categories,
+        items: cas.result.sortedItems,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (path === '/api/public-html/categories/delete') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+    const targetId = normalizePublicHtmlCategoryId(parsed.payload.id);
+    if (!targetId) {
+      return res.json(400, { ok: false, error: 'Thiếu mã phân loại (id).' });
+    }
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const categories = ensurePublicHtmlCategories(db.publicHtmlCategories);
+          const targetIdx = categories.findIndex((c) => c.id === targetId);
+          if (targetIdx < 0) {
+            return {
+              abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy phân loại.' }),
+            };
+          }
+          if (categories.length <= 1) {
+            return {
+              abortResponse: res.json(400, {
+                ok: false,
+                error: 'Cần giữ lại ít nhất 1 mục phân loại.',
+              }),
+            };
+          }
+
+          const remainingCategories = categories.filter((c) => c.id !== targetId);
+          const fallbackCategory = remainingCategories[0];
+          const items = Array.isArray(db.publicHtmlItems) ? db.publicHtmlItems : [];
+          const nextItems = items
+            .filter((it) => isPlainObject(it))
+            .map((it) => {
+              const copyIt = { ...it };
+              if (normalizePublicHtmlCategory(copyIt.category) === targetId) {
+                copyIt.category = fallbackCategory.id;
+                copyIt.categoryLabel = fallbackCategory.label;
+              }
+              return copyIt;
+            });
+
+          const sortedItems = sortPublicHtmlItemsDesc(nextItems);
+          db.publicHtmlCategories = remainingCategories;
+          db.publicHtmlItems = sortedItems;
+          return { remainingCategories, sortedItems };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+
+      return res.json(200, {
+        ok: true,
+        categories: cas.result.remainingCategories,
         items: cas.result.sortedItems,
       });
     } catch {

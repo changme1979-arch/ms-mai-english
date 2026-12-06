@@ -25,17 +25,77 @@
 
   const ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
 
+  const DEFAULT_HTML_CATEGORIES = [
+    { id: 'game', label: 'Game vui HTML' },
+    { id: 'doc', label: 'Tài liệu HTML' }
+  ];
+
   let htmlLibraryItems = DEFAULT_HTML_LIBRARY_ITEMS.slice();
+  let htmlLibraryCategories = DEFAULT_HTML_CATEGORIES.map((c) => ({ ...c }));
 
   // Expose catalog for easy inspection or extensions
   window.DEFAULT_HTML_LIBRARY_ITEMS = DEFAULT_HTML_LIBRARY_ITEMS;
   window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
+  window.HTML_LIBRARY_CATEGORIES = htmlLibraryCategories;
 
-  const FILTERS = [
-    { key: 'all', label: 'Tất cả' },
-    { key: 'game', label: 'Game vui HTML' },
-    { key: 'doc', label: 'Tài liệu HTML' }
-  ];
+  function normalizeCategorySlug(rawCategory, fallback = 'doc') {
+    const slug = String(rawCategory || fallback)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 48);
+    if (!slug || slug === 'all' || slug === 'soon') return fallback;
+    return slug;
+  }
+
+  function defaultCategoryLabel(categoryId) {
+    return categoryId === 'game' ? 'Game vui HTML' : 'Tài liệu HTML';
+  }
+
+  function buildCategoryMap(categories) {
+    const map = new Map();
+    if (Array.isArray(categories)) {
+      for (const cat of categories) {
+        if (!cat || !cat.id) continue;
+        map.set(cat.id, cat.label);
+      }
+    }
+    return map;
+  }
+
+  function normalizeCategories(rawCategories, items = []) {
+    const result = [];
+    const seen = new Set();
+
+    if (Array.isArray(rawCategories) && rawCategories.length > 0) {
+      for (const raw of rawCategories) {
+        if (!raw || typeof raw !== 'object') continue;
+        const id = normalizeCategorySlug(raw.id, '');
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const label = String(raw.label || '').trim() || defaultCategoryLabel(id);
+        result.push({ id, label });
+      }
+    }
+
+    if (!result.length) {
+      for (const cat of DEFAULT_HTML_CATEGORIES) {
+        seen.add(cat.id);
+        result.push({ ...cat });
+      }
+    }
+
+    if (Array.isArray(items)) {
+      for (const item of items) {
+        if (!item || !item.category || seen.has(item.category)) continue;
+        seen.add(item.category);
+        const label = String(item.categoryLabel || '').trim() || defaultCategoryLabel(item.category);
+        result.push({ id: item.category, label });
+      }
+    }
+
+    return result;
+  }
 
   function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -92,11 +152,11 @@
     return /\.(html|htm)$/i.test(safeBase) ? safeBase : `${safeBase}.html`;
   }
 
-  function normalizeLibraryItem(raw) {
+  function normalizeLibraryItem(raw, categoryMap) {
     if (!raw || typeof raw !== 'object') return null;
     const id = String(raw.id || '').trim();
     if (!id) return null;
-    const category = raw.category === 'game' ? 'game' : 'doc';
+    const category = normalizeCategorySlug(raw.category, 'doc');
     const status = raw.status === 'soon' ? 'soon' : 'live';
     const file = normalizeSafeFileUrl(raw.file);
     if (status === 'live' && !file) return null;
@@ -105,8 +165,11 @@
       : category === 'game'
         ? 'crimson'
         : 'cobalt';
+    const activeMap = categoryMap instanceof Map ? categoryMap : buildCategoryMap(htmlLibraryCategories);
+    const resolvedFromCategories = activeMap.get(category) || '';
     const categoryLabel =
       String(raw.categoryLabel || '').trim() ||
+      resolvedFromCategories ||
       (category === 'game' ? 'Game vui HTML' : 'Tài liệu HTML');
     const title = String(raw.title || '').trim() || 'Tài liệu HTML';
     const summary = String(raw.summary || '').trim();
@@ -137,10 +200,10 @@
     };
   }
 
-  function mergeLibraryItems(dynamicItems) {
+  function mergeLibraryItems(dynamicItems, categoryMap) {
     const seenIds = new Set();
     const normalizedDynamic = (Array.isArray(dynamicItems) ? dynamicItems : [])
-      .map(normalizeLibraryItem)
+      .map((raw) => normalizeLibraryItem(raw, categoryMap))
       .filter(Boolean)
       .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
 
@@ -432,7 +495,10 @@
       if (!response.ok) return null;
       const data = await response.json();
       if (data && data.ok === true && Array.isArray(data.items)) {
-        return data.items;
+        return {
+          items: data.items,
+          categories: Array.isArray(data.categories) ? data.categories : null
+        };
       }
     } catch (_) {
       // Static/offline fallback: keep DEFAULT_HTML_LIBRARY_ITEMS
@@ -462,17 +528,7 @@
 
       hub.innerHTML = `
         <div class="hd-hub-toolbar">
-          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi HTML">
-            ${FILTERS.map((f) => {
-              const count = htmlLibraryItems.filter((it) => matchesFilter(it, f.key)).length;
-              return `
-                <button type="button" class="hd-hub-filter-btn${f.key === 'all' ? ' is-active' : ''}" data-filter="${f.key}" aria-pressed="${f.key === 'all' ? 'true' : 'false'}">
-                  <span>${escapeHtml(f.label)}</span>
-                  <span class="hd-hub-count">${count}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
+          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi HTML"></div>
           ${showSearch ? `
             <div class="hd-hub-search">
               <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game HTML</label>
@@ -486,11 +542,48 @@
         <div class="hd-hub-grid" data-hub-grid></div>
       `;
 
+      const filtersContainer = hub.querySelector('.hd-hub-filters');
       const grid = hub.querySelector('[data-hub-grid]');
-      const filterBtns = hub.querySelectorAll('.hd-hub-filter-btn');
       const searchInput = hub.querySelector(`#${searchId}`);
 
+      function getFilterList() {
+        return [
+          { key: 'all', label: 'Tất cả' },
+          ...htmlLibraryCategories.map((cat) => ({ key: cat.id, label: cat.label }))
+        ];
+      }
+
+      function syncFilterButtonsState() {
+        const filterBtns = filtersContainer.querySelectorAll('.hd-hub-filter-btn');
+        filterBtns.forEach((b) => {
+          const active = b.dataset.filter === activeFilter;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+      }
+
+      function renderFilters() {
+        const filters = getFilterList();
+        const validKeys = new Set(filters.map((f) => f.key));
+        if (!validKeys.has(activeFilter)) {
+          activeFilter = 'all';
+        }
+        filtersContainer.innerHTML = filters
+          .map((f) => {
+            const count = htmlLibraryItems.filter((it) => matchesFilter(it, f.key)).length;
+            const active = f.key === activeFilter;
+            return `
+              <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
+                <span>${escapeHtml(f.label)}</span>
+                <span class="hd-hub-count">${count}</span>
+              </button>
+            `;
+          })
+          .join('');
+      }
+
       function updateCounts() {
+        const filterBtns = filtersContainer.querySelectorAll('.hd-hub-filter-btn');
         filterBtns.forEach((btn) => {
           const filterKey = btn.dataset.filter || 'all';
           const countEl = btn.querySelector('.hd-hub-count');
@@ -532,16 +625,12 @@
         }
       }
 
-      filterBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          activeFilter = btn.dataset.filter || 'all';
-          filterBtns.forEach((b) => {
-            const active = b.dataset.filter === activeFilter;
-            b.classList.toggle('is-active', active);
-            b.setAttribute('aria-pressed', String(active));
-          });
-          renderGrid(true);
-        });
+      filtersContainer.addEventListener('click', (event) => {
+        const btn = event.target.closest('.hd-hub-filter-btn');
+        if (!btn) return;
+        activeFilter = btn.dataset.filter || 'all';
+        syncFilterButtonsState();
+        renderGrid(true);
       });
 
       searchInput?.addEventListener('input', () => {
@@ -555,11 +644,7 @@
           activeFilter = 'all';
           query = '';
           if (searchInput) searchInput.value = '';
-          filterBtns.forEach((b) => {
-            const active = b.dataset.filter === 'all';
-            b.classList.toggle('is-active', active);
-            b.setAttribute('aria-pressed', String(active));
-          });
+          syncFilterButtonsState();
           renderGrid(true);
           return;
         }
@@ -571,21 +656,36 @@
         if (item) viewer.openViewer(item, openBtn);
       });
 
+      renderFilters();
       renderGrid(false);
-      hubControllers.push({ updateCounts, renderGrid });
+      hubControllers.push({ renderFilters, updateCounts, renderGrid });
     });
 
-    libraryPromise.then((dynamicItems) => {
-      if (!dynamicItems) return;
-      const merged = mergeLibraryItems(dynamicItems);
-      const changed = JSON.stringify(merged) !== JSON.stringify(htmlLibraryItems);
-      htmlLibraryItems = merged;
-      window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
-      if (!changed) return;
+    libraryPromise.then((payload) => {
+      if (!payload) return;
+      const baseCategories = normalizeCategories(payload.categories);
+      const categoryMap = buildCategoryMap(baseCategories);
+      const merged = mergeLibraryItems(payload.items, categoryMap);
+      const nextCategories = normalizeCategories(payload.categories, merged);
 
-      hubControllers.forEach(({ updateCounts, renderGrid }) => {
-        updateCounts();
-        renderGrid(true);
+      const itemsChanged = JSON.stringify(merged) !== JSON.stringify(htmlLibraryItems);
+      const categoriesChanged =
+        JSON.stringify(nextCategories) !== JSON.stringify(htmlLibraryCategories);
+
+      htmlLibraryItems = merged;
+      htmlLibraryCategories = nextCategories;
+      window.HTML_LIBRARY_ITEMS = htmlLibraryItems;
+      window.HTML_LIBRARY_CATEGORIES = htmlLibraryCategories;
+
+      if (!itemsChanged && !categoriesChanged) return;
+
+      hubControllers.forEach(({ renderFilters, updateCounts, renderGrid }) => {
+        if (categoriesChanged) {
+          renderFilters();
+        } else {
+          updateCounts();
+        }
+        renderGrid(itemsChanged);
       });
     });
   }
