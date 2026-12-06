@@ -253,8 +253,8 @@
 
   const state = {
     screen: 'welcome',
-    heroBgMode: readUserSettings().heroBgMode === 'gate' ? 'gate' : 'bus',
-    loginBgMode: readUserSettings().heroBgMode === 'gate' ? 'gate' : 'bus',
+    heroBgMode: 'bus',
+    loginBgMode: 'bus',
     loginSubmitting: false,
     loginError: '',
     socialFlow: null,
@@ -911,13 +911,11 @@
   }
 
   function getHeroBgMode() {
-    return state.heroBgMode === 'gate' ? 'gate' : 'bus';
+    return 'bus';
   }
 
   function renderWelcomeScreen() {
-    const mode = getHeroBgMode();
-    const bgCls = mode === 'gate' ? 'hero-gate-bg' : 'hero-bus-bg';
-    const bgLabel = mode === 'gate' ? 'Cổng trường' : 'Chuyến xe tiếng Anh';
+    const bgCls = 'hero-bus-bg';
     return `
       <header class="welcome-floating-header">
         <div class="welcome-floating-pill">
@@ -963,7 +961,6 @@
               </div>
             </div>
           </div>
-          <button type="button" id="btn-toggle-welcome-bg" class="welcome-bg-pill" data-action="toggle-hero-bg" aria-label="Đổi ảnh nền (hiện tại: ${bgLabel})">Ảnh nền: ${bgLabel}</button>
         </section>
       </main>
     `;
@@ -1064,15 +1061,6 @@
     document.getElementById('btn-top-login')?.addEventListener('click', goToLoginScreen);
     document.getElementById('btn-hero-start')?.addEventListener('click', goToLoginScreen);
     document.getElementById('btn-back-welcome')?.addEventListener('click', () => goToWelcomeScreen());
-    document.querySelectorAll('[data-action="toggle-hero-bg"], #btn-toggle-welcome-bg').forEach((btn) => {
-      btn.onclick = () => {
-        const nextMode = getHeroBgMode() === 'gate' ? 'bus' : 'gate';
-        state.heroBgMode = nextMode;
-        state.loginBgMode = nextMode;
-        saveUserSettings({ heroBgMode: nextMode });
-        render();
-      };
-    });
     document.getElementById('btn-login-theme-toggle')?.addEventListener('click', () => {
       const next = readUserSettings().colorMode === 'dark' ? 'light' : 'dark';
       saveUserSettings({ colorMode: next });

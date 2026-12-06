@@ -933,9 +933,11 @@ textarea:disabled {
   color: var(--color-accent-ink);
 }
 
-/* English Bus Hero Background (Default) & School Gate Fallback */
+/* English Bus Hero Background (Sole Backdrop across Light/Dark & Desktop/Mobile) */
 .hero-backdrop,
-.hero-backdrop.hero-bus-bg {
+.hero-backdrop.hero-bus-bg,
+.hero-backdrop.hero-gate-bg,
+.hero-backdrop.hero-campus-bg {
   position: relative;
   background-color: #dbeeff;
   background-image: url('../assets/hero-bus-day-desktop.jpg?v=3');
@@ -949,7 +951,9 @@ textarea:disabled {
 }
 
 :root[data-color-mode="dark"] .hero-backdrop,
-:root[data-color-mode="dark"] .hero-backdrop.hero-bus-bg {
+:root[data-color-mode="dark"] .hero-backdrop.hero-bus-bg,
+:root[data-color-mode="dark"] .hero-backdrop.hero-gate-bg,
+:root[data-color-mode="dark"] .hero-backdrop.hero-campus-bg {
   background-color: #09172e;
   background-image: url('../assets/hero-bus-night-desktop.jpg?v=3');
   background-image: image-set(
@@ -958,21 +962,6 @@ textarea:disabled {
   );
   background-size: cover;
   background-position: right center;
-}
-
-.hero-backdrop.hero-gate-bg,
-.hero-backdrop.hero-campus-bg {
-  position: relative;
-  background-image: url('../assets/hero-school-gate.jpg');
-  background-size: cover;
-  background-position: center 62%;
-  background-repeat: no-repeat;
-}
-
-:root[data-color-mode="dark"] .hero-backdrop.hero-gate-bg,
-:root[data-color-mode="dark"] .hero-backdrop.hero-campus-bg {
-  background-image: url('../assets/hero-school-gate-night.jpg');
-  background-position: center 62%;
 }
 
 /* Floating Pill Welcome Navbar */
@@ -23953,8 +23942,10 @@ button.cstudio-class-pill {
 
 /* English Bus Welcome Hero Mobile Tuning (<= 767px) */
 @media (max-width: 767px) {
-  .hero-backdrop:not(.hero-gate-bg):not(.hero-campus-bg),
-  .hero-backdrop.hero-bus-bg {
+  .hero-backdrop,
+  .hero-backdrop.hero-bus-bg,
+  .hero-backdrop.hero-gate-bg,
+  .hero-backdrop.hero-campus-bg {
     background-image: url('../assets/hero-bus-day-mobile.jpg?v=3');
     background-image: image-set(
       url('../assets/hero-bus-day-mobile.webp?v=3') type('image/webp'),
@@ -23964,8 +23955,10 @@ button.cstudio-class-pill {
     background-position: center bottom;
   }
 
-  :root[data-color-mode="dark"] .hero-backdrop:not(.hero-gate-bg):not(.hero-campus-bg),
-  :root[data-color-mode="dark"] .hero-backdrop.hero-bus-bg {
+  :root[data-color-mode="dark"] .hero-backdrop,
+  :root[data-color-mode="dark"] .hero-backdrop.hero-bus-bg,
+  :root[data-color-mode="dark"] .hero-backdrop.hero-gate-bg,
+  :root[data-color-mode="dark"] .hero-backdrop.hero-campus-bg {
     background-image: url('../assets/hero-bus-night-mobile.jpg?v=3');
     background-image: image-set(
       url('../assets/hero-bus-night-mobile.webp?v=3') type('image/webp'),
