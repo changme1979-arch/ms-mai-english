@@ -1107,6 +1107,7 @@
         </button>
       `}return`
       <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="glogin-logo" />
+      <div class="glogin-eyebrow-pill">C\u1ED5ng h\u1ECDc t\u1EADp \xB7 C\xF4 Mai Hu\u1EF3nh</div>
       <h1 class="glogin-title">\u0110\u0103ng nh\u1EADp l\u1EDBp h\u1ECDc</h1>
       <p class="glogin-sub">
         D\xF9ng t\xE0i kho\u1EA3n Google m\xE0 c\xF4 Mai \u0111\xE3 \u0111\u0103ng k\xFD cho&nbsp;em.
@@ -1130,7 +1131,7 @@
       <button type="button" id="btn-register-help" data-open-login-help="1" class="glogin-help-link cursor-pointer">
         Ch\u01B0a v\xE0o \u0111\u01B0\u1EE3c? Xem h\u01B0\u1EDBng d\u1EABn
       </button>
-    `}function Uo(){const t=oe().colorMode==="dark",n=t?k.sun:k.moon,a=t?"Chuy\u1EC3n N\u1EC1n s\xE1ng":"Chuy\u1EC3n N\u1EC1n t\u1ED1i";return`
+    `}function Uo(){const t=oe().colorMode==="dark",n=t?k.sun:k.moon,a=t?"Chuy\u1EC3n N\u1EC1n s\xE1ng":"Chuy\u1EC3n N\u1EC1n t\u1ED1i",i=e.socialLoginFlow,s=!!(i&&(i.step==="not_enrolled"||i.step==="pending_approval"));return`
       <div class="glogin-page">
         <header class="glogin-topbar">
           <button type="button" id="btn-back-welcome" class="glogin-back-pill cursor-pointer" aria-label="Quay l\u1EA1i trang ch\xE0o c\u1ED5ng l\u1EDBp h\u1ECDc" title="Quay l\u1EA1i">
@@ -1156,7 +1157,7 @@
         </header>
 
         <main class="glogin-main">
-          <div class="glogin-card" id="login-card-box">
+          <div class="glogin-card ${s?"is-form-step":"is-google-home"}" id="login-card-box">
             ${jo()}
           </div>
         </main>

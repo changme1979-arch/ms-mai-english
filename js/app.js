@@ -8255,6 +8255,7 @@
 
     return `
       <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="glogin-logo" />
+      <div class="glogin-eyebrow-pill">Cổng học tập · Cô Mai Huỳnh</div>
       <h1 class="glogin-title">Đăng nhập lớp học</h1>
       <p class="glogin-sub">
         Dùng tài khoản Google mà cô Mai đã đăng ký cho&nbsp;em.
@@ -8289,6 +8290,8 @@
     const isDark = readUserSettings().colorMode === 'dark';
     const modeIcon = isDark ? ICONS.sun : ICONS.moon;
     const modeTitle = isDark ? 'Chuyển Nền sáng' : 'Chuyển Nền tối';
+    const sf = appState.socialLoginFlow;
+    const isFormStep = Boolean(sf && (sf.step === 'not_enrolled' || sf.step === 'pending_approval'));
     return `
       <div class="glogin-page">
         <header class="glogin-topbar">
@@ -8315,7 +8318,7 @@
         </header>
 
         <main class="glogin-main">
-          <div class="glogin-card" id="login-card-box">
+          <div class="glogin-card ${isFormStep ? 'is-form-step' : 'is-google-home'}" id="login-card-box">
             ${renderLoginCardBody()}
           </div>
         </main>

@@ -1019,6 +1019,7 @@
     }
     return `
       <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="glogin-logo" />
+      <div class="glogin-eyebrow-pill">Cổng học tập · Cô Mai Huỳnh</div>
       <h1 class="glogin-title">Đăng nhập lớp học</h1>
       <p class="glogin-sub">Dùng tài khoản Google mà cô Mai đã đăng ký cho&nbsp;em.</p>
       <button type="button" id="btn-login-google" class="glogin-google-btn cursor-pointer" ${state.loginSubmitting ? 'disabled' : ''}>${ICONS.googleLogo}<span>${state.loginSubmitting ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span></button>
@@ -1030,19 +1031,21 @@
 
   function renderLoginScreen() {
     const isDark = readUserSettings().colorMode === 'dark';
+    const sf = state.socialFlow;
+    const isFormStep = Boolean(sf && (sf.step === 'not_enrolled' || sf.step === 'pending_approval'));
     return `
-      <main class="glogin-stage">
+      <div class="glogin-page">
         <header class="glogin-topbar">
-          <button type="button" id="btn-back-welcome" class="glogin-home-btn cursor-pointer">${ICONS.backArrow}<span>Quay lại</span></button>
-          <div class="glogin-top-right">
-            <button type="button" data-open-settings="menu" class="glogin-settings-pill cursor-pointer" aria-label="Cài đặt">${ICONS.settings}<span>Cài đặt</span></button>
-            <button type="button" id="btn-login-theme-toggle" class="glogin-theme-circle cursor-pointer" aria-label="${isDark ? 'Chuyển sang Nền sáng' : 'Chuyển sang Nền tối'}">${isDark ? ICONS.sun : ICONS.moon}</button>
+          <button type="button" id="btn-back-welcome" class="glogin-back-pill cursor-pointer" aria-label="Quay lại trang chào cổng lớp học" title="Quay lại">${ICONS.backArrow}<span>Quay lại</span></button>
+          <div class="glogin-topbar-actions">
+            <button type="button" data-open-settings="menu" class="glogin-settings-pill cursor-pointer" title="Cài đặt giao diện" aria-label="Cài đặt">${ICONS.settings}<span>Cài đặt</span></button>
+            <button type="button" id="btn-login-theme-toggle" class="glogin-mode-btn cursor-pointer" title="${isDark ? 'Chuyển sang Nền sáng' : 'Chuyển sang Nền tối'}" aria-label="${isDark ? 'Chuyển sang Nền sáng' : 'Chuyển sang Nền tối'}">${isDark ? ICONS.sun : ICONS.moon}</button>
           </div>
         </header>
-        <div class="glogin-center-wrap">
-          <div class="glogin-card">${renderLoginCardBody()}</div>
-        </div>
-      </main>
+        <main class="glogin-main">
+          <div class="glogin-card ${isFormStep ? 'is-form-step' : 'is-google-home'}" id="login-card-box">${renderLoginCardBody()}</div>
+        </main>
+      </div>
     `;
   }
 
