@@ -1663,7 +1663,7 @@
           <div class="accadmin-class-card">
             <div class="accadmin-class-card-head">
               <div>
-                <h3 class="accadmin-class-card-name">Lớp ${esc(ctx, cls)}</h3>
+                <h3 class="accadmin-class-card-name">${esc(ctx, cls)}</h3>
                 <div class="accadmin-class-card-stats">
                   <span>${clsStudents.length} <span class="mob-hide">học sinh</span><span class="mob-only">HS</span></span>
                   <span>·</span>

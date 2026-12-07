@@ -440,7 +440,8 @@
     materialTitle: '',
     materialCategory: 'Tài liệu',
     materialSelectedClasses: [],
-    materialHtmlCode: '',
+    materialWebUrl: '',
+    materialWebConfirmed: false,
     materialDriveUrl: '',
     materialDriveConfirmed: false,
     materialShowNotes: false,
@@ -4190,6 +4191,49 @@
     return `${stripped.slice(0, 26)}...${stripped.slice(-14)}`;
   }
 
+  function validateWebUrl(rawUrl) {
+    let raw = String(rawUrl || '').trim();
+    if (!raw) {
+      return { valid: false, error: 'Vui lòng nhập đường link trang web hoặc tài liệu.' };
+    }
+    if (/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+/.test(raw) && !/^https?:\/\//i.test(raw)) {
+      raw = `https://${raw}`;
+    }
+    try {
+      const parsed = new URL(raw);
+      if (!['https:', 'http:'].includes(parsed.protocol) || !parsed.hostname || !parsed.hostname.includes('.')) {
+        return {
+          valid: false,
+          error: 'Chỉ chấp nhận đường link web hợp lệ bắt đầu bằng https:// hoặc http://.',
+        };
+      }
+      return {
+        valid: true,
+        url: parsed.toString(),
+        host: parsed.hostname.replace(/^www\./i, ''),
+      };
+    } catch (_) {
+      return {
+        valid: false,
+        error: 'Định dạng link web không hợp lệ. Ví dụ: https://msmaihuynhenglish.com/',
+      };
+    }
+  }
+
+  function formatShortWebUrl(url) {
+    const res = validateWebUrl(url);
+    const clean = res.valid ? res.url : String(url || '').trim();
+    const stripped = clean.replace(/^https?:\/\//i, '');
+    if (stripped.length <= 48) return stripped;
+    return `${stripped.slice(0, 30)}...${stripped.slice(-14)}`;
+  }
+
+  function isWebLinkMaterial(mat) {
+    if (!mat) return false;
+    if (mat.sourceType === 'weblink') return true;
+    return String(mat.fileType || '').toUpperCase() === 'WEB';
+  }
+
   function getGoogleDriveEmbedUrl(url) {
     try {
       const parsed = new URL(String(url || '').trim());
@@ -4237,7 +4281,8 @@
     appState.materialTitle = '';
     appState.materialCategory = 'Tài liệu';
     appState.materialSelectedClasses = [];
-    appState.materialHtmlCode = '';
+    appState.materialWebUrl = '';
+    appState.materialWebConfirmed = false;
     appState.materialDriveUrl = '';
     appState.materialDriveConfirmed = false;
     appState.materialShowNotes = false;
@@ -6337,6 +6382,7 @@
     fileType = '',
     title = '',
     isDrive = false,
+    isWebLink = false,
     viewerIdPrefix = 'journey',
     showDownloadAlways = false,
   }) {
@@ -6369,7 +6415,24 @@
     let html = '';
     let hasPreview = false;
 
-    if (isDrive) {
+    if (isWebLink) {
+      hasPreview = true;
+      html += `
+        <div class="drive-embed-stage">
+          <iframe src="${escapeHtml(fUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" class="drive-embed-iframe bg-white"></iframe>
+        </div>
+        <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-2 py-0.5 rounded-md font-extrabold bg-sky-100 text-sky-900">WEB</span>
+            <span class="font-mono truncate">${escapeHtml(formatShortWebUrl(fUrl))}</span>
+          </div>
+          <a href="${escapeHtml(fUrl)}" target="_blank" rel="noopener noreferrer" class="btn-cobalt w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-xs font-bold shrink-0">
+            Mở trong tab mới
+          </a>
+        </div>
+        <p class="text-[11px] text-ink-muted">Nếu trang web đích chặn nhúng xem trước, em bấm <b>Mở trong tab mới</b> để xem đầy đủ nhé.</p>
+      `;
+    } else if (isDrive) {
       const embedUrl = getGoogleDriveEmbedUrl(fUrl);
       if (embedUrl) {
         hasPreview = true;
@@ -6793,8 +6856,8 @@
       }
       return !appState.materialStepError;
     }
-    if (mode === 'html') {
-      return Boolean(String(appState.materialHtmlCode || '').trim());
+    if (mode === 'weblink') {
+      return validateWebUrl(appState.materialWebUrl).valid;
     }
     if (mode === 'drive') {
       return validateDriveUrl(appState.materialDriveUrl).valid;
@@ -8548,6 +8611,32 @@
             </div>
           `;
         }
+        const isWebLink = isWebLinkMaterial(m);
+        if (isWebLink) {
+          return `
+            <div class="course-row-card p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0">
+              <div class="flex items-start gap-3.5 min-w-0">
+                <span class="px-3 py-1.5 rounded-xl text-xs font-extrabold tracking-wide shrink-0 bg-sky-100 text-sky-900 border border-sky-200">
+                  WEB
+                </span>
+                <div class="min-w-0 flex-1">
+                  <h3 class="font-extrabold text-ink-navy text-base leading-snug font-display break-words">${escapeHtml(m.title)}</h3>
+                  <div class="text-xs text-ink-muted mt-2 flex flex-wrap items-center gap-1.5">
+                    <span class="meta-pill font-semibold">${escapeHtml(normalizeMaterialCategory(m.category || 'Link web'))}</span>
+                    <span class="meta-pill">${escapeHtml(formatTargetClassLabel(m.targetClass))}</span>
+                    <span class="meta-pill">${escapeHtml(m.fileSize || formatShortWebUrl(m.fileUrl))}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+                <span class="text-xs text-ink-muted tabular-nums">Cập nhật: ${escapeHtml(m.uploadedAt)}</span>
+                <button type="button" data-view-material="${escapeHtml(m.id)}" class="btn-cobalt px-4 py-2 min-h-[44px] rounded-full text-xs font-bold inline-flex items-center justify-center shrink-0 cursor-pointer">
+                  Xem trước
+                </button>
+              </div>
+            </div>
+          `;
+        }
         const isDrive = isDriveMaterial(m);
         if (isDrive) {
           return `
@@ -8622,11 +8711,14 @@
     return filtered
       .map((m) => {
         const isApp = isHtmlAppMaterial(m);
+        const isWebLink = isWebLinkMaterial(m);
         const isDrive = isDriveMaterial(m);
         const bundleCount = Number(m.bundleFileCount || 1);
         const entryName = m.entryFile || 'index.html';
         const badgeHtml = isApp
           ? `<span class="html-app-badge px-2.5 py-0.5 rounded-md text-xs font-extrabold shrink-0">HTML APP</span>`
+          : isWebLink
+          ? `<span class="px-2.5 py-0.5 rounded-md text-xs font-extrabold shrink-0 bg-sky-100 text-sky-900 border border-sky-200">LINK WEB</span>`
           : isDrive
           ? `<span class="mat-drive-badge px-2.5 py-0.5 rounded-md text-xs font-extrabold shrink-0 inline-flex items-center gap-1">${ICONS.googleDrive}<span>DRIVE</span></span>`
           : `<span class="mat-type-badge px-2.5 py-0.5 rounded-md text-xs font-bold shrink-0">${escapeHtml(m.fileType || 'FILE')}</span>`;
@@ -11447,7 +11539,7 @@
       const step = appState.materialUploadStep === 2 && appState.materialUploadMode ? 2 : 1;
       const mode = appState.materialUploadMode;
       const step1DoneLabel =
-        mode === 'html' ? 'Dán mã HTML' : mode === 'drive' ? 'Link Google Drive' : 'Chọn file';
+        mode === 'weblink' ? 'Link web' : mode === 'drive' ? 'Link Google Drive' : 'Chọn file';
 
       let stepBodyHtml = '';
       if (step === 1) {
@@ -11469,12 +11561,12 @@
             </div>
 
             <div class="mat-step-card">
-              <div class="mat-step-icon-wrap is-html" aria-hidden="true">${ICONS.codeTag}</div>
+              <div class="mat-step-icon-wrap is-html" aria-hidden="true">${ICONS.globe || ICONS.codeTag}</div>
               <div class="mat-step-card-copy">
-                <h3 class="mat-step-card-title">Dán mã HTML</h3>
-                <p class="mat-step-card-desc">Dán trực tiếp đoạn mã bài học hoặc ứng dụng</p>
+                <h3 class="mat-step-card-title">Link web</h3>
+                <p class="mat-step-card-desc">Dán đường dẫn trang web hoặc tài liệu online có xem trước</p>
               </div>
-              <button type="button" id="btn-mat-choose-html" class="btn-cobalt mat-step-card-btn">Dán mã</button>
+              <button type="button" id="btn-mat-choose-weblink" class="btn-cobalt mat-step-card-btn">Nhập link</button>
             </div>
 
             <div class="mat-step-card">
@@ -11589,30 +11681,67 @@
                 `
             }
           `;
-        } else if (mode === 'html') {
-          const lineCount = countCodeLines(appState.materialHtmlCode);
-          sourceBlockHtml = `
-            <div class="space-y-2">
-              <label for="mat-html-code-input" class="block text-xs sm:text-sm font-bold text-ink-navy">Mã HTML</label>
-              <textarea
-                id="mat-html-code-input"
-                rows="7"
-                placeholder="<!-- dán mã HTML vào đây -->&#10;&lt;!DOCTYPE html&gt;&#10;&lt;html lang=&quot;vi&quot;&gt;&#10;  &lt;head&gt;&lt;title&gt;Flashcard Unit 1&lt;/title&gt;&lt;/head&gt;&#10;  &lt;body&gt;...&lt;/body&gt;&#10;&lt;/html&gt;"
-                class="mat-code-editor w-full"
-              >${escapeHtml(appState.materialHtmlCode || '')}</textarea>
-              <div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                <span id="mat-html-line-status" class="tabular-nums font-semibold ${
-                  lineCount > 0 ? 'text-emerald-700' : ''
-                }">${
-            lineCount > 0
-              ? `Đã nhận ${lineCount.toLocaleString('vi-VN')} dòng mã ✓`
-              : 'Chưa có mã HTML'
-          }</span>
-                <span aria-hidden="true">·</span>
-                <button type="button" id="btn-mat-switch-source" class="mat-inline-link-btn min-h-[32px] px-1">Đổi cách đăng</button>
+        } else if (mode === 'weblink') {
+          const webCheck = validateWebUrl(appState.materialWebUrl);
+          if (appState.materialWebConfirmed && webCheck.valid) {
+            sourceBlockHtml = `
+              <div class="space-y-3">
+                <div class="mat-source-card is-ready">
+                  <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                      <span class="mat-drive-icon-box shrink-0" aria-hidden="true">${ICONS.globe || ICONS.codeTag}</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-sm font-extrabold text-ink-navy">Link web · ${escapeHtml(webCheck.host)}</div>
+                        <div class="text-xs font-semibold text-ink-muted truncate mt-0.5">${escapeHtml(
+                          formatShortWebUrl(webCheck.url)
+                        )} · Đã nhận link ✓</div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <a href="${escapeHtml(webCheck.url)}" target="_blank" rel="noopener noreferrer" class="mat-secondary-pill-btn">Mở tab mới ↗</a>
+                      <button type="button" id="btn-mat-edit-weblink" class="mat-secondary-pill-btn">Đổi link</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-white">
+                  <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs font-bold text-ink-muted">
+                    <span>Bản xem trước trang web</span>
+                    <span class="truncate font-mono">${escapeHtml(webCheck.host)}</span>
+                  </div>
+                  <iframe src="${escapeHtml(webCheck.url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" class="w-full h-[320px] sm:h-[360px] bg-white block"></iframe>
+                </div>
+                <p class="text-xs text-ink-muted">Lưu ý: một số trang web ngoài có thể chặn nhúng trực tiếp; học sinh vẫn luôn mở được qua nút <b>Mở trong tab mới</b>.</p>
               </div>
-            </div>
-          `;
+            `;
+          } else {
+            const rawWeb = String(appState.materialWebUrl || '').trim();
+            const inlineWebError = rawWeb && !webCheck.valid ? webCheck.error : '';
+            sourceBlockHtml = `
+              <div class="mat-drive-entry-card space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="mat-web-url-input" class="text-xs sm:text-sm font-bold text-ink-navy inline-flex items-center gap-2">
+                    ${ICONS.globe || ICONS.codeTag}
+                    <span>Nhập link web</span>
+                  </label>
+                  <button type="button" id="btn-mat-switch-source" class="mat-inline-link-btn text-xs">Đổi cách đăng</button>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="mat-web-url-input"
+                    type="url"
+                    value="${escapeHtml(appState.materialWebUrl || '')}"
+                    placeholder="https://example.com/tai-lieu-hoac-bai-hoc"
+                    class="flex-1 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm min-w-0"
+                  />
+                  <button type="button" id="btn-mat-confirm-weblink" class="btn-cobalt px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold shrink-0 cursor-pointer">Xác nhận &amp; xem trước</button>
+                </div>
+                <div id="mat-web-url-error" role="alert" class="mat-inline-error ${inlineWebError ? '' : 'hidden'}">${escapeHtml(
+              inlineWebError
+            )}</div>
+                <p class="text-xs text-ink-muted">Dán đường dẫn web bất kỳ (tài liệu tham khảo, bài luyện tập online, Quizlet, Wordwall...) để hiển thị bản xem trước cho học sinh.</p>
+              </div>
+            `;
+          }
         } else if (mode === 'drive') {
           const driveCheck = validateDriveUrl(appState.materialDriveUrl);
           if (appState.materialDriveConfirmed && driveCheck.valid) {
@@ -13815,9 +13944,12 @@
     }
     let body = `<div class="space-y-4 min-w-0">`;
     const isDrive = isDriveMaterial(mat);
+    const isWebLink = isWebLinkMaterial(mat);
     body += `<div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted min-w-0">
       ${
-        isDrive
+        isWebLink
+          ? `<span class="px-2.5 py-1 rounded-full font-bold bg-sky-100 text-sky-900 border border-sky-200 max-w-full">LINK WEB</span>`
+          : isDrive
           ? `<span class="mat-drive-badge px-2.5 py-1 rounded-full font-bold inline-flex items-center gap-1.5 max-w-full">${ICONS.googleDrive}<span>DRIVE</span></span>`
           : `<span class="mat-type-badge px-2.5 py-1 rounded-full font-bold max-w-full break-words">${escapeHtml(mat.fileType)}</span>`
       }
@@ -13845,6 +13977,7 @@
           fileType: mat.fileType || '',
           title: mat.title || '',
           isDrive,
+          isWebLink,
           viewerIdPrefix: 'material',
           showDownloadAlways: true,
         })
@@ -15141,7 +15274,8 @@
     const matFileInput = document.getElementById('mat-file-input');
     const matTitleInput = document.getElementById('mat-title-input');
     const matCatSelect = document.getElementById('mat-cat-input');
-    const matHtmlCodeInput = document.getElementById('mat-html-code-input');
+    const matWebUrlInput = document.getElementById('mat-web-url-input');
+    const matWebErrorEl = document.getElementById('mat-web-url-error');
     const matDriveUrlInput = document.getElementById('mat-drive-url-input');
     const matDriveErrorEl = document.getElementById('mat-drive-url-error');
     const matSubmitErrorEl = document.getElementById('mat-submit-error');
@@ -15289,15 +15423,15 @@
     const btnChangeFile = document.getElementById('btn-mat-change-file');
     if (btnChangeFile) btnChangeFile.onclick = triggerFilePicker;
 
-    const btnChooseHtml = document.getElementById('btn-mat-choose-html');
-    if (btnChooseHtml) {
-      btnChooseHtml.onclick = () => {
+    const btnChooseWebLink = document.getElementById('btn-mat-choose-weblink');
+    if (btnChooseWebLink) {
+      btnChooseWebLink.onclick = () => {
         resetMaterialWizardDraft();
-        appState.materialUploadMode = 'html';
+        appState.materialUploadMode = 'weblink';
         appState.materialUploadStep = 2;
-        appState.materialCategory = 'Ứng dụng HTML';
+        appState.materialCategory = 'Link web';
         render();
-        setTimeout(() => document.getElementById('mat-html-code-input')?.focus(), 0);
+        setTimeout(() => document.getElementById('mat-web-url-input')?.focus(), 0);
       };
     }
 
@@ -15358,20 +15492,61 @@
       });
     });
 
-    if (matHtmlCodeInput) {
-      matHtmlCodeInput.oninput = (e) => {
-        appState.materialHtmlCode = e.target.value;
+    const confirmWebLinkInput = () => {
+      const check = validateWebUrl(appState.materialWebUrl);
+      if (!check.valid) {
+        if (matWebErrorEl) {
+          matWebErrorEl.textContent = check.error;
+          matWebErrorEl.classList.remove('hidden');
+        }
+        showToast(check.error, 'warning');
+        matWebUrlInput?.focus();
+        return;
+      }
+      appState.materialWebUrl = check.url;
+      appState.materialWebConfirmed = true;
+      appState.materialStepError = '';
+      if (!String(appState.materialTitle || '').trim()) {
+        appState.materialTitle = check.host;
+      }
+      render();
+      setTimeout(() => {
+        const titleEl = document.getElementById('mat-title-input');
+        if (titleEl) titleEl.focus();
+      }, 0);
+    };
+
+    if (matWebUrlInput) {
+      matWebUrlInput.oninput = (e) => {
+        appState.materialWebUrl = e.target.value;
+        appState.materialWebConfirmed = false;
         appState.materialStepError = '';
-        const lineCount = countCodeLines(appState.materialHtmlCode);
-        const statusEl = document.getElementById('mat-html-line-status');
-        if (statusEl) {
-          statusEl.textContent =
-            lineCount > 0
-              ? `Đã nhận ${lineCount.toLocaleString('vi-VN')} dòng mã ✓`
-              : 'Chưa có mã HTML';
-          statusEl.className = `tabular-nums font-semibold ${lineCount > 0 ? 'text-emerald-700' : ''}`;
+        const trimmed = e.target.value.trim();
+        const check = validateWebUrl(trimmed);
+        if (matWebErrorEl) {
+          const showErr = Boolean(trimmed) && !check.valid;
+          matWebErrorEl.textContent = showErr ? check.error : '';
+          matWebErrorEl.classList.toggle('hidden', !showErr);
         }
         syncSubmitButtonState();
+      };
+      matWebUrlInput.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          confirmWebLinkInput();
+        }
+      };
+    }
+
+    const btnConfirmWeb = document.getElementById('btn-mat-confirm-weblink');
+    if (btnConfirmWeb) btnConfirmWeb.onclick = confirmWebLinkInput;
+
+    const btnEditWeb = document.getElementById('btn-mat-edit-weblink');
+    if (btnEditWeb) {
+      btnEditWeb.onclick = () => {
+        appState.materialWebConfirmed = false;
+        render();
+        setTimeout(() => document.getElementById('mat-web-url-input')?.focus(), 0);
       };
     }
 
@@ -15518,33 +15693,16 @@
         let isHtmlUpload = false;
         let bundleToUpload = null;
         let validDriveUrl = '';
+        let validWebCheck = null;
 
-        if (mode === 'html') {
-          const htmlCode = document.getElementById('mat-html-code-input')?.value || appState.materialHtmlCode || '';
-          if (!htmlCode.trim()) {
-            showWizardError('Vui lòng dán mã HTML trước khi đăng.');
-            document.getElementById('mat-html-code-input')?.focus();
+        if (mode === 'weblink') {
+          const webCheck = validateWebUrl(document.getElementById('mat-web-url-input')?.value || appState.materialWebUrl);
+          if (!webCheck.valid) {
+            showWizardError(webCheck.error);
+            document.getElementById('mat-web-url-input')?.focus();
             return;
           }
-          const sanitizedCode = stripRootBaseTag(htmlCode.replace(/^\uFEFF/, ''));
-          const codeBytes = textToUint8Array(sanitizedCode);
-          if (codeBytes.length > HTML_APP_MAX_FILE_BYTES) {
-            showWizardError('Mã HTML vượt quá giới hạn 10 MB.');
-            return;
-          }
-          isHtmlUpload = true;
-          bundleToUpload = {
-            kind: 'html',
-            files: [
-              {
-                path: 'index.html',
-                contentType: 'text/html; charset=utf-8',
-                bytes: codeBytes,
-              },
-            ],
-            entryFile: 'index.html',
-            totalBytes: codeBytes.length,
-          };
+          validWebCheck = webCheck;
         } else if (mode === 'drive') {
           const driveCheck = validateDriveUrl(document.getElementById('mat-drive-url-input')?.value || appState.materialDriveUrl);
           if (!driveCheck.valid) {
@@ -15646,6 +15804,33 @@
             resetMaterialWizardDraft();
             render();
             showToast('Đã đăng thành công!', 'success');
+            return;
+          }
+
+          if (mode === 'weblink' && validWebCheck) {
+            appState.data.materials = Array.isArray(appState.data.materials) ? appState.data.materials : [];
+            const newWebMatId = `mat-${Date.now()}`;
+            appState.data.materials.unshift({
+              id: newWebMatId,
+              title,
+              category: category || 'Link web',
+              targetClass,
+              sourceType: 'weblink',
+              fileType: 'WEB',
+              fileSize: validWebCheck.host,
+              uploadedAt: new Date().toISOString().slice(0, 10),
+              downloads: 0,
+              fileUrl: validWebCheck.url,
+              previewText,
+            });
+            const savedWeb = await saveState(true);
+            if (!savedWeb) {
+              appState.data.materials = appState.data.materials.filter((m) => m.id !== newWebMatId);
+              throw new Error('Không thể lưu dữ liệu link web lên máy chủ. Vui lòng thử lại.');
+            }
+            resetMaterialWizardDraft();
+            render();
+            showToast('Đã đăng link web thành công!', 'success');
             return;
           }
 

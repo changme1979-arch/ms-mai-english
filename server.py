@@ -87,7 +87,7 @@ PAGE_CSP = (
     "media-src 'self' data: blob: https:; "
     "connect-src 'self' blob: https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://cloudflareinsights.com https://cdn.jsdelivr.net; "
     "worker-src 'self' blob:; "
-    "frame-src 'self' blob: https://accounts.google.com https://drive.google.com https://docs.google.com; "
+    "frame-src 'self' blob: https:; "
     "frame-ancestors 'none'; "
     "object-src 'none'; "
     "base-uri 'self'; "
