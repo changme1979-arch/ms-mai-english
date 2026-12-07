@@ -207,14 +207,13 @@
       ctx.appState.publicHtmlStudio = createInitialState();
     }
     const st = ctx.appState.publicHtmlStudio;
-    if (st.uploadMode !== 'file' && st.uploadMode !== 'code') st.uploadMode = 'file';
-    if (st.step !== 1 && st.step !== 'code' && st.step !== 2) st.step = 1;
+    st.uploadMode = 'file';
+    if (st.step !== 1 && st.step !== 2) st.step = 1;
     if (st.editingId) {
-      if (st.step !== 'code') st.step = 2;
+      st.step = 2;
     } else if (st.step === 2) {
       const hasValidBundle = Boolean(st.pendingBundle && !st.pendingBundle.error);
-      const hasCode = Boolean(String(st.codeInput || '').trim());
-      if (!hasValidBundle && !(st.uploadMode === 'code' && hasCode)) {
+      if (!hasValidBundle) {
         st.step = 1;
       }
     }
@@ -488,7 +487,7 @@
       return `
         <div class="pubhtml-empty-state">
           <p class="pubhtml-empty-title">Chưa có mục HTML công khai nào</p>
-          <p class="pubhtml-empty-desc">Cô Mai hãy tải file .html / .zip hoặc dán mã HTML ở biểu mẫu phía trên để đăng lên Trang chủ.</p>
+          <p class="pubhtml-empty-desc">Cô Mai hãy tải file .html / .zip ở biểu mẫu phía trên để đăng lên Trang chủ.</p>
         </div>
       `;
     }
@@ -643,13 +642,6 @@
                 <span class="pubhtml-big-sub">Chọn hoặc kéo thả file .html, .htm hoặc gói .zip từ máy</span>
               </span>
             </label>
-            <button type="button" id="pubhtml-choose-code" class="pubhtml-big-card is-code">
-              <span class="pubhtml-big-icon" aria-hidden="true">${codeIcon}</span>
-              <span>
-                <span class="pubhtml-big-title">Dán mã HTML</span>
-                <span class="pubhtml-big-sub">Dán trực tiếp mã nguồn HTML5 để tạo nhanh</span>
-              </span>
-            </button>
           </div>
           ${
             st.pendingBundle && st.pendingBundle.error
@@ -699,9 +691,6 @@
             <div class="pubhtml-ready-badge">${esc(ctx, readyLabel)}</div>
             <div class="pubhtml-ready-actions">
               <label for="pubhtml-file-input" id="pubhtml-change-file" class="pubhtml-ready-btn">Đổi file</label>
-              <button type="button" id="pubhtml-edit-code" class="pubhtml-ready-btn">${
-                st.uploadMode === 'code' ? 'Sửa mã HTML' : 'Dán mã HTML'
-              }</button>
               ${
                 st.editingId
                   ? ''
