@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="Từ vựng Flashcard">
+  <defs>
+    <linearGradient id="bg-vocab" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E8F3FF"/>
+      <stop offset="55%" stop-color="#CFE6FF"/>
+      <stop offset="100%" stop-color="#B9D9FF"/>
+    </linearGradient>
+    <linearGradient id="card-main" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#155E94"/>
+    </linearGradient>
+    <filter id="sh-vocab" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0F2544" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg-vocab)"/>
+  <circle cx="96" cy="74" r="64" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="564" cy="336" r="88" fill="#60A5FA" opacity="0.22"/>
+  <circle cx="520" cy="76" r="34" fill="#FBBF24" opacity="0.32"/>
+
+  <g transform="translate(178 72) rotate(-7 150 120)" filter="url(#sh-vocab)">
+    <rect x="0" y="0" width="290" height="210" rx="24" fill="#FFFFFF" stroke="#93C5FD" stroke-width="3"/>
+    <rect x="26" y="28" width="94" height="16" rx="8" fill="#DBEAFE"/>
+    <rect x="26" y="60" width="180" height="14" rx="7" fill="#E2E8F0"/>
+    <rect x="26" y="86" width="140" height="14" rx="7" fill="#E2E8F0"/>
+  </g>
+
+  <g transform="translate(186 92) rotate(3 150 110)" filter="url(#sh-vocab)">
+    <rect x="0" y="0" width="300" height="216" rx="26" fill="url(#card-main)"/>
+    <rect x="22" y="22" width="108" height="28" rx="14" fill="rgba(255,255,255,0.2)"/>
+    <text x="76" y="41" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF" letter-spacing="1">VOCABULARY</text>
+    <text x="150" y="124" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="60" font-weight="900" fill="#FFFFFF" letter-spacing="2">A – Z</text>
+    <rect x="54" y="152" width="192" height="12" rx="6" fill="#93C5FD" opacity="0.75"/>
+    <rect x="86" y="174" width="128" height="10" rx="5" fill="#BFDBFE" opacity="0.55"/>
+    <path d="M256 36l4 10 10 4-10 4-4 10-4-10-10-4 10-4z" fill="#FDE047"/>
+  </g>
+
+  <g transform="translate(92 268)" filter="url(#sh-vocab)">
+    <rect x="0" y="0" width="136" height="44" rx="22" fill="#FFFFFF"/>
+    <circle cx="24" cy="22" r="10" fill="#10B981"/>
+    <path d="M20 22l3 3 6-6" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="44" y="27" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#0F2544">Từ vựng</text>
+  </g>
+</svg>

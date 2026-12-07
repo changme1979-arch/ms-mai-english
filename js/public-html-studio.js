@@ -7,6 +7,22 @@
       label: 'Game tương tác',
     },
     {
+      path: '/assets/card-vocab-flashcard.svg',
+      label: 'Từ vựng',
+    },
+    {
+      path: '/assets/card-grammar-notebook.svg',
+      label: 'Ngữ pháp',
+    },
+    {
+      path: '/assets/card-listening-audio.svg',
+      label: 'Luyện nghe',
+    },
+    {
+      path: '/assets/card-exam-reading.svg',
+      label: 'Luyện đề',
+    },
+    {
       path: '/assets/card-sky-emerald-pattern.svg',
       label: 'Xanh ngọc',
     },
@@ -21,6 +37,56 @@
   ];
 
   const VALID_COVERS = new Set(COVER_PRESETS.map((p) => p.path));
+  const UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+
+  function isValidCoverUrl(url) {
+    const clean = String(url || '').trim();
+    if (!clean) return false;
+    return VALID_COVERS.has(clean) || (!clean.includes('..') && UPLOAD_COVER_RE.test(clean));
+  }
+
+  function resizeImageForCover(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không thể đọc file ảnh đã chọn.'));
+      reader.onload = () => {
+        const rawDataUrl = String(reader.result || '');
+        const img = new Image();
+        img.onerror = () => reject(new Error('File ảnh không hợp lệ hoặc bị hỏng.'));
+        img.onload = () => {
+          try {
+            const maxW = 1200;
+            const maxH = 750;
+            let w = img.naturalWidth || maxW;
+            let h = img.naturalHeight || maxH;
+            const ratio = Math.min(1, maxW / w, maxH / h);
+            const targetW = Math.max(1, Math.round(w * ratio));
+            const targetH = Math.max(1, Math.round(h * ratio));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const c2d = canvas.getContext('2d');
+            if (!c2d) {
+              resolve({ dataUrl: rawDataUrl, filename: file.name || 'cover.png' });
+              return;
+            }
+            c2d.drawImage(img, 0, 0, targetW, targetH);
+            const webpData = canvas.toDataURL('image/webp', 0.86);
+            if (webpData.startsWith('data:image/webp')) {
+              resolve({ dataUrl: webpData, filename: 'cover.webp' });
+              return;
+            }
+            const jpgData = canvas.toDataURL('image/jpeg', 0.88);
+            resolve({ dataUrl: jpgData, filename: 'cover.jpg' });
+          } catch (_) {
+            resolve({ dataUrl: rawDataUrl, filename: file.name || 'cover.png' });
+          }
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   const DEFAULT_CATEGORIES = [
     { id: 'game', label: 'Game vui HTML' },
@@ -110,6 +176,8 @@
       category: 'game',
       tone: 'crimson',
       cover: '/assets/card-html-game.svg',
+      customCoverUrl: '',
+      uploadingCover: false,
       summary: '',
       tagsText: 'HTML5 tương tác, Miễn phí',
       codeInput: '',
@@ -157,7 +225,11 @@
       st.category = normCat;
     }
     if (!['crimson', 'cobalt', 'emerald'].includes(st.tone)) st.tone = 'crimson';
-    if (!VALID_COVERS.has(st.cover)) st.cover = '/assets/card-html-game.svg';
+    if (typeof st.customCoverUrl !== 'string' || !isValidCoverUrl(st.customCoverUrl) || VALID_COVERS.has(st.customCoverUrl)) {
+      if (typeof st.customCoverUrl !== 'string') st.customCoverUrl = '';
+    }
+    if (!isValidCoverUrl(st.cover)) st.cover = '/assets/card-html-game.svg';
+    st.uploadingCover = Boolean(st.uploadingCover);
     const normFilter = st.filterCat === 'all' ? 'all' : normalizeCategoryId(st.filterCat);
     if (normFilter !== 'all' && !validCatIds.has(normFilter)) {
       st.filterCat = 'all';
@@ -717,6 +789,7 @@
 
             <div class="pubhtml-field pubhtml-field-span2">
               <span class="pubhtml-label">Ảnh bìa thẻ trên Trang chủ</span>
+              <input id="pubhtml-cover-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
               <div class="pubhtml-cover-grid">
                 ${COVER_PRESETS.map(
                   (preset) => `
@@ -728,6 +801,35 @@
                     </button>
                   `
                 ).join('')}
+                ${
+                  st.customCoverUrl && !VALID_COVERS.has(st.customCoverUrl)
+                    ? `
+                      <button type="button" data-pubhtml-cover="${esc(ctx, st.customCoverUrl)}" class="pubhtml-cover-option ${
+                        st.cover === st.customCoverUrl ? 'is-selected' : ''
+                      }" aria-pressed="${st.cover === st.customCoverUrl ? 'true' : 'false'}">
+                        <img src="${esc(ctx, st.customCoverUrl)}" alt="Ảnh bìa riêng" class="pubhtml-cover-thumb" />
+                        <span class="pubhtml-cover-label">Ảnh riêng</span>
+                      </button>
+                    `
+                    : ''
+                }
+                <button type="button" id="pubhtml-cover-upload-btn" class="pubhtml-cover-upload-btn" ${
+                  st.uploadingCover ? 'disabled' : ''
+                }>
+                  <span class="pubhtml-cover-upload-icon" aria-hidden="true">${
+                    st.uploadingCover
+                      ? '⏳'
+                      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>`
+                  }</span>
+                  <span class="pubhtml-cover-upload-title">${
+                    st.uploadingCover
+                      ? 'Đang tải ảnh...'
+                      : st.customCoverUrl
+                      ? 'Đổi ảnh riêng'
+                      : '+ Thêm ảnh riêng'
+                  }</span>
+                  <span class="pubhtml-cover-upload-hint">PNG, JPG, WebP</span>
+                </button>
               </div>
             </div>
           </div>
@@ -890,7 +992,10 @@
         st.quickCatOpen = false;
         st.quickCatLabel = '';
         st.tone = ['crimson', 'cobalt', 'emerald'].includes(item.tone) ? item.tone : 'crimson';
-        st.cover = VALID_COVERS.has(item.cover) ? item.cover : '/assets/card-html-game.svg';
+        const safeCover = isValidCoverUrl(item.cover) ? item.cover : '/assets/card-html-game.svg';
+        st.cover = safeCover;
+        st.customCoverUrl = !VALID_COVERS.has(safeCover) && UPLOAD_COVER_RE.test(safeCover) ? safeCover : '';
+        st.uploadingCover = false;
         st.summary = item.summary || '';
         st.tagsText = Array.isArray(item.tags) ? item.tags.join(', ') : '';
         st.codeInput = '';
@@ -1281,12 +1386,58 @@
     document.querySelectorAll('[data-pubhtml-cover]').forEach((btn) => {
       btn.onclick = () => {
         const nextCover = btn.getAttribute('data-pubhtml-cover') || '';
-        if (!VALID_COVERS.has(nextCover)) return;
+        if (!isValidCoverUrl(nextCover)) return;
         syncDraftFromDom();
         st.cover = nextCover;
         ctx.render();
       };
     });
+
+    const coverUploadBtn = document.getElementById('pubhtml-cover-upload-btn');
+    const coverFileInput = document.getElementById('pubhtml-cover-file-input');
+    if (coverUploadBtn && coverFileInput) {
+      coverUploadBtn.onclick = () => {
+        if (st.uploadingCover || st.saving) return;
+        coverFileInput.value = '';
+        coverFileInput.click();
+      };
+      coverFileInput.onchange = async () => {
+        const file = coverFileInput.files && coverFileInput.files[0];
+        if (!file) return;
+        const mime = String(file.type || '').toLowerCase();
+        const nameLower = String(file.name || '').toLowerCase();
+        if (!/^image\/(png|jpeg|webp|gif)$/.test(mime) && !/\.(png|jpe?g|webp|gif)$/.test(nameLower)) {
+          ctx.showToast('Vui lòng chọn file ảnh PNG, JPG, WebP hoặc GIF.', 'warning');
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          ctx.showToast('Ảnh bìa tối đa 10 MB.', 'warning');
+          return;
+        }
+        syncDraftFromDom();
+        st.uploadingCover = true;
+        ctx.render();
+        try {
+          const { dataUrl, filename } = await resizeImageForCover(file);
+          const res = await ctx.apiFetch('/api/upload', {
+            method: 'POST',
+            body: { filename, dataUrl },
+          });
+          if (!res || !res.ok || !res.url || !isValidCoverUrl(res.url)) {
+            throw new Error(res?.error || 'Không thể tải ảnh bìa lên.');
+          }
+          st.customCoverUrl = res.url;
+          st.cover = res.url;
+          st.uploadingCover = false;
+          ctx.showToast('Đã tải ảnh bìa riêng thành công!', 'success');
+          ctx.render();
+        } catch (err) {
+          st.uploadingCover = false;
+          ctx.showToast(err?.message || 'Không thể tải ảnh bìa lên.', 'error');
+          ctx.render();
+        }
+      };
+    }
 
     const cancelEditBtn = document.getElementById('pubhtml-cancel-edit');
     if (cancelEditBtn) {
@@ -1387,7 +1538,7 @@
             category: selectedCat,
             categoryLabel: resolveCategoryLabel(ctx, selectedCat),
             tone: ['crimson', 'cobalt', 'emerald'].includes(st.tone) ? st.tone : 'crimson',
-            cover: VALID_COVERS.has(st.cover) ? st.cover : '/assets/card-html-game.svg',
+            cover: isValidCoverUrl(st.cover) ? st.cover : '/assets/card-html-game.svg',
             summary: String(st.summary || '').trim().slice(0, 320),
             tags: parseTags(st.tagsText),
             file: resolvedFile,

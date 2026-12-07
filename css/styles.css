@@ -23143,6 +23143,60 @@ button.cstudio-class-pill {
   font-weight: 800;
 }
 
+.pubhtml-cover-upload-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 112px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--color-rule-strong);
+  background-color: var(--color-paper-2);
+  color: var(--color-ink);
+  cursor: pointer;
+  text-align: center;
+  min-width: 0;
+  transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pubhtml-cover-upload-btn:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent);
+  }
+}
+
+.pubhtml-cover-upload-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.pubhtml-cover-upload-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.pubhtml-cover-upload-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.pubhtml-cover-upload-hint {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
 .pubhtml-status-text {
   padding: 9px 13px;
   border-radius: 12px;
@@ -23822,6 +23876,7 @@ button.cstudio-class-pill {
 .pubhtml-home-link:focus-visible,
 .pubhtml-mode-btn:focus-visible,
 .pubhtml-cover-option:focus-visible,
+.pubhtml-cover-upload-btn:focus-visible,
 .pubhtml-btn-primary:focus-visible,
 .pubhtml-btn-secondary:focus-visible,
 .pubhtml-filter-pill:focus-visible,

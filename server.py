@@ -646,7 +646,12 @@ PUBLIC_HTML_ALLOWED_COVERS = {
     "/assets/card-sky-emerald-pattern.svg",
     "/assets/card-gold-orange-pattern.svg",
     "/assets/card-pink-plum-pattern.svg",
+    "/assets/card-vocab-flashcard.svg",
+    "/assets/card-grammar-notebook.svg",
+    "/assets/card-listening-audio.svg",
+    "/assets/card-exam-reading.svg",
 }
+PUBLIC_HTML_UPLOAD_COVER_RE = re.compile(r"^/uploads/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp|gif)$", re.IGNORECASE)
 PUBLIC_HTML_CATEGORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 PUBLIC_HTML_RESERVED_CATEGORIES = {"all", "soon"}
 DEFAULT_PUBLIC_HTML_CATEGORIES = [
@@ -845,7 +850,7 @@ def normalize_public_html_cover(raw_cover, category: str) -> str:
     cover = str(raw_cover or "").strip()
     if cover and not cover.startswith("/"):
         cover = "/" + cover.lstrip("/")
-    if cover in PUBLIC_HTML_ALLOWED_COVERS:
+    if cover in PUBLIC_HTML_ALLOWED_COVERS or (".." not in cover and PUBLIC_HTML_UPLOAD_COVER_RE.match(cover)):
         return cover
     return "/assets/card-html-game.svg" if category == "game" else "/assets/card-sky-emerald-pattern.svg"
 

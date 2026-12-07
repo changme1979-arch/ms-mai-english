@@ -15,8 +15,13 @@
     '/assets/card-html-game.svg',
     '/assets/card-sky-emerald-pattern.svg',
     '/assets/card-gold-orange-pattern.svg',
-    '/assets/card-pink-plum-pattern.svg'
+    '/assets/card-pink-plum-pattern.svg',
+    '/assets/card-vocab-flashcard.svg',
+    '/assets/card-grammar-notebook.svg',
+    '/assets/card-listening-audio.svg',
+    '/assets/card-exam-reading.svg'
   ]);
+  const UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 
   const DEFAULT_COVER_BY_CATEGORY = {
     game: 'assets/card-html-game.svg',
@@ -122,7 +127,7 @@
     const str = String(rawCover || '').trim();
     if (hasUnsafeUrlChars(str)) return fallback;
     const canonical = '/' + str.replace(/^\/+/, '');
-    if (!ALLOWED_COVERS.has(canonical)) return fallback;
+    if (!ALLOWED_COVERS.has(canonical) && !UPLOAD_COVER_RE.test(canonical)) return fallback;
     return str.startsWith('/') ? canonical : canonical.slice(1);
   }
 

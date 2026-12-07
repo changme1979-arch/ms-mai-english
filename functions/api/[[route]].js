@@ -1874,7 +1874,12 @@ const PUBLIC_HTML_ALLOWED_COVERS = new Set([
   '/assets/card-sky-emerald-pattern.svg',
   '/assets/card-gold-orange-pattern.svg',
   '/assets/card-pink-plum-pattern.svg',
+  '/assets/card-vocab-flashcard.svg',
+  '/assets/card-grammar-notebook.svg',
+  '/assets/card-listening-audio.svg',
+  '/assets/card-exam-reading.svg',
 ]);
+const PUBLIC_HTML_UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 const PUBLIC_HTML_CATEGORY_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const PUBLIC_HTML_RESERVED_CATEGORIES = new Set(['all', 'soon']);
 const DEFAULT_PUBLIC_HTML_CATEGORIES = [
@@ -2074,7 +2079,12 @@ function normalizePublicHtmlCover(rawCover, category) {
   if (cover && !cover.startsWith('/')) {
     cover = '/' + cover.replace(/^\/+/, '');
   }
-  if (PUBLIC_HTML_ALLOWED_COVERS.has(cover)) return cover;
+  if (
+    PUBLIC_HTML_ALLOWED_COVERS.has(cover) ||
+    (!cover.includes('..') && PUBLIC_HTML_UPLOAD_COVER_RE.test(cover))
+  ) {
+    return cover;
+  }
   return category === 'game' ? '/assets/card-html-game.svg' : '/assets/card-sky-emerald-pattern.svg';
 }
 

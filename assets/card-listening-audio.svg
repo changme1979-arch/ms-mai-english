@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="Luyện nghe Audio">
+  <defs>
+    <linearGradient id="bg-listen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="55%" stop-color="#312E81"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="wave-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg-listen)"/>
+  <circle cx="112" cy="86" r="78" fill="#6366F1" opacity="0.22"/>
+  <circle cx="546" cy="316" r="96" fill="#38BDF8" opacity="0.18"/>
+
+  <g fill="url(#wave-grad)" opacity="0.9">
+    <rect x="96" y="176" width="16" height="48" rx="8"/>
+    <rect x="128" y="144" width="16" height="112" rx="8"/>
+    <rect x="160" y="164" width="16" height="72" rx="8"/>
+    <rect x="464" y="164" width="16" height="72" rx="8"/>
+    <rect x="496" y="140" width="16" height="120" rx="8"/>
+    <rect x="528" y="172" width="16" height="56" rx="8"/>
+  </g>
+
+  <g transform="translate(208 82)">
+    <path d="M28 124 C28 48 196 48 196 124" fill="none" stroke="#E0F2FE" stroke-width="18" stroke-linecap="round"/>
+    <rect x="10" y="114" width="38" height="82" rx="19" fill="#38BDF8" stroke="#FFFFFF" stroke-width="4"/>
+    <rect x="176" y="114" width="38" height="82" rx="19" fill="#38BDF8" stroke="#FFFFFF" stroke-width="4"/>
+    <circle cx="112" cy="158" r="44" fill="#FFFFFF"/>
+    <polygon points="101,138 134,158 101,178" fill="#1D4ED8"/>
+  </g>
+
+  <rect x="230" y="316" width="180" height="36" rx="18" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
+  <text x="320" y="339" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#FFFFFF" letter-spacing="1.2">LISTENING · AUDIO</text>
+</svg>
