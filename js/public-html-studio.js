@@ -1,38 +1,40 @@
 (function (global) {
   'use strict';
 
+  const DEFAULT_COVER = '/assets/cover-speak-english.webp';
+
   const COVER_PRESETS = [
     {
-      path: '/assets/card-html-game.svg',
-      label: 'Game tương tác',
+      path: '/assets/cover-speak-english.webp',
+      label: 'Giao tiếp English',
     },
     {
-      path: '/assets/card-vocab-flashcard.svg',
-      label: 'Từ vựng',
+      path: '/assets/cover-french.webp',
+      label: 'Tiếng Pháp',
     },
     {
-      path: '/assets/card-grammar-notebook.svg',
-      label: 'Ngữ pháp',
+      path: '/assets/cover-cambridge-cefr.webp',
+      label: 'Cambridge A1–C2',
     },
     {
-      path: '/assets/card-listening-audio.svg',
-      label: 'Luyện nghe',
+      path: '/assets/cover-deutsch.webp',
+      label: 'Tiếng Đức',
     },
     {
-      path: '/assets/card-exam-reading.svg',
-      label: 'Luyện đề',
+      path: '/assets/cover-ielts.webp',
+      label: 'Luyện thi IELTS',
     },
     {
-      path: '/assets/card-sky-emerald-pattern.svg',
-      label: 'Xanh ngọc',
+      path: '/assets/cover-toeic.webp',
+      label: 'Luyện thi TOEIC',
     },
     {
-      path: '/assets/card-gold-orange-pattern.svg',
-      label: 'Vàng cam',
+      path: '/assets/cover-global-success.webp',
+      label: 'Global Success',
     },
     {
-      path: '/assets/card-pink-plum-pattern.svg',
-      label: 'Hồng mận',
+      path: '/assets/cover-students-class.webp',
+      label: 'Lớp học sinh động',
     },
   ];
 
@@ -175,7 +177,7 @@
       title: '',
       category: 'game',
       tone: 'crimson',
-      cover: '/assets/card-html-game.svg',
+      cover: DEFAULT_COVER,
       customCoverUrl: '',
       uploadingCover: false,
       summary: '',
@@ -228,7 +230,7 @@
     if (typeof st.customCoverUrl !== 'string' || !isValidCoverUrl(st.customCoverUrl) || VALID_COVERS.has(st.customCoverUrl)) {
       if (typeof st.customCoverUrl !== 'string') st.customCoverUrl = '';
     }
-    if (!isValidCoverUrl(st.cover)) st.cover = '/assets/card-html-game.svg';
+    if (!isValidCoverUrl(st.cover)) st.cover = DEFAULT_COVER;
     st.uploadingCover = Boolean(st.uploadingCover);
     const normFilter = st.filterCat === 'all' ? 'all' : normalizeCategoryId(st.filterCat);
     if (normFilter !== 'all' && !validCatIds.has(normFilter)) {
@@ -992,7 +994,7 @@
         st.quickCatOpen = false;
         st.quickCatLabel = '';
         st.tone = ['crimson', 'cobalt', 'emerald'].includes(item.tone) ? item.tone : 'crimson';
-        const safeCover = isValidCoverUrl(item.cover) ? item.cover : '/assets/card-html-game.svg';
+        const safeCover = isValidCoverUrl(item.cover) ? item.cover : DEFAULT_COVER;
         st.cover = safeCover;
         st.customCoverUrl = !VALID_COVERS.has(safeCover) && UPLOAD_COVER_RE.test(safeCover) ? safeCover : '';
         st.uploadingCover = false;
@@ -1268,15 +1270,6 @@
         const nextCat = normalizeCategoryId(catEl.value);
         if (!nextCat) return;
         st.category = nextCat;
-        if (
-          !st.editingId &&
-          ((prevCat === 'game' && st.cover === '/assets/card-html-game.svg' && st.category === 'doc') ||
-            (prevCat === 'doc' && st.cover === '/assets/card-sky-emerald-pattern.svg' && st.category === 'game'))
-        ) {
-          st.cover = st.category === 'doc' ? '/assets/card-sky-emerald-pattern.svg' : '/assets/card-html-game.svg';
-          syncDraftFromDom();
-          ctx.render();
-        }
       };
     }
 
@@ -1538,7 +1531,7 @@
             category: selectedCat,
             categoryLabel: resolveCategoryLabel(ctx, selectedCat),
             tone: ['crimson', 'cobalt', 'emerald'].includes(st.tone) ? st.tone : 'crimson',
-            cover: isValidCoverUrl(st.cover) ? st.cover : '/assets/card-html-game.svg',
+            cover: isValidCoverUrl(st.cover) ? st.cover : DEFAULT_COVER,
             summary: String(st.summary || '').trim().slice(0, 320),
             tags: parseTags(st.tagsText),
             file: resolvedFile,

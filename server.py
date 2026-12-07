@@ -642,6 +642,14 @@ def is_valid_app_key(app_key) -> bool:
 
 PUBLIC_HTML_ALLOWED_TONES = {"crimson", "cobalt", "emerald"}
 PUBLIC_HTML_ALLOWED_COVERS = {
+    "/assets/cover-speak-english.webp",
+    "/assets/cover-french.webp",
+    "/assets/cover-cambridge-cefr.webp",
+    "/assets/cover-deutsch.webp",
+    "/assets/cover-ielts.webp",
+    "/assets/cover-toeic.webp",
+    "/assets/cover-global-success.webp",
+    "/assets/cover-students-class.webp",
     "/assets/card-html-game.svg",
     "/assets/card-sky-emerald-pattern.svg",
     "/assets/card-gold-orange-pattern.svg",
@@ -852,7 +860,7 @@ def normalize_public_html_cover(raw_cover, category: str) -> str:
         cover = "/" + cover.lstrip("/")
     if cover in PUBLIC_HTML_ALLOWED_COVERS or (".." not in cover and PUBLIC_HTML_UPLOAD_COVER_RE.match(cover)):
         return cover
-    return "/assets/card-html-game.svg" if category == "game" else "/assets/card-sky-emerald-pattern.svg"
+    return "/assets/cover-speak-english.webp"
 
 
 def normalize_public_html_tags(raw_tags) -> list[str]:

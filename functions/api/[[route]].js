@@ -1870,6 +1870,14 @@ function isValidAppKey(appKey) {
 
 const PUBLIC_HTML_ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
 const PUBLIC_HTML_ALLOWED_COVERS = new Set([
+  '/assets/cover-speak-english.webp',
+  '/assets/cover-french.webp',
+  '/assets/cover-cambridge-cefr.webp',
+  '/assets/cover-deutsch.webp',
+  '/assets/cover-ielts.webp',
+  '/assets/cover-toeic.webp',
+  '/assets/cover-global-success.webp',
+  '/assets/cover-students-class.webp',
   '/assets/card-html-game.svg',
   '/assets/card-sky-emerald-pattern.svg',
   '/assets/card-gold-orange-pattern.svg',
@@ -2085,7 +2093,7 @@ function normalizePublicHtmlCover(rawCover, category) {
   ) {
     return cover;
   }
-  return category === 'game' ? '/assets/card-html-game.svg' : '/assets/card-sky-emerald-pattern.svg';
+  return '/assets/cover-speak-english.webp';
 }
 
 function normalizePublicHtmlTags(rawTags) {

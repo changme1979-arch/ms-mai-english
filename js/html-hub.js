@@ -12,6 +12,14 @@
   const DEFAULT_HTML_LIBRARY_ITEMS = [];
 
   const ALLOWED_COVERS = new Set([
+    '/assets/cover-speak-english.webp',
+    '/assets/cover-french.webp',
+    '/assets/cover-cambridge-cefr.webp',
+    '/assets/cover-deutsch.webp',
+    '/assets/cover-ielts.webp',
+    '/assets/cover-toeic.webp',
+    '/assets/cover-global-success.webp',
+    '/assets/cover-students-class.webp',
     '/assets/card-html-game.svg',
     '/assets/card-sky-emerald-pattern.svg',
     '/assets/card-gold-orange-pattern.svg',
@@ -24,8 +32,8 @@
   const UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 
   const DEFAULT_COVER_BY_CATEGORY = {
-    game: 'assets/card-html-game.svg',
-    doc: 'assets/card-sky-emerald-pattern.svg'
+    game: 'assets/cover-speak-english.webp',
+    doc: 'assets/cover-speak-english.webp'
   };
 
   const ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
