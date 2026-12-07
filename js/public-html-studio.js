@@ -36,6 +36,38 @@
       path: '/assets/cover-students-class.webp',
       label: 'Lớp học sinh động',
     },
+    {
+      path: '/assets/card-html-game.svg',
+      label: 'Game tương tác',
+    },
+    {
+      path: '/assets/card-vocab-flashcard.svg',
+      label: 'Từ vựng',
+    },
+    {
+      path: '/assets/card-grammar-notebook.svg',
+      label: 'Ngữ pháp',
+    },
+    {
+      path: '/assets/card-listening-audio.svg',
+      label: 'Luyện nghe',
+    },
+    {
+      path: '/assets/card-exam-reading.svg',
+      label: 'Luyện đề',
+    },
+    {
+      path: '/assets/card-sky-emerald-pattern.svg',
+      label: 'Xanh ngọc',
+    },
+    {
+      path: '/assets/card-gold-orange-pattern.svg',
+      label: 'Vàng cam',
+    },
+    {
+      path: '/assets/card-pink-plum-pattern.svg',
+      label: 'Hồng mận',
+    },
   ];
 
   const VALID_COVERS = new Set(COVER_PRESETS.map((p) => p.path));
