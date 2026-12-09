@@ -73,10 +73,32 @@
   const VALID_COVERS = new Set(COVER_PRESETS.map((p) => p.path));
   const UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 
-  function isValidCoverUrl(url) {
+  function normalizeCoverUrl(url) {
     const clean = String(url || '').trim();
-    if (!clean) return false;
-    return VALID_COVERS.has(clean) || (!clean.includes('..') && UPLOAD_COVER_RE.test(clean));
+    if (
+      !clean ||
+      /^\/\//.test(clean) ||
+      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) ||
+      clean.includes('\\') ||
+      clean.includes('..') ||
+      /[\x00-\x1f]/.test(clean)
+    ) {
+      return '';
+    }
+    const canonical = '/' + clean.replace(/^\/+/, '');
+    if (VALID_COVERS.has(canonical) || UPLOAD_COVER_RE.test(canonical)) {
+      return canonical;
+    }
+    return '';
+  }
+
+  function isValidCoverUrl(url) {
+    return Boolean(normalizeCoverUrl(url));
+  }
+
+  function isCustomUploadedCover(url) {
+    const canonical = normalizeCoverUrl(url);
+    return Boolean(canonical && !VALID_COVERS.has(canonical) && UPLOAD_COVER_RE.test(canonical));
   }
 
   function resizeImageForCover(file) {
@@ -258,10 +280,13 @@
       st.category = normCat;
     }
     if (!['crimson', 'cobalt', 'emerald'].includes(st.tone)) st.tone = 'crimson';
-    if (typeof st.customCoverUrl !== 'string' || !isValidCoverUrl(st.customCoverUrl) || VALID_COVERS.has(st.customCoverUrl)) {
-      if (typeof st.customCoverUrl !== 'string') st.customCoverUrl = '';
+    st.customCoverUrl = isCustomUploadedCover(st.customCoverUrl)
+      ? normalizeCoverUrl(st.customCoverUrl)
+      : '';
+    st.cover = normalizeCoverUrl(st.cover) || DEFAULT_COVER;
+    if (!st.customCoverUrl && isCustomUploadedCover(st.cover)) {
+      st.customCoverUrl = st.cover;
     }
-    if (!isValidCoverUrl(st.cover)) st.cover = DEFAULT_COVER;
     st.uploadingCover = Boolean(st.uploadingCover);
     const normFilter = st.filterCat === 'all' ? 'all' : normalizeCategoryId(st.filterCat);
     if (normFilter !== 'all' && !validCatIds.has(normFilter)) {
@@ -540,11 +565,9 @@
         const isGame = catId === 'game';
         const catLabel = resolveCategoryLabel(ctx, catId, item.categoryLabel);
         const catPillClass = isDoc ? 'is-doc' : isGame ? 'is-game' : 'is-custom';
-        const cover = VALID_COVERS.has(item.cover)
-          ? item.cover
-          : isDoc
-          ? '/assets/card-sky-emerald-pattern.svg'
-          : '/assets/card-html-game.svg';
+        const cover =
+          normalizeCoverUrl(item.cover) ||
+          (isDoc ? '/assets/card-sky-emerald-pattern.svg' : '/assets/card-html-game.svg');
         const fileUrl = String(item.file || '');
         const fileName = item.fileName || (fileUrl ? fileUrl.split('/').pop() : '') || 'index.html';
         const fileSize = item.fileSize || '';
@@ -825,7 +848,7 @@
                   `
                 ).join('')}
                 ${
-                  st.customCoverUrl && !VALID_COVERS.has(st.customCoverUrl)
+                  isCustomUploadedCover(st.customCoverUrl)
                     ? `
                       <button type="button" data-pubhtml-cover="${esc(ctx, st.customCoverUrl)}" class="pubhtml-cover-option ${
                         st.cover === st.customCoverUrl ? 'is-selected' : ''
@@ -1015,9 +1038,9 @@
         st.quickCatOpen = false;
         st.quickCatLabel = '';
         st.tone = ['crimson', 'cobalt', 'emerald'].includes(item.tone) ? item.tone : 'crimson';
-        const safeCover = isValidCoverUrl(item.cover) ? item.cover : DEFAULT_COVER;
+        const safeCover = normalizeCoverUrl(item.cover) || DEFAULT_COVER;
         st.cover = safeCover;
-        st.customCoverUrl = !VALID_COVERS.has(safeCover) && UPLOAD_COVER_RE.test(safeCover) ? safeCover : '';
+        st.customCoverUrl = isCustomUploadedCover(safeCover) ? safeCover : '';
         st.uploadingCover = false;
         st.summary = item.summary || '';
         st.tagsText = Array.isArray(item.tags) ? item.tags.join(', ') : '';
@@ -1399,8 +1422,8 @@
 
     document.querySelectorAll('[data-pubhtml-cover]').forEach((btn) => {
       btn.onclick = () => {
-        const nextCover = btn.getAttribute('data-pubhtml-cover') || '';
-        if (!isValidCoverUrl(nextCover)) return;
+        const nextCover = normalizeCoverUrl(btn.getAttribute('data-pubhtml-cover') || '');
+        if (!nextCover) return;
         syncDraftFromDom();
         st.cover = nextCover;
         ctx.render();
@@ -1437,11 +1460,12 @@
             method: 'POST',
             body: { filename, dataUrl },
           });
-          if (!res || !res.ok || !res.url || !isValidCoverUrl(res.url)) {
+          const uploadedCoverUrl = normalizeCoverUrl(res?.url);
+          if (!res || !res.ok || !uploadedCoverUrl) {
             throw new Error(res?.error || 'Không thể tải ảnh bìa lên.');
           }
-          st.customCoverUrl = res.url;
-          st.cover = res.url;
+          st.customCoverUrl = isCustomUploadedCover(uploadedCoverUrl) ? uploadedCoverUrl : '';
+          st.cover = uploadedCoverUrl;
           st.uploadingCover = false;
           ctx.showToast('Đã tải ảnh bìa riêng thành công!', 'success');
           ctx.render();
@@ -1552,7 +1576,7 @@
             category: selectedCat,
             categoryLabel: resolveCategoryLabel(ctx, selectedCat),
             tone: ['crimson', 'cobalt', 'emerald'].includes(st.tone) ? st.tone : 'crimson',
-            cover: isValidCoverUrl(st.cover) ? st.cover : DEFAULT_COVER,
+            cover: normalizeCoverUrl(st.cover) || DEFAULT_COVER,
             summary: String(st.summary || '').trim().slice(0, 320),
             tags: parseTags(st.tagsText),
             file: resolvedFile,
