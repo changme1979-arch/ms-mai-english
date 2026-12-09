@@ -4,12 +4,24 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COURSE_PROGRESS_CACHE_KEY = 'ms_mai_course_progress_v1';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261209b');
+  const ASSET_QS = `?v=${encodeURIComponent(ASSET_VERSION)}`;
+
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('pageshow', (ev) => {
+      if (ev && ev.persisted) {
+        try {
+          global.location.reload();
+        } catch {}
+      }
+    });
+  }
 
   const TEACHER_STUDIO_SCRIPTS = [
-    '/js/parser.js',
-    '/js/exam-studio.js',
-    '/js/accounts-studio.js',
-    '/js/public-html-studio.js',
+    `/js/parser.js${ASSET_QS}`,
+    `/js/exam-studio.js${ASSET_QS}`,
+    `/js/accounts-studio.js${ASSET_QS}`,
+    `/js/public-html-studio.js${ASSET_QS}`,
   ];
   const DOCX_LIB_SCRIPTS = [
     'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',

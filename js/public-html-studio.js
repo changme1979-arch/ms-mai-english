@@ -74,18 +74,23 @@
   const UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
 
   function normalizeCoverUrl(url) {
-    const clean = String(url || '').trim();
-    if (
-      !clean ||
-      /^\/\//.test(clean) ||
-      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) ||
-      clean.includes('\\') ||
-      clean.includes('..') ||
-      /[\x00-\x1f]/.test(clean)
-    ) {
+    let clean = String(url || '').trim();
+    if (!clean || clean.includes('\\') || clean.includes('..') || /[\x00-\x1f]/.test(clean)) {
       return '';
     }
-    const canonical = '/' + clean.replace(/^\/+/, '');
+    const origin =
+      global && global.location && typeof global.location.origin === 'string'
+        ? global.location.origin
+        : '';
+    if (origin && origin !== 'null' && clean.startsWith(origin + '/')) {
+      clean = clean.slice(origin.length);
+    }
+    if (/^\/\//.test(clean) || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean)) {
+      return '';
+    }
+    const pathOnly = clean.split(/[?#]/)[0].trim();
+    if (!pathOnly) return '';
+    const canonical = '/' + pathOnly.replace(/^\/+/, '');
     if (VALID_COVERS.has(canonical) || UPLOAD_COVER_RE.test(canonical)) {
       return canonical;
     }
@@ -1860,5 +1865,6 @@
     createInitialState,
     render,
     bindEvents,
+    normalizeCoverUrl,
   };
 })(window);

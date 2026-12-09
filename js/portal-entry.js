@@ -6,6 +6,7 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COOKIE_CONSENT_KEY = 'ms_mai_cookie_consent';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261209b');
   const TTS_RATE_CHOICES = [0.6, 0.8, 1.0, 1.3, 1.6];
 
   const DEFAULT_USER_SETTINGS = {
@@ -62,7 +63,7 @@
     } catch {}
     appScriptLoading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = '/js/app.js';
+      s.src = `/js/app.js?v=${encodeURIComponent(ASSET_VERSION)}`;
       s.async = false;
       s.onload = () => resolve(true);
       s.onerror = () => {
