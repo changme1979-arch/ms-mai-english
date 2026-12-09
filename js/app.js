@@ -7595,6 +7595,42 @@
     return list;
   }
 
+  function getGroupedClassBucketsForUi() {
+    if (
+      global.MS_MAI_ACCOUNTS_STUDIO &&
+      typeof global.MS_MAI_ACCOUNTS_STUDIO.buildGroupedClassBuckets === 'function'
+    ) {
+      return global.MS_MAI_ACCOUNTS_STUDIO.buildGroupedClassBuckets(appState.data || {});
+    }
+    const managed = getManagedClasses();
+    const managedMap = new Map();
+    managed.forEach((cls) => managedMap.set(cls.toUpperCase(), cls));
+    const rawGroups = Array.isArray(appState.data?.classInfo?.classGroups)
+      ? appState.data.classInfo.classGroups
+      : [];
+    const seenGroupNames = new Set();
+    const assignedUpper = new Set();
+    const groups = [];
+    rawGroups.forEach((g, idx) => {
+      if (!g || typeof g !== 'object') return;
+      const name = String(g.name || '').trim();
+      if (!name || seenGroupNames.has(name.toUpperCase())) return;
+      seenGroupNames.add(name.toUpperCase());
+      const resolved = [];
+      (Array.isArray(g.classes) ? g.classes : []).forEach((c) => {
+        const key = String(c || '').trim().toUpperCase();
+        const canonical = managedMap.get(key);
+        if (canonical && !assignedUpper.has(key)) {
+          assignedUpper.add(key);
+          resolved.push(canonical);
+        }
+      });
+      groups.push({ id: String(g.id || `grp_${idx + 1}`).trim() || `grp_${idx + 1}`, name, classes: resolved });
+    });
+    const ungrouped = managed.filter((cls) => !assignedUpper.has(cls.toUpperCase()));
+    return { groups, ungrouped };
+  }
+
   function getDefaultClassName() {
     const classes = getManagedClasses();
     return classes[0] || '';
@@ -11832,31 +11868,86 @@
 
             <div>
               <span id="mat-class-group-label" class="block text-xs sm:text-sm font-bold text-ink-navy mb-1.5">Dành cho lớp</span>
-              <div role="group" aria-labelledby="mat-class-group-label" class="flex flex-wrap gap-2 mob-chip-rail">
-                <button
-                  type="button"
-                  data-mat-class-pick="ALL"
-                  aria-pressed="${allClassesSelected ? 'true' : 'false'}"
-                  class="mat-class-chip ${allClassesSelected ? 'is-active' : ''}"
-                >
-                  Tất cả lớp
-                </button>
-                ${classesList
-                  .map((cls) => {
-                    const active = selectedClasses.includes(cls);
-                    return `
+              ${(() => {
+                const { groups: matGroups, ungrouped: matUngrouped } = getGroupedClassBucketsForUi();
+                const nonEmptyGroups = matGroups.filter((g) => g.classes.length > 0);
+                const renderChip = (cls) => {
+                  const active = selectedClasses.includes(cls);
+                  return `
+                    <button
+                      type="button"
+                      data-mat-class-pick="${escapeHtml(cls)}"
+                      aria-pressed="${active ? 'true' : 'false'}"
+                      class="mat-class-chip ${active ? 'is-active' : ''}"
+                    >
+                      ${escapeHtml(cls)}
+                    </button>
+                  `;
+                };
+                if (nonEmptyGroups.length === 0) {
+                  return `
+                    <div role="group" aria-labelledby="mat-class-group-label" class="flex flex-wrap gap-2 mob-chip-rail">
                       <button
                         type="button"
-                        data-mat-class-pick="${escapeHtml(cls)}"
-                        aria-pressed="${active ? 'true' : 'false'}"
-                        class="mat-class-chip ${active ? 'is-active' : ''}"
+                        data-mat-class-pick="ALL"
+                        aria-pressed="${allClassesSelected ? 'true' : 'false'}"
+                        class="mat-class-chip ${allClassesSelected ? 'is-active' : ''}"
                       >
-                        ${escapeHtml(cls)}
+                        Tất cả lớp
                       </button>
-                    `;
-                  })
-                  .join('')}
-              </div>
+                      ${classesList.map(renderChip).join('')}
+                    </div>
+                  `;
+                }
+                return `
+                  <div role="group" aria-labelledby="mat-class-group-label" class="mat-class-group-list">
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        data-mat-class-pick="ALL"
+                        aria-pressed="${allClassesSelected ? 'true' : 'false'}"
+                        class="mat-class-chip ${allClassesSelected ? 'is-active' : ''}"
+                      >
+                        Tất cả lớp
+                      </button>
+                    </div>
+                    ${nonEmptyGroups
+                      .map((g) => {
+                        const groupAllSelected =
+                          g.classes.length > 0 && g.classes.every((c) => selectedClasses.includes(c));
+                        return `
+                          <div class="mat-class-group-row">
+                            <button
+                              type="button"
+                              data-mat-group-pick="${escapeHtml(g.id)}"
+                              aria-pressed="${groupAllSelected ? 'true' : 'false'}"
+                              class="mat-class-group-btn ${groupAllSelected ? 'is-active' : ''}"
+                              title="Chọn hoặc bỏ chọn tất cả lớp trong thư mục ${escapeHtml(g.name)}"
+                            >
+                              📁 ${escapeHtml(g.name)} (${g.classes.length})
+                            </button>
+                            <div class="mat-class-group-chips flex flex-wrap gap-2">
+                              ${g.classes.map(renderChip).join('')}
+                            </div>
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                    ${
+                      matUngrouped.length > 0
+                        ? `
+                          <div class="mat-class-group-row is-ungrouped">
+                            <span class="mat-class-group-label">Khác</span>
+                            <div class="mat-class-group-chips flex flex-wrap gap-2">
+                              ${matUngrouped.map(renderChip).join('')}
+                            </div>
+                          </div>
+                        `
+                        : ''
+                    }
+                  </div>
+                `;
+              })()}
             </div>
 
             <div>
@@ -15632,6 +15723,29 @@
           if (idx >= 0) prev.splice(idx, 1);
           else prev.push(pick);
           appState.materialSelectedClasses = prev;
+        }
+        render();
+      };
+    });
+
+    document.querySelectorAll('[data-mat-group-pick]').forEach((btn) => {
+      btn.onclick = () => {
+        const gid = btn.getAttribute('data-mat-group-pick');
+        if (!gid) return;
+        const { groups } = getGroupedClassBucketsForUi();
+        const group = groups.find((g) => g.id === gid);
+        if (!group || !group.classes.length) return;
+        const prev = Array.isArray(appState.materialSelectedClasses)
+          ? [...appState.materialSelectedClasses]
+          : [];
+        const allIn = group.classes.every((c) => prev.includes(c));
+        if (allIn) {
+          const removeSet = new Set(group.classes);
+          appState.materialSelectedClasses = prev.filter((c) => !removeSet.has(c));
+        } else {
+          const nextSet = new Set(prev);
+          group.classes.forEach((c) => nextSet.add(c));
+          appState.materialSelectedClasses = Array.from(nextSet);
         }
         render();
       };

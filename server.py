@@ -1110,6 +1110,7 @@ def create_default_db() -> dict:
             "brandName": "Ms. Mai Huynh English",
             "tagline": "Tri thức là chìa khóa mở ra tương lai",
             "classes": [],
+            "classGroups": [],
             "defaultTheme": "cobalt",
         },
         "teacherAccount": {

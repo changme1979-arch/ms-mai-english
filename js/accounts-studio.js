@@ -19,6 +19,7 @@
     check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>`,
     chevronLeft: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>`,
     chevronRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>`,
+    chevronDown: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>`,
     edit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z"/></svg>`,
     trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></svg>`,
     switchClass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>`,
@@ -55,6 +56,7 @@
       selectedIds: [],
       openMenuStudentId: null,
       pendingCodeClass: '',
+      collapsedGroups: {},
       importState: createInitialImportState(),
     };
   }
@@ -75,6 +77,9 @@
     }
     if (!st.importState.columnMap || typeof st.importState.columnMap !== 'object') {
       st.importState.columnMap = {};
+    }
+    if (!st.collapsedGroups || typeof st.collapsedGroups !== 'object') {
+      st.collapsedGroups = {};
     }
     return st;
   }
@@ -212,6 +217,123 @@
       if (!existsB) data.classes.push(clean);
     }
     return clean;
+  }
+
+  function ensureClassGroupsArray(data) {
+    if (!data || typeof data !== 'object') return [];
+    if (!data.classInfo || typeof data.classInfo !== 'object') {
+      data.classInfo = { classes: [], classGroups: [] };
+    }
+    if (!Array.isArray(data.classInfo.classGroups)) {
+      data.classInfo.classGroups = [];
+    }
+    return data.classInfo.classGroups;
+  }
+
+  function getClassGroups(data) {
+    const raw = Array.isArray(data?.classInfo?.classGroups) ? data.classInfo.classGroups : [];
+    const seenGroupNames = new Set();
+    const seenClasses = new Set();
+    const groups = [];
+    raw.forEach((g, idx) => {
+      if (!g || typeof g !== 'object') return;
+      const name = String(g.name || '').trim();
+      if (!name) return;
+      const nameKey = name.toUpperCase();
+      if (seenGroupNames.has(nameKey)) return;
+      seenGroupNames.add(nameKey);
+      const id = String(g.id || `grp_${idx + 1}`).trim() || `grp_${idx + 1}`;
+      const classes = [];
+      (Array.isArray(g.classes) ? g.classes : []).forEach((c) => {
+        const clsName = String(c || '').trim();
+        if (!clsName) return;
+        const clsKey = clsName.toUpperCase();
+        if (seenClasses.has(clsKey)) return;
+        seenClasses.add(clsKey);
+        classes.push(clsName);
+      });
+      groups.push({ id, name, classes });
+    });
+    return groups;
+  }
+
+  function getClassGroupForClass(data, className) {
+    const targetUpper = String(className || '').trim().toUpperCase();
+    if (!targetUpper) return null;
+    const groups = getClassGroups(data);
+    for (const g of groups) {
+      if (g.classes.some((c) => c.toUpperCase() === targetUpper)) return g;
+    }
+    return null;
+  }
+
+  function setClassGroupForClass(data, className, groupId) {
+    const cleanCls = String(className || '').trim();
+    if (!cleanCls || !data) return;
+    const clsUpper = cleanCls.toUpperCase();
+    const rawGroups = ensureClassGroupsArray(data);
+    rawGroups.forEach((g) => {
+      if (!g || typeof g !== 'object') return;
+      const list = Array.isArray(g.classes) ? g.classes : [];
+      g.classes = list.filter((c) => String(c || '').trim().toUpperCase() !== clsUpper);
+    });
+    if (groupId) {
+      const target = rawGroups.find((g) => g && String(g.id || '').trim() === String(groupId).trim());
+      if (target) {
+        if (!Array.isArray(target.classes)) target.classes = [];
+        if (!target.classes.some((c) => String(c || '').trim().toUpperCase() === clsUpper)) {
+          target.classes.push(cleanCls);
+        }
+      }
+    }
+  }
+
+  function buildGroupedClassBuckets(data) {
+    const managed = getManagedClasses(data);
+    const managedMap = new Map();
+    managed.forEach((cls) => {
+      managedMap.set(cls.toUpperCase(), cls);
+    });
+    const groups = getClassGroups(data);
+    const assignedUpper = new Set();
+    const normalizedGroups = groups.map((g) => {
+      const resolvedClasses = [];
+      g.classes.forEach((rawCls) => {
+        const key = String(rawCls || '').trim().toUpperCase();
+        const canonical = managedMap.get(key);
+        if (canonical && !assignedUpper.has(key)) {
+          assignedUpper.add(key);
+          resolvedClasses.push(canonical);
+        }
+      });
+      return { id: g.id, name: g.name, classes: resolvedClasses };
+    });
+    const ungrouped = managed.filter((cls) => !assignedUpper.has(cls.toUpperCase()));
+    return { groups: normalizedGroups, ungrouped };
+  }
+
+  function renderGroupedClassOptionsHtml(ctx, data, selectedClass, opts = {}) {
+    const prefixLabel = opts && typeof opts.prefixLabel === 'string' ? opts.prefixLabel : '';
+    const selectedUpper = String(selectedClass || '').trim().toUpperCase();
+    const { groups, ungrouped } = buildGroupedClassBuckets(data);
+    const renderOpt = (cls) =>
+      `<option value="${esc(ctx, cls)}" ${cls.toUpperCase() === selectedUpper ? 'selected' : ''}>${esc(
+        ctx,
+        `${prefixLabel}${cls}`
+      )}</option>`;
+
+    if (groups.length === 0) {
+      return ungrouped.map(renderOpt).join('');
+    }
+    const parts = [];
+    groups.forEach((g) => {
+      if (!g.classes.length) return;
+      parts.push(`<optgroup label="${esc(ctx, g.name)}">${g.classes.map(renderOpt).join('')}</optgroup>`);
+    });
+    if (ungrouped.length > 0) {
+      parts.push(`<optgroup label="Chưa phân nhóm">${ungrouped.map(renderOpt).join('')}</optgroup>`);
+    }
+    return parts.join('');
   }
 
   function getStudentStatus(student) {
@@ -985,8 +1107,12 @@
         </button>
       `;
     } else if (st.tab === 'classes') {
-      subtitle = 'Quản lý danh sách lớp học và mã tham gia của từng lớp.';
+      subtitle = 'Tổ chức lớp học theo thư mục mẹ (VD: HIGH SCHOOL, CAMBRIDGE EXAMS) và quản lý mã tham gia.';
       rightActions = `
+        <button type="button" id="btn-acc-add-group" class="accadmin-btn-outline">
+          ${ACC_ICONS.folder}
+          <span>Thêm thư mục</span>
+        </button>
         <button type="button" id="btn-acc-add-class" class="accadmin-btn-primary">
           ${ACC_ICONS.plus}
           <span>Thêm lớp mới</span>
@@ -1526,12 +1652,7 @@
       classes.length > 1
         ? `
         <select id="acc-pending-class-select" class="accadmin-select" style="width:auto;min-width:120px;min-height:36px;padding:4px 12px;" aria-label="Chọn lớp cho mã tham gia">
-          ${classes
-            .map(
-              (cls) =>
-                `<option value="${esc(ctx, cls)}" ${cls.toUpperCase() === activeCodeClass.toUpperCase() ? 'selected' : ''}>Lớp ${esc(ctx, cls)}</option>`
-            )
-            .join('')}
+          ${renderGroupedClassOptionsHtml(ctx, data, activeCodeClass, { prefixLabel: 'Lớp ' })}
         </select>
       `
         : '';
@@ -1626,74 +1747,150 @@
   // TAB 3: LỚP
   // =========================================================================
 
-  function renderClassesTab(ctx) {
+  function renderClassCard(ctx, data, cls, students, pendingRequests, hasGroups) {
+    const clsUpper = cls.toUpperCase();
+    const clsStudents = students.filter(
+      (s) => String(s?.className || '').trim().toUpperCase() === clsUpper
+    );
+    const activeInCls = clsStudents.filter((s) => getStudentStatus(s) === 'active').length;
+    const pendingInCls = pendingRequests.filter(
+      (r) => String(r?.className || '').trim().toUpperCase() === clsUpper
+    ).length;
+    const codeRec = getClassJoinCodeRecord(data, cls);
+
+    return `
+      <div class="accadmin-class-card">
+        <div class="accadmin-class-card-head">
+          <div>
+            <h3 class="accadmin-class-card-name">${esc(ctx, cls)}</h3>
+            <div class="accadmin-class-card-stats">
+              <span>${clsStudents.length} <span class="mob-hide">học sinh</span><span class="mob-only">HS</span></span>
+              <span>·</span>
+              <span>${activeInCls} <span class="mob-hide">đã vào lớp</span><span class="mob-only">đã vào</span></span>
+            </div>
+          </div>
+          ${
+            pendingInCls > 0
+              ? `<span class="accadmin-st-pill is-pending">${pendingInCls} chờ duyệt</span>`
+              : `<span class="accadmin-cls-pill">${esc(ctx, cls)}</span>`
+          }
+        </div>
+
+        <div class="accadmin-class-card-code">
+          ${ACC_ICONS.key}
+          <span>${esc(ctx, codeRec?.code || 'Chưa tạo mã')}</span>
+        </div>
+
+        <div class="accadmin-class-card-actions">
+          <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-view="${esc(ctx, cls)}"><span class="mob-hide">Xem học sinh</span><span class="mob-only">Học sinh</span></button>
+          <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-code="${esc(ctx, cls)}"><span class="mob-hide">Mã tham gia</span><span class="mob-only">Mã lớp</span></button>
+          ${
+            hasGroups
+              ? `<button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-group="${esc(ctx, cls)}"><span class="mob-hide">Xếp nhóm</span><span class="mob-only">Nhóm</span></button>`
+              : ''
+          }
+          <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-rename="${esc(ctx, cls)}">Đổi tên</button>
+          <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-class-delete="${esc(ctx, cls)}"><span class="mob-hide">Xóa lớp</span><span class="mob-only">Xóa</span></button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderClassesTab(ctx, st) {
     const data = ctx.appState.data || {};
+    const studioState = st || ensureStudioState(ctx);
     const classes = getManagedClasses(data);
     const students = Array.isArray(data.students) ? data.students : [];
     const pendingRequests = getPendingRequests(data);
+    const { groups, ungrouped } = buildGroupedClassBuckets(data);
+    const hasGroups = groups.length > 0;
 
-    if (!classes.length) {
-      return `
-        <div class="accadmin-card">
-          <div class="accadmin-empty">
-            <p style="font-weight:700;">Chưa có lớp học nào.</p>
-            <p class="mob-hide" style="font-size:0.86rem;">Tạo lớp đầu tiên (ví dụ: 12A1, 12A2, 11B3) để quản lý danh sách học sinh và mã tham gia.</p>
-            <button type="button" id="btn-acc-empty-add-class" class="accadmin-btn-primary" style="margin-top:8px;">
-              ${ACC_ICONS.plus}
-              <span>Thêm lớp mới</span>
-            </button>
+    if (!hasGroups) {
+      const quickBanner = `
+        <div class="accadmin-folder-banner">
+          <div class="accadmin-folder-banner-copy">
+            <strong>Gom các lớp vào thư mục mẹ (VD: HIGH SCHOOL, CAMBRIDGE EXAMS)</strong>
+            <span>Tạo thư mục mẹ để xếp gọn các lớp 1–12 vào HIGH SCHOOL, hoặc FCE, IELTS, MOVERS vào CAMBRIDGE EXAMS.</span>
+          </div>
+          <div class="accadmin-folder-banner-actions">
+            <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-quick-group="HIGH SCHOOL">+ HIGH SCHOOL</button>
+            <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-quick-group="CAMBRIDGE EXAMS">+ CAMBRIDGE EXAMS</button>
+            <button type="button" id="btn-acc-banner-add-group" class="accadmin-btn-primary accadmin-btn-sm">+ Tự đặt tên thư mục</button>
           </div>
         </div>
       `;
-    }
 
-    const cards = classes
-      .map((cls) => {
-        const clsUpper = cls.toUpperCase();
-        const clsStudents = students.filter(
-          (s) => String(s?.className || '').trim().toUpperCase() === clsUpper
-        );
-        const activeInCls = clsStudents.filter((s) => getStudentStatus(s) === 'active').length;
-        const pendingInCls = pendingRequests.filter(
-          (r) => String(r?.className || '').trim().toUpperCase() === clsUpper
-        ).length;
-        const codeRec = getClassJoinCodeRecord(data, cls);
-
+      if (!classes.length) {
         return `
-          <div class="accadmin-class-card">
-            <div class="accadmin-class-card-head">
-              <div>
-                <h3 class="accadmin-class-card-name">${esc(ctx, cls)}</h3>
-                <div class="accadmin-class-card-stats">
-                  <span>${clsStudents.length} <span class="mob-hide">học sinh</span><span class="mob-only">HS</span></span>
-                  <span>·</span>
-                  <span>${activeInCls} <span class="mob-hide">đã vào lớp</span><span class="mob-only">đã vào</span></span>
-                </div>
-              </div>
-              ${
-                pendingInCls > 0
-                  ? `<span class="accadmin-st-pill is-pending">${pendingInCls} chờ duyệt</span>`
-                  : `<span class="accadmin-cls-pill">${esc(ctx, cls)}</span>`
-              }
-            </div>
-
-            <div class="accadmin-class-card-code">
-              ${ACC_ICONS.key}
-              <span>${esc(ctx, codeRec?.code || 'Chưa tạo mã')}</span>
-            </div>
-
-            <div class="accadmin-class-card-actions">
-              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-view="${esc(ctx, cls)}"><span class="mob-hide">Xem học sinh</span><span class="mob-only">Học sinh</span></button>
-              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-code="${esc(ctx, cls)}"><span class="mob-hide">Mã tham gia</span><span class="mob-only">Mã lớp</span></button>
-              <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-class-rename="${esc(ctx, cls)}">Đổi tên</button>
-              <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-class-delete="${esc(ctx, cls)}"><span class="mob-hide">Xóa lớp</span><span class="mob-only">Xóa</span></button>
+          ${quickBanner}
+          <div class="accadmin-card">
+            <div class="accadmin-empty">
+              <p style="font-weight:700;">Chưa có lớp học nào.</p>
+              <p class="mob-hide" style="font-size:0.86rem;">Tạo lớp đầu tiên (ví dụ: 12A1, 12A2, 11B3) để quản lý danh sách học sinh và mã tham gia.</p>
+              <button type="button" id="btn-acc-empty-add-class" class="accadmin-btn-primary" style="margin-top:8px;">
+                ${ACC_ICONS.plus}
+                <span>Thêm lớp mới</span>
+              </button>
             </div>
           </div>
         `;
-      })
-      .join('');
+      }
 
-    return `<div class="accadmin-class-grid">${cards}</div>`;
+      const cards = classes.map((cls) => renderClassCard(ctx, data, cls, students, pendingRequests, false)).join('');
+      return `${quickBanner}<div class="accadmin-class-grid">${cards}</div>`;
+    }
+
+    const renderSection = (groupObj, isUngrouped) => {
+      const gid = isUngrouped ? '__ungrouped__' : groupObj.id;
+      const gName = isUngrouped ? 'Chưa phân nhóm' : groupObj.name;
+      const gClasses = groupObj.classes || [];
+      const isCollapsed = Boolean(studioState.collapsedGroups?.[gid]);
+      const clsUpperSet = new Set(gClasses.map((c) => c.toUpperCase()));
+      const groupStudentCount = students.filter((s) =>
+        clsUpperSet.has(String(s?.className || '').trim().toUpperCase())
+      ).length;
+
+      const bodyHtml = gClasses.length
+        ? `<div class="accadmin-class-grid">${gClasses
+            .map((cls) => renderClassCard(ctx, data, cls, students, pendingRequests, true))
+            .join('')}</div>`
+        : `<div class="accadmin-folder-empty">Chưa có lớp nào trong thư mục này. Bấm <strong>+ Thêm lớp</strong> hoặc <strong>Chọn lớp / Sửa</strong> để xếp lớp vào.</div>`;
+
+      const actionsHtml = isUngrouped
+        ? `
+          <div class="accadmin-folder-actions">
+            <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-group-add-class="">+ Thêm lớp</button>
+          </div>
+        `
+        : `
+          <div class="accadmin-folder-actions">
+            <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-group-add-class="${esc(ctx, gid)}">+ Thêm lớp</button>
+            <button type="button" class="accadmin-btn-outline accadmin-btn-sm" data-acc-group-edit="${esc(ctx, gid)}"><span class="mob-hide">Chọn lớp / Sửa</span><span class="mob-only">Sửa</span></button>
+            <button type="button" class="accadmin-btn-danger accadmin-btn-sm" data-acc-group-delete="${esc(ctx, gid)}">Xóa</button>
+          </div>
+        `;
+
+      return `
+        <section class="accadmin-folder-section ${isUngrouped ? 'is-ungrouped' : ''} ${isCollapsed ? 'is-collapsed' : ''}" data-acc-group-id="${esc(ctx, gid)}">
+          <div class="accadmin-folder-head" role="button" tabindex="0" aria-expanded="${!isCollapsed}" data-acc-group-toggle="${esc(ctx, gid)}">
+            <div class="accadmin-folder-head-left">
+              <span class="accadmin-folder-chevron">${ACC_ICONS.chevronDown}</span>
+              <span class="accadmin-folder-icon">${ACC_ICONS.folder}</span>
+              <h3 class="accadmin-folder-title">${esc(ctx, gName)}</h3>
+              <span class="accadmin-folder-badge">${gClasses.length} lớp · ${groupStudentCount} HS</span>
+            </div>
+            ${actionsHtml}
+          </div>
+          <div class="accadmin-folder-body">${bodyHtml}</div>
+        </section>
+      `;
+    };
+
+    const sections = groups.map((g) => renderSection(g, false));
+    if (ungrouped.length > 0) {
+      sections.push(renderSection({ id: '__ungrouped__', name: 'Chưa phân nhóm', classes: ungrouped }, true));
+    }
+    return `<div class="accadmin-folder-stack">${sections.join('')}</div>`;
   }
 
   // =========================================================================
@@ -2359,7 +2556,246 @@
     }
   }
 
-  function openAddClassModal(ctx, onAdded = null) {
+  function openGroupModal(ctx, existingGroup = null, presetName = '') {
+    const data = ctx.appState.data || {};
+    const managed = getManagedClasses(data);
+    const allGroups = getClassGroups(data);
+    const isEdit = Boolean(existingGroup && existingGroup.id);
+    const currentSet = new Set(
+      (existingGroup && Array.isArray(existingGroup.classes) ? existingGroup.classes : []).map((c) =>
+        c.toUpperCase()
+      )
+    );
+
+    const otherOwnerByCls = new Map();
+    allGroups.forEach((g) => {
+      if (isEdit && g.id === existingGroup.id) return;
+      g.classes.forEach((c) => otherOwnerByCls.set(c.toUpperCase(), g.name));
+    });
+
+    const checklistHtml = managed.length
+      ? `
+        <div class="accadmin-field">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <label class="accadmin-label" style="margin:0;">Chọn các lớp thuộc thư mục này (${managed.length} lớp)</label>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="btn-acc-grp-pick-all" class="accadmin-btn-outline accadmin-btn-sm">Chọn tất cả</button>
+              <button type="button" id="btn-acc-grp-clear-all" class="accadmin-btn-outline accadmin-btn-sm">Bỏ chọn</button>
+            </div>
+          </div>
+          ${
+            managed.length > 6
+              ? `<input type="text" id="acc-grp-filter-input" class="accadmin-input" placeholder="Tìm nhanh tên lớp (VD: ENGLISH, IELTS...)..." style="min-height:36px;font-size:0.84rem;" />`
+              : ''
+          }
+          <div id="acc-group-checklist" class="accadmin-group-checklist">
+            ${managed
+              .map((cls) => {
+                const clsUpper = cls.toUpperCase();
+                const checked = currentSet.has(clsUpper);
+                const otherGroup = otherOwnerByCls.get(clsUpper);
+                return `
+                  <label class="accadmin-group-check-item" data-grp-cls-label="${esc(ctx, cls.toLowerCase())}">
+                    <input type="checkbox" class="acc-grp-cls-cb" value="${esc(ctx, cls)}" ${checked ? 'checked' : ''} />
+                    <span class="accadmin-group-check-name">${esc(ctx, cls)}</span>
+                    ${
+                      otherGroup
+                        ? `<span class="accadmin-group-check-meta">đang ở: ${esc(ctx, otherGroup)}</span>`
+                        : ''
+                    }
+                  </label>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `
+      : `
+        <p style="font-size:0.84rem;color:var(--accadmin-muted);margin:0;">
+          Chưa có lớp nào. Sau khi tạo thư mục, cô có thể bấm <strong>+ Thêm lớp</strong> ngay trong thư mục này.
+        </p>
+      `;
+
+    const bodyHtml = `
+      <div class="accadmin-modal-scope">
+        <form id="acc-group-form" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="accadmin-field">
+            <label class="accadmin-label" for="acc-group-name">Tên thư mục mẹ *</label>
+            <input type="text" id="acc-group-name" class="accadmin-input" value="${esc(ctx, existingGroup?.name || presetName || '')}" placeholder="VD: HIGH SCHOOL, CAMBRIDGE EXAMS..." required />
+          </div>
+          ${checklistHtml}
+          <div class="accadmin-footer-bar">
+            <div class="accadmin-footer-right">
+              <button type="button" id="btn-acc-grp-cancel" class="accadmin-btn-outline">Hủy</button>
+              <button type="submit" class="accadmin-btn-primary">${isEdit ? 'Lưu thư mục' : 'Tạo thư mục'}</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    `;
+    ctx.openModal(isEdit ? `Chỉnh sửa thư mục ${existingGroup.name}` : 'Tạo thư mục mẹ mới', bodyHtml, 'max-w-lg');
+
+    const cancelBtn = document.getElementById('btn-acc-grp-cancel');
+    if (cancelBtn) cancelBtn.onclick = () => ctx.closeModal();
+
+    const pickAll = document.getElementById('btn-acc-grp-pick-all');
+    if (pickAll) {
+      pickAll.onclick = () => {
+        document.querySelectorAll('#acc-group-checklist .accadmin-group-check-item').forEach((row) => {
+          if (row.style.display === 'none') return;
+          const cb = row.querySelector('.acc-grp-cls-cb');
+          if (cb) cb.checked = true;
+        });
+      };
+    }
+
+    const clearAll = document.getElementById('btn-acc-grp-clear-all');
+    if (clearAll) {
+      clearAll.onclick = () => {
+        document.querySelectorAll('#acc-group-checklist .acc-grp-cls-cb').forEach((cb) => {
+          cb.checked = false;
+        });
+      };
+    }
+
+    const filterInput = document.getElementById('acc-grp-filter-input');
+    if (filterInput) {
+      filterInput.oninput = () => {
+        const q = String(filterInput.value || '').trim().toLowerCase();
+        document.querySelectorAll('#acc-group-checklist .accadmin-group-check-item').forEach((row) => {
+          const lbl = row.getAttribute('data-grp-cls-label') || '';
+          row.style.display = !q || lbl.includes(q) ? '' : 'none';
+        });
+      };
+    }
+
+    const form = document.getElementById('acc-group-form');
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const name = String(document.getElementById('acc-group-name')?.value || '').trim();
+        if (!name) {
+          ctx.showToast('Vui lòng nhập tên thư mục mẹ.', 'warning');
+          return;
+        }
+        const groupsList = ensureClassGroupsArray(ctx.appState.data);
+        const dup = groupsList.find(
+          (g) =>
+            g &&
+            String(g.name || '').trim().toUpperCase() === name.toUpperCase() &&
+            (!isEdit || String(g.id || '').trim() !== String(existingGroup.id || '').trim())
+        );
+        if (dup) {
+          ctx.showToast(`Thư mục "${name}" đã tồn tại.`, 'warning');
+          return;
+        }
+
+        const chosen = Array.from(document.querySelectorAll('#acc-group-checklist .acc-grp-cls-cb:checked'))
+          .map((cb) => String(cb.value || '').trim())
+          .filter(Boolean);
+        const chosenUpper = new Set(chosen.map((c) => c.toUpperCase()));
+
+        // Enforce 1 parent folder per child class
+        groupsList.forEach((g) => {
+          if (!g || typeof g !== 'object') return;
+          if (isEdit && String(g.id || '').trim() === String(existingGroup.id || '').trim()) return;
+          const prev = Array.isArray(g.classes) ? g.classes : [];
+          g.classes = prev.filter((c) => !chosenUpper.has(String(c || '').trim().toUpperCase()));
+        });
+
+        if (isEdit) {
+          const target = groupsList.find((g) => g && String(g.id || '').trim() === String(existingGroup.id || '').trim());
+          if (target) {
+            target.name = name;
+            target.classes = chosen;
+          }
+        } else {
+          groupsList.push({
+            id: `grp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name,
+            classes: chosen,
+          });
+        }
+
+        const ok = await ctx.saveState();
+        ctx.closeModal();
+        if (ok) ctx.showToast(isEdit ? `Đã cập nhật thư mục ${name}.` : `Đã tạo thư mục ${name}!`, 'success');
+        ctx.render();
+      };
+    }
+  }
+
+  function openMoveClassGroupModal(ctx, className) {
+    const data = ctx.appState.data || {};
+    const groups = getClassGroups(data);
+    const currentGroup = getClassGroupForClass(data, className);
+    const bodyHtml = `
+      <div class="accadmin-modal-scope">
+        <form id="acc-move-cls-group-form" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="accadmin-field">
+            <label class="accadmin-label" for="acc-move-cls-group-select">Chọn thư mục mẹ cho lớp ${esc(ctx, className)}</label>
+            <select id="acc-move-cls-group-select" class="accadmin-select">
+              <option value="" ${!currentGroup ? 'selected' : ''}>Chưa phân nhóm</option>
+              ${groups
+                .map(
+                  (g) =>
+                    `<option value="${esc(ctx, g.id)}" ${currentGroup && currentGroup.id === g.id ? 'selected' : ''}>${esc(ctx, g.name)}</option>`
+                )
+                .join('')}
+            </select>
+          </div>
+          <div class="accadmin-footer-bar">
+            <div class="accadmin-footer-right">
+              <button type="button" id="btn-acc-move-grp-cancel" class="accadmin-btn-outline">Hủy</button>
+              <button type="submit" class="accadmin-btn-primary">Lưu xếp nhóm</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    `;
+    ctx.openModal(`Xếp nhóm cho ${className}`, bodyHtml, 'max-w-md');
+    const cancelBtn = document.getElementById('btn-acc-move-grp-cancel');
+    if (cancelBtn) cancelBtn.onclick = () => ctx.closeModal();
+    const form = document.getElementById('acc-move-cls-group-form');
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const nextGroupId = String(document.getElementById('acc-move-cls-group-select')?.value || '').trim();
+        setClassGroupForClass(ctx.appState.data, className, nextGroupId);
+        const ok = await ctx.saveState();
+        ctx.closeModal();
+        if (ok) {
+          const targetGrp = groups.find((g) => g.id === nextGroupId);
+          ctx.showToast(
+            targetGrp
+              ? `Đã xếp ${className} vào thư mục ${targetGrp.name}.`
+              : `Đã chuyển ${className} về Chưa phân nhóm.`,
+            'success'
+          );
+        }
+        ctx.render();
+      };
+    }
+  }
+
+  function openAddClassModal(ctx, onAdded = null, presetGroupId = '') {
+    const groups = getClassGroups(ctx.appState.data || {});
+    const groupSelectHtml = groups.length
+      ? `
+        <div class="accadmin-field">
+          <label class="accadmin-label" for="acc-new-class-group">Thuộc thư mục mẹ</label>
+          <select id="acc-new-class-group" class="accadmin-select">
+            <option value="" ${!presetGroupId ? 'selected' : ''}>Chưa phân nhóm</option>
+            ${groups
+              .map(
+                (g) =>
+                  `<option value="${esc(ctx, g.id)}" ${presetGroupId === g.id ? 'selected' : ''}>${esc(ctx, g.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+      `
+      : '';
     const bodyHtml = `
       <div class="accadmin-modal-scope">
         <form id="acc-add-class-form" style="display:flex;flex-direction:column;gap:14px;">
@@ -2367,6 +2803,7 @@
             <label class="accadmin-label" for="acc-new-class-name">Tên lớp mới *</label>
             <input type="text" id="acc-new-class-name" class="accadmin-input" placeholder="VD: 12A1, 12A2, 11B3..." required />
           </div>
+          ${groupSelectHtml}
           <div class="accadmin-footer-bar">
             <div class="accadmin-footer-right">
               <button type="button" id="btn-acc-cls-cancel" class="accadmin-btn-outline">Hủy</button>
@@ -2394,6 +2831,10 @@
           return;
         }
         ensureClassInData(ctx.appState.data, name);
+        const chosenGroupId = String(document.getElementById('acc-new-class-group')?.value || presetGroupId || '').trim();
+        if (chosenGroupId) {
+          setClassGroupForClass(ctx.appState.data, name, chosenGroupId);
+        }
         const ok = await ctx.saveState();
         ctx.closeModal();
         if (ok) ctx.showToast(`Đã thêm lớp ${name}!`, 'success');
@@ -2404,6 +2845,24 @@
   }
 
   function openRenameClassModal(ctx, oldClassName) {
+    const groups = getClassGroups(ctx.appState.data || {});
+    const currentGroup = getClassGroupForClass(ctx.appState.data || {}, oldClassName);
+    const groupSelectHtml = groups.length
+      ? `
+        <div class="accadmin-field">
+          <label class="accadmin-label" for="acc-rename-class-group">Thuộc thư mục mẹ</label>
+          <select id="acc-rename-class-group" class="accadmin-select">
+            <option value="" ${!currentGroup ? 'selected' : ''}>Chưa phân nhóm</option>
+            ${groups
+              .map(
+                (g) =>
+                  `<option value="${esc(ctx, g.id)}" ${currentGroup && currentGroup.id === g.id ? 'selected' : ''}>${esc(ctx, g.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+      `
+      : '';
     const bodyHtml = `
       <div class="accadmin-modal-scope">
         <form id="acc-rename-class-form" style="display:flex;flex-direction:column;gap:14px;">
@@ -2411,10 +2870,11 @@
             <label class="accadmin-label" for="acc-rename-class-input">Tên mới cho lớp ${esc(ctx, oldClassName)}</label>
             <input type="text" id="acc-rename-class-input" class="accadmin-input" value="${esc(ctx, oldClassName)}" required />
           </div>
+          ${groupSelectHtml}
           <div class="accadmin-footer-bar">
             <div class="accadmin-footer-right">
               <button type="button" id="btn-acc-rename-cancel" class="accadmin-btn-outline">Hủy</button>
-              <button type="submit" class="accadmin-btn-primary">Lưu tên mới</button>
+              <button type="submit" class="accadmin-btn-primary">Lưu thay đổi</button>
             </div>
           </div>
         </form>
@@ -2427,39 +2887,63 @@
     if (form) {
       form.onsubmit = async (e) => {
         e.preventDefault();
-        const nextName = String(document.getElementById('acc-rename-class-input')?.value || '').trim();
-        if (!nextName || nextName === oldClassName) {
+        const rawNextName = String(document.getElementById('acc-rename-class-input')?.value || '').trim();
+        const nextName = rawNextName || oldClassName;
+        const nextGroupEl = document.getElementById('acc-rename-class-group');
+        const nextGroupId = nextGroupEl ? String(nextGroupEl.value || '').trim() : currentGroup?.id || '';
+        const prevGroupId = currentGroup?.id || '';
+        if (nextName === oldClassName && nextGroupId === prevGroupId) {
           ctx.closeModal();
           return;
         }
         const data = ctx.appState.data;
         const oldUpper = oldClassName.toUpperCase();
-        if (Array.isArray(data.classInfo?.classes)) {
-          data.classInfo.classes = data.classInfo.classes.map((c) =>
-            String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
-          );
+        if (nextName !== oldClassName) {
+          if (Array.isArray(data.classInfo?.classes)) {
+            data.classInfo.classes = data.classInfo.classes.map((c) =>
+              String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
+            );
+          }
+          if (Array.isArray(data.classInfo?.classGroups)) {
+            data.classInfo.classGroups.forEach((g) => {
+              if (!g || !Array.isArray(g.classes)) return;
+              g.classes = g.classes.map((c) =>
+                String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
+              );
+            });
+          }
+          if (Array.isArray(data.classes)) {
+            data.classes = data.classes.map((c) =>
+              String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
+            );
+          }
+          (data.students || []).forEach((s) => {
+            if (String(s?.className || '').trim().toUpperCase() === oldUpper) s.className = nextName;
+          });
+          (data.joinRequests || []).forEach((r) => {
+            if (String(r?.className || '').trim().toUpperCase() === oldUpper) r.className = nextName;
+          });
+          if (data.classJoinCodes && data.classJoinCodes[oldClassName]) {
+            data.classJoinCodes[nextName] = data.classJoinCodes[oldClassName];
+            delete data.classJoinCodes[oldClassName];
+          }
         }
-        if (Array.isArray(data.classes)) {
-          data.classes = data.classes.map((c) =>
-            String(c || '').trim().toUpperCase() === oldUpper ? nextName : c
-          );
-        }
-        (data.students || []).forEach((s) => {
-          if (String(s?.className || '').trim().toUpperCase() === oldUpper) s.className = nextName;
-        });
-        (data.joinRequests || []).forEach((r) => {
-          if (String(r?.className || '').trim().toUpperCase() === oldUpper) r.className = nextName;
-        });
-        if (data.classJoinCodes && data.classJoinCodes[oldClassName]) {
-          data.classJoinCodes[nextName] = data.classJoinCodes[oldClassName];
-          delete data.classJoinCodes[oldClassName];
+        if (nextGroupEl && nextGroupId !== prevGroupId) {
+          setClassGroupForClass(data, nextName, nextGroupId);
         }
         const st = ensureStudioState(ctx);
         if (st.selectedClass.toUpperCase() === oldUpper) st.selectedClass = nextName;
         if (st.pendingCodeClass.toUpperCase() === oldUpper) st.pendingCodeClass = nextName;
         const ok = await ctx.saveState();
         ctx.closeModal();
-        if (ok) ctx.showToast(`Đã đổi tên lớp ${oldClassName} → ${nextName}.`, 'success');
+        if (ok) {
+          ctx.showToast(
+            nextName !== oldClassName
+              ? `Đã đổi tên lớp ${oldClassName} → ${nextName}.`
+              : `Đã cập nhật nhóm cho lớp ${nextName}.`,
+            'success'
+          );
+        }
         ctx.render();
       };
     }
@@ -3249,6 +3733,85 @@
     }
 
     if (st.tab === 'classes') {
+      const addGroupBtn = document.getElementById('btn-acc-add-group');
+      if (addGroupBtn) addGroupBtn.onclick = () => openGroupModal(ctx);
+
+      const bannerAddGroupBtn = document.getElementById('btn-acc-banner-add-group');
+      if (bannerAddGroupBtn) bannerAddGroupBtn.onclick = () => openGroupModal(ctx);
+
+      document.querySelectorAll('[data-acc-quick-group]').forEach((btn) => {
+        btn.onclick = () => {
+          const presetName = btn.getAttribute('data-acc-quick-group') || '';
+          openGroupModal(ctx, null, presetName);
+        };
+      });
+
+      document.querySelectorAll('[data-acc-group-toggle]').forEach((head) => {
+        const handleToggle = (e) => {
+          if (e.target.closest('.accadmin-folder-actions')) return;
+          const gid = head.getAttribute('data-acc-group-toggle');
+          if (!gid) return;
+          if (!st.collapsedGroups || typeof st.collapsedGroups !== 'object') {
+            st.collapsedGroups = {};
+          }
+          st.collapsedGroups[gid] = !st.collapsedGroups[gid];
+          ctx.render();
+        };
+        head.onclick = handleToggle;
+        head.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            if (e.target.closest('.accadmin-folder-actions')) return;
+            e.preventDefault();
+            handleToggle(e);
+          }
+        };
+      });
+
+      document.querySelectorAll('[data-acc-group-add-class]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const gid = btn.getAttribute('data-acc-group-add-class') || '';
+          openAddClassModal(ctx, null, gid);
+        };
+      });
+
+      document.querySelectorAll('[data-acc-group-edit]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const gid = btn.getAttribute('data-acc-group-edit') || '';
+          const group = getClassGroups(ctx.appState.data || {}).find((g) => g.id === gid);
+          if (group) openGroupModal(ctx, group);
+        };
+      });
+
+      document.querySelectorAll('[data-acc-group-delete]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const gid = btn.getAttribute('data-acc-group-delete') || '';
+          const group = getClassGroups(ctx.appState.data || {}).find((g) => g.id === gid);
+          if (!group) return;
+          ctx.openConfirmModal({
+            title: `Xóa thư mục "${group.name}"?`,
+            message:
+              group.classes.length > 0
+                ? `Thư mục "${group.name}" đang chứa ${group.classes.length} lớp con. Xóa thư mục KHÔNG xóa lớp hay học sinh — các lớp con sẽ chuyển về "Chưa phân nhóm". Tiếp tục?`
+                : `Bạn có chắc muốn xóa thư mục "${group.name}"?`,
+            confirmLabel: 'Xóa thư mục',
+            danger: true,
+            onConfirm: async () => {
+              const rawGroups = ensureClassGroupsArray(ctx.appState.data);
+              ctx.appState.data.classInfo.classGroups = rawGroups.filter(
+                (g) => g && String(g.id || '').trim() !== gid
+              );
+              if (st.collapsedGroups) delete st.collapsedGroups[gid];
+              const ok = await ctx.saveState();
+              if (ok) ctx.showToast(`Đã xóa thư mục ${group.name}.`, 'success');
+              ctx.render();
+            },
+          });
+        };
+      });
+
       const emptyAdd = document.getElementById('btn-acc-empty-add-class');
       if (emptyAdd) emptyAdd.onclick = () => openAddClassModal(ctx);
 
@@ -3266,6 +3829,13 @@
           st.pendingCodeClass = btn.getAttribute('data-acc-class-code') || '';
           st.tab = 'pending';
           ctx.render();
+        };
+      });
+
+      document.querySelectorAll('[data-acc-class-group]').forEach((btn) => {
+        btn.onclick = () => {
+          const cls = btn.getAttribute('data-acc-class-group');
+          if (cls) openMoveClassGroupModal(ctx, cls);
         };
       });
 
@@ -3300,6 +3870,14 @@
                   (c) => String(c || '').trim().toUpperCase() !== clsUpper
                 );
               }
+              if (Array.isArray(data.classInfo?.classGroups)) {
+                data.classInfo.classGroups.forEach((g) => {
+                  if (!g || !Array.isArray(g.classes)) return;
+                  g.classes = g.classes.filter(
+                    (c) => String(c || '').trim().toUpperCase() !== clsUpper
+                  );
+                });
+              }
               if (Array.isArray(data.classes)) {
                 data.classes = data.classes.filter(
                   (c) => String(c || '').trim().toUpperCase() !== clsUpper
@@ -3326,6 +3904,7 @@
     createInitialState,
     render,
     bind,
+    buildGroupedClassBuckets,
     parseSpreadsheetFile,
     downloadSampleStudentExcel,
     downloadImportErrorsExcel,
