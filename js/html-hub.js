@@ -541,7 +541,7 @@
 
       hub.innerHTML = `
         <div class="hd-hub-toolbar">
-          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi HTML"></div>
+          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi"></div>
           ${showSearch ? `
             <div class="hd-hub-search">
               <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game</label>
@@ -616,7 +616,7 @@
         if (htmlLibraryItems.length === 0) {
           grid.innerHTML = `
             <div class="hd-hub-empty hd-card-enter">
-              <p><strong>Kho Tài liệu &amp; Game hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
+              <p><strong>Kho Tài liệu &amp; Trò chơi hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
             </div>
           `;
           return;
@@ -626,7 +626,7 @@
           grid.innerHTML = `
             <div class="hd-hub-empty hd-card-enter">
               <p>Chưa tìm thấy mục phù hợp với từ khóa của bạn.</p>
-              <button type="button" class="hd-hub-filter-btn is-active" data-reset-hub>Xem tất cả mục HTML</button>
+              <button type="button" class="hd-hub-filter-btn is-active" data-reset-hub>Xem tất cả mục</button>
             </div>
           `;
           return;
