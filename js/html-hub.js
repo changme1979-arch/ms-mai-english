@@ -39,8 +39,8 @@
   const ALLOWED_TONES = new Set(['crimson', 'cobalt', 'emerald']);
 
   const DEFAULT_HTML_CATEGORIES = [
-    { id: 'game', label: 'Game vui HTML' },
-    { id: 'doc', label: 'Tài liệu HTML' }
+    { id: 'game', label: 'Game vui' },
+    { id: 'doc', label: 'Tài liệu' }
   ];
 
   let htmlLibraryItems = DEFAULT_HTML_LIBRARY_ITEMS.slice();
@@ -62,7 +62,7 @@
   }
 
   function defaultCategoryLabel(categoryId) {
-    return categoryId === 'game' ? 'Game vui HTML' : 'Tài liệu HTML';
+    return categoryId === 'game' ? 'Game vui' : 'Tài liệu';
   }
 
   function buildCategoryMap(categories) {
@@ -183,8 +183,8 @@
     const categoryLabel =
       String(raw.categoryLabel || '').trim() ||
       resolvedFromCategories ||
-      (category === 'game' ? 'Game vui HTML' : 'Tài liệu HTML');
-    const title = String(raw.title || '').trim() || 'Tài liệu HTML';
+      (category === 'game' ? 'Game vui' : 'Tài liệu');
+    const title = String(raw.title || '').trim() || 'Tài liệu';
     const summary = String(raw.summary || '').trim();
     const cover = normalizeSafeCover(raw.cover, category);
     const fileName = String(raw.fileName || '').trim();
@@ -373,7 +373,7 @@
       <div class="hd-viewer-shell">
         <header class="hd-viewer-bar">
           <div class="hd-viewer-meta">
-            <span id="hd-viewer-category" class="hd-html-kicker">Game vui HTML</span>
+            <span id="hd-viewer-category" class="hd-html-kicker">Game vui</span>
             <h2 id="hd-viewer-title">Trình xem tương tác HTML</h2>
           </div>
           <div class="hd-viewer-controls">
@@ -544,11 +544,11 @@
           <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi HTML"></div>
           ${showSearch ? `
             <div class="hd-hub-search">
-              <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game HTML</label>
+              <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game</label>
               <svg class="hd-hub-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
               </svg>
-              <input id="${searchId}" type="search" placeholder="Tìm game vui hoặc tài liệu HTML..." autocomplete="off">
+              <input id="${searchId}" type="search" placeholder="Tìm game vui hoặc tài liệu..." autocomplete="off">
             </div>
           ` : ''}
         </div>
@@ -616,7 +616,7 @@
         if (htmlLibraryItems.length === 0) {
           grid.innerHTML = `
             <div class="hd-hub-empty hd-card-enter">
-              <p><strong>Kho Tài liệu &amp; Game HTML hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
+              <p><strong>Kho Tài liệu &amp; Game hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
             </div>
           `;
           return;
