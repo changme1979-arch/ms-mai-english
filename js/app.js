@@ -4,7 +4,7 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COURSE_PROGRESS_CACHE_KEY = 'ms_mai_course_progress_v1';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
-  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261209b');
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261212a');
   const ASSET_QS = `?v=${encodeURIComponent(ASSET_VERSION)}`;
 
   if (typeof global.addEventListener === 'function') {
@@ -22,6 +22,7 @@
     `/js/exam-studio.js${ASSET_QS}`,
     `/js/accounts-studio.js${ASSET_QS}`,
     `/js/public-html-studio.js${ASSET_QS}`,
+    `/js/analytics-studio.js${ASSET_QS}`,
   ];
   const DOCX_LIB_SCRIPTS = [
     'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',
@@ -65,7 +66,8 @@
       global.MS_MAI_PARSER &&
         global.MS_MAI_EXAM_STUDIO &&
         global.MS_MAI_ACCOUNTS_STUDIO &&
-        global.MS_MAI_PUBLIC_HTML_STUDIO
+        global.MS_MAI_PUBLIC_HTML_STUDIO &&
+        global.MS_MAI_ANALYTICS_STUDIO
     );
   }
 
@@ -78,6 +80,9 @@
     }
     if (!appState.publicHtmlStudio && global.MS_MAI_PUBLIC_HTML_STUDIO) {
       appState.publicHtmlStudio = global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState();
+    }
+    if (!appState.analyticsStudio && global.MS_MAI_ANALYTICS_STUDIO) {
+      appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO.createInitialState();
     }
   }
 
@@ -419,7 +424,7 @@
     settingsSearch: '',
     screen: 'welcome', // 'welcome' | 'login' | 'student' | 'teacher' | 'exam'
     studentTab: 'home', // 'home' | 'materials' | 'exams' | 'courses' | 'results'
-    teacherTab: 'students', // 'students' | 'materials' | 'exams' | 'courses' | 'grades' | 'publicHtml'
+    teacherTab: 'students', // 'students' | 'materials' | 'exams' | 'courses' | 'grades' | 'publicHtml' | 'analytics'
     teacherSelectedClass: '', // '' -> first class in classInfo.classes, or 'ALL'
     studentsSubTab: 'roster', // 'roster' | 'codes'
     teacherRosterFolderOpen: false,
@@ -507,6 +512,7 @@
     examStudio: global.MS_MAI_EXAM_STUDIO ? global.MS_MAI_EXAM_STUDIO.createInitialState() : null,
     accountsStudio: global.MS_MAI_ACCOUNTS_STUDIO ? global.MS_MAI_ACCOUNTS_STUDIO.createInitialState() : null,
     publicHtmlStudio: global.MS_MAI_PUBLIC_HTML_STUDIO ? global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState() : null,
+    analyticsStudio: global.MS_MAI_ANALYTICS_STUDIO ? global.MS_MAI_ANALYTICS_STUDIO.createInitialState() : null,
     pendingExamDeepLink: '',
     speechState: { playing: false, lastText: '' },
   };
@@ -596,6 +602,7 @@
     bookOpen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25"/></svg>`,
     bus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v9.25A2.25 2.25 0 0 1 17.75 18H6.25A2.25 2.25 0 0 1 4 15.75V6.5ZM4 11h16M7.5 18v1.5M16.5 18v1.5M7.5 14.5h.01M16.5 14.5h.01"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-5 h-5 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"/></svg>`,
+    chartBar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-5 h-5 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/></svg>`,
   };
 
   function escapeHtml(str) {
@@ -3473,6 +3480,7 @@
     appState.examStudio = global.MS_MAI_EXAM_STUDIO ? global.MS_MAI_EXAM_STUDIO.createInitialState() : null;
     appState.accountsStudio = global.MS_MAI_ACCOUNTS_STUDIO ? global.MS_MAI_ACCOUNTS_STUDIO.createInitialState() : null;
     appState.publicHtmlStudio = global.MS_MAI_PUBLIC_HTML_STUDIO ? global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState() : null;
+    appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO ? global.MS_MAI_ANALYTICS_STUDIO.createInitialState() : null;
     appState.pendingExamDeepLink = '';
     appState.loginCode = '';
     appState.loginError = '';
@@ -3613,6 +3621,7 @@
     appState.teacherCodesPage = 1;
     appState.accountsStudio = global.MS_MAI_ACCOUNTS_STUDIO ? global.MS_MAI_ACCOUNTS_STUDIO.createInitialState() : null;
     appState.publicHtmlStudio = global.MS_MAI_PUBLIC_HTML_STUDIO ? global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState() : null;
+    appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO ? global.MS_MAI_ANALYTICS_STUDIO.createInitialState() : null;
     appState.settingsSection = 'appearance';
     appState.settingsMobileView = 'list';
     appState.settingsSearch = '';
@@ -11523,6 +11532,17 @@
     };
   }
 
+  function buildAnalyticsStudioContext() {
+    return {
+      appState,
+      render,
+      showToast,
+      escapeHtml,
+      apiFetch,
+      ICONS,
+    };
+  }
+
   function renderTeacherPortal() {
     const navItems = [
       { key: 'students', label: '1. Quản lý tài khoản', shortLabel: 'Tài khoản', icon: ICONS.users },
@@ -11531,6 +11551,7 @@
       { key: 'courses', label: '4. Khóa học', shortLabel: 'Khóa học', icon: ICONS.gradCap },
       { key: 'grades', label: '5. Bảng điểm', shortLabel: 'Bảng điểm', icon: ICONS.clipboard },
       { key: 'publicHtml', label: '6. Thư viện mở', shortLabel: 'Thư viện', icon: ICONS.globe },
+      { key: 'analytics', label: '7. Lượt truy cập', shortLabel: 'Thống kê', icon: ICONS.chartBar },
     ];
     const titleMap = {
       students: 'Quản lý tài khoản',
@@ -11539,6 +11560,7 @@
       courses: 'Quản lý Khóa học',
       grades: 'Bảng điểm & Lọc bài thi',
       publicHtml: 'Thư viện HTML Trang chủ',
+      analytics: 'Thống kê lượt truy cập',
     };
 
     const totalStudents = (appState.data.students || []).length;
@@ -13480,6 +13502,17 @@
       return `<div class="surface-panel p-6 text-sm text-ink-muted">Đang tải Thư viện HTML Trang chủ...</div>`;
     }
 
+    // Tab 7: Traffic & Visitor Analytics Studio (Thống kê lượt truy cập)
+    if (appState.teacherTab === 'analytics') {
+      if (!appState.analyticsStudio && global.MS_MAI_ANALYTICS_STUDIO) {
+        appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO.createInitialState();
+      }
+      if (global.MS_MAI_ANALYTICS_STUDIO && typeof global.MS_MAI_ANALYTICS_STUDIO.render === 'function') {
+        return global.MS_MAI_ANALYTICS_STUDIO.render(buildAnalyticsStudioContext());
+      }
+      return `<div class="surface-panel p-6 text-sm text-ink-muted">Đang tải Thống kê lượt truy cập...</div>`;
+    }
+
     // Tab 5: Gradebook (Bảng điểm theo từng bài ôn thi, bài thi)
     const allExams = appState.data.exams || [];
     const rawFilter = appState.teacherGradeExamFilter || 'all';
@@ -15371,6 +15404,15 @@
       typeof global.MS_MAI_PUBLIC_HTML_STUDIO.bindEvents === 'function'
     ) {
       global.MS_MAI_PUBLIC_HTML_STUDIO.bindEvents(buildPublicHtmlStudioContext());
+    }
+
+    if (
+      appState.screen === 'teacher' &&
+      appState.teacherTab === 'analytics' &&
+      global.MS_MAI_ANALYTICS_STUDIO &&
+      typeof global.MS_MAI_ANALYTICS_STUDIO.bind === 'function'
+    ) {
+      global.MS_MAI_ANALYTICS_STUDIO.bind(buildAnalyticsStudioContext());
     }
 
     // 2-Step Material & HTML App Upload Wizard

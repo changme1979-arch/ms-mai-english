@@ -176,6 +176,27 @@ const MIME_TYPES = {
 };
 
 let claimTableReady = false;
+let siteVisitsTableReady = false;
+
+const ANALYTICS_BOT_UA_RE =
+  /googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|semrush|ahrefs|mj12bot|bytespider|gptbot|claudebot|curl\/|wget\/|python-requests/i;
+const ANALYTICS_DEDUPE_MS = 15 * 1000;
+const ANALYTICS_ONLINE_WINDOW_MS = 5 * 60 * 1000;
+const ANALYTICS_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const ANALYTICS_MAX_BODY_CHARS = 16384;
+const ANALYTICS_PAGE_LABELS = {
+  '/': 'Trang chủ',
+  '/tai-lieu': 'Kho Tài liệu & Trò chơi',
+  '/tai-lieu.html': 'Kho Tài liệu & Trò chơi',
+  '/lop-hoc': 'Cổng lớp học',
+  '/lop-hoc/': 'Cổng lớp học',
+  '/khoa-hoc': 'Khóa học',
+  '/khoa-hoc.html': 'Khóa học',
+  '/tu-hoc': 'Tự học',
+  '/tu-hoc.html': 'Tự học',
+  '/kham-pha': 'Khám phá',
+  '/kham-pha.html': 'Khám phá',
+};
 
 function hasOwn(obj, key) {
   return Boolean(obj) && Object.prototype.hasOwnProperty.call(obj, key);
@@ -452,6 +473,547 @@ async function ensureClaimTokensTable(env) {
     'CREATE TABLE IF NOT EXISTS social_claim_tokens (token TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL)'
   ).run();
   claimTableReady = true;
+}
+
+async function ensureSiteVisitsTable(env) {
+  if (siteVisitsTableReady) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS site_visits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        visited_at INTEGER NOT NULL,
+        day_key TEXT NOT NULL,
+        visitor_hash TEXT NOT NULL,
+        event_type TEXT NOT NULL DEFAULT 'pageview',
+        path TEXT NOT NULL,
+        page_title TEXT DEFAULT '',
+        item_id TEXT DEFAULT '',
+        item_title TEXT DEFAULT '',
+        referrer TEXT DEFAULT '',
+        device_type TEXT DEFAULT 'desktop',
+        browser TEXT DEFAULT '',
+        country TEXT DEFAULT '',
+        city TEXT DEFAULT '',
+        user_role TEXT DEFAULT 'guest',
+        user_name TEXT DEFAULT '',
+        user_class TEXT DEFAULT ''
+      )`
+    ),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_site_visits_time ON site_visits(visited_at DESC)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_site_visits_day ON site_visits(day_key)'),
+  ]);
+  siteVisitsTableReady = true;
+}
+
+function isAllowedAnalyticsOrigin(origin, reqUrl) {
+  if (!origin) return true;
+  if (isAllowedApiOrigin(origin, reqUrl)) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol === 'https:' &&
+      (host === 'msmaihuynhenglish.com' || host.endsWith('.msmaihuynhenglish.com'))
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+async function readAnalyticsJsonObject(request) {
+  try {
+    const rawText = await request.text();
+    if (rawText.length > ANALYTICS_MAX_BODY_CHARS) {
+      return { ok: false, tooLarge: true, payload: null };
+    }
+    const trimmed = rawText.trim();
+    if (!trimmed) return { ok: true, tooLarge: false, payload: {} };
+    const parsed = JSON.parse(trimmed);
+    if (!isPlainObject(parsed)) return { ok: false, tooLarge: false, payload: null };
+    return { ok: true, tooLarge: false, payload: parsed };
+  } catch {
+    return { ok: false, tooLarge: false, payload: null };
+  }
+}
+
+function getVnDayKey(ms = Date.now()) {
+  const vn = new Date(Number(ms) + 7 * 3600 * 1000);
+  const yyyy = vn.getUTCFullYear();
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(vn.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function buildVnDayRange(rangeKey, nowMs = Date.now()) {
+  const daysCount = rangeKey === 'today' ? 1 : rangeKey === '30d' ? 30 : 7;
+  const vnNow = new Date(Number(nowMs) + 7 * 3600 * 1000);
+  const baseUtcMidnight = Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth(), vnNow.getUTCDate());
+  const out = [];
+  for (let i = daysCount - 1; i >= 0; i -= 1) {
+    const d = new Date(baseUtcMidnight - i * 86400 * 1000);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    out.push({ day: `${yyyy}-${mm}-${dd}`, label: `${dd}/${mm}` });
+  }
+  return out;
+}
+
+function normalizeAnalyticsPath(rawPath) {
+  let s = String(rawPath || '/').trim();
+  if (!s) return '/';
+  if (/^https?:\/\//i.test(s)) {
+    try {
+      s = new URL(s).pathname || '/';
+    } catch {
+      s = '/';
+    }
+  }
+  s = s.split(/[?#]/)[0].trim();
+  if (!s) return '/';
+  if (!s.startsWith('/')) s = `/${s}`;
+  s = s.replace(/\/{2,}/g, '/');
+  const lower = s.toLowerCase();
+  if (lower === '/index.html' || lower === '/index') return '/';
+  if (lower === '/lop-hoc' || lower === '/lop-hoc/index.html') return '/lop-hoc/';
+  if (s.length > 1 && s !== '/lop-hoc/' && s.endsWith('/')) {
+    s = s.slice(0, -1);
+  }
+  return s.slice(0, 200) || '/';
+}
+
+function getAnalyticsPageLabel(path) {
+  const norm = normalizeAnalyticsPath(path);
+  return ANALYTICS_PAGE_LABELS[norm] || ANALYTICS_PAGE_LABELS[norm.toLowerCase()] || norm;
+}
+
+function detectAnalyticsDevice(ua) {
+  const s = String(ua || '');
+  if (!s) return 'desktop';
+  if (/ipad|tablet|playbook|silk|(android(?!.*mobi))/i.test(s)) return 'tablet';
+  if (/mobile|iphone|ipod|android.*mobi|windows phone|blackberry|opera mini|iemobile/i.test(s)) {
+    return 'mobile';
+  }
+  return 'desktop';
+}
+
+function detectAnalyticsBrowser(ua) {
+  const s = String(ua || '');
+  if (!s) return 'Khác';
+  if (/zalo/i.test(s)) return 'Zalo';
+  if (/coc_coc_browser|coccoc/i.test(s)) return 'Cốc Cốc';
+  if (/edg\/|edga\/|edgios\/|edge\//i.test(s)) return 'Edge';
+  if (/firefox\/|fxios\//i.test(s)) return 'Firefox';
+  if (/chrome\/|crios\//i.test(s) && !/opr\/|opera/i.test(s)) return 'Chrome';
+  if (/safari\//i.test(s) && !/chrome\/|crios\/|edg\/|opr\/|opera/i.test(s)) return 'Safari';
+  return 'Khác';
+}
+
+function normalizeAnalyticsReferrer(rawRef, reqUrl) {
+  const clean = String(rawRef || '').trim();
+  if (!clean) return 'Trực tiếp';
+  let host = '';
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'Trực tiếp';
+    host = parsed.hostname.toLowerCase();
+  } catch {
+    return 'Trực tiếp';
+  }
+  if (!host) return 'Trực tiếp';
+  const reqHost = reqUrl?.hostname ? reqUrl.hostname.toLowerCase() : '';
+  if (
+    host === reqHost ||
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === 'msmaihuynhenglish.com' ||
+    host.endsWith('.msmaihuynhenglish.com') ||
+    host === 'ms-mai-english.pages.dev' ||
+    host.endsWith('.ms-mai-english.pages.dev')
+  ) {
+    return 'Trực tiếp';
+  }
+  if (host === 'zalo.me' || host.endsWith('.zalo.me') || host === 'zalo.vn' || host.endsWith('.zalo.vn') || host.includes('zalo')) {
+    return 'Zalo';
+  }
+  if (
+    host === 'facebook.com' ||
+    host.endsWith('.facebook.com') ||
+    host === 'fb.com' ||
+    host.endsWith('.fb.com') ||
+    host === 'fb.me' ||
+    host === 'messenger.com' ||
+    host.endsWith('.messenger.com')
+  ) {
+    return 'Facebook';
+  }
+  if (/(^|\.)google\.[a-z.]+$/i.test(host)) {
+    return 'Google';
+  }
+  if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be') {
+    return 'YouTube';
+  }
+  if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
+    return 'TikTok';
+  }
+  return host.replace(/^www\./, '').slice(0, 80) || 'Trực tiếp';
+}
+
+async function handleAnalyticsTrack(env, request, reqUrl, res) {
+  const origin = request.headers.get('Origin') || '';
+  if (origin && !isAllowedAnalyticsOrigin(origin, reqUrl)) {
+    return res.json(403, { ok: false, error: 'Forbidden origin' });
+  }
+
+  const ua = String(request.headers.get('User-Agent') || '').slice(0, 512);
+  if (ua && ANALYTICS_BOT_UA_RE.test(ua)) {
+    return res.json(200, { ok: true });
+  }
+
+  const parsed = await readAnalyticsJsonObject(request);
+  if (parsed.tooLarge) {
+    return res.json(413, { ok: false, error: 'Payload too large' });
+  }
+  if (!parsed.ok) {
+    return res.json(400, { ok: false, error: 'Invalid JSON payload' });
+  }
+  const payload = parsed.payload;
+
+  const eventType = payload.eventType === 'item_open' ? 'item_open' : 'pageview';
+  const path = normalizeAnalyticsPath(payload.path);
+  const pageTitle = String(payload.pageTitle || '').trim().slice(0, 200);
+  const itemId = String(payload.itemId || '').trim().slice(0, 120);
+  const itemTitle = String(payload.itemTitle || '').trim().slice(0, 200);
+  const referrer = normalizeAnalyticsReferrer(payload.referrer, reqUrl);
+
+  const now = Date.now();
+  const dayKey = getVnDayKey(now);
+  const forwardedFor = String(request.headers.get('X-Forwarded-For') || '')
+    .split(',')[0]
+    .trim();
+  const ip = String(request.headers.get('CF-Connecting-IP') || forwardedFor || 'unknown').trim();
+  const hashBytes = await sha256Bytes(`${ip}|${ua}|${dayKey}|msmai-v1`);
+  const visitorHash = bytesToHex(hashBytes).slice(0, 16);
+
+  const deviceType = detectAnalyticsDevice(ua);
+  const browser = detectAnalyticsBrowser(ua);
+  const country = String(request.cf?.country || '').trim().slice(0, 16);
+  const city = String(request.cf?.city || '').trim().slice(0, 80);
+
+  let userRole = 'guest';
+  let userName = '';
+  let userClass = '';
+  try {
+    const sessObj = await getSession(env, request);
+    if (sessObj && isPlainObject(sessObj.user)) {
+      userRole = sessObj.user.role === 'teacher' ? 'teacher' : 'student';
+      userName = String(sessObj.user.name || '').trim().slice(0, 120);
+      userClass = String(sessObj.user.className || '').trim().slice(0, 80);
+    }
+  } catch {}
+
+  try {
+    await ensureSiteVisitsTable(env);
+  } catch {
+    siteVisitsTableReady = false;
+    return res.json(500, { ok: false, error: 'Analytics storage unavailable' });
+  }
+
+  try {
+    const dupRow = await env.DB.prepare(
+      `SELECT id FROM site_visits
+       WHERE visitor_hash = ? AND event_type = ? AND path = ? AND item_id = ? AND visited_at > ?
+       LIMIT 1`
+    )
+      .bind(visitorHash, eventType, path, itemId, now - ANALYTICS_DEDUPE_MS)
+      .first();
+    if (dupRow && dupRow.id) {
+      return res.json(200, { ok: true });
+    }
+
+    await env.DB.prepare(
+      `INSERT INTO site_visits (
+        visited_at, day_key, visitor_hash, event_type, path, page_title,
+        item_id, item_title, referrer, device_type, browser, country, city,
+        user_role, user_name, user_class
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        now,
+        dayKey,
+        visitorHash,
+        eventType,
+        path,
+        pageTitle,
+        itemId,
+        itemTitle,
+        referrer,
+        deviceType,
+        browser,
+        country,
+        city,
+        userRole,
+        userName,
+        userClass
+      )
+      .run();
+
+    if (Math.random() < 0.02) {
+      try {
+        await env.DB.prepare('DELETE FROM site_visits WHERE visited_at < ?')
+          .bind(now - ANALYTICS_RETENTION_MS)
+          .run();
+      } catch {}
+    }
+
+    return res.json(200, { ok: true });
+  } catch {
+    return res.json(500, { ok: false, error: 'Failed to record visit' });
+  }
+}
+
+async function handleAnalyticsSummary(env, request, reqUrl, res) {
+  const sessObj = await getSession(env, request);
+  if (!sessObj) {
+    return res.json(401, { ok: false, error: 'Unauthorized' });
+  }
+  if (sessObj.user.role !== 'teacher') {
+    return res.json(403, { ok: false, error: 'Forbidden' });
+  }
+
+  const rawRange = String(reqUrl.searchParams.get('range') || '7d').trim().toLowerCase();
+  const range = rawRange === 'today' || rawRange === '30d' ? rawRange : '7d';
+  const includeTeacher = reqUrl.searchParams.get('includeTeacher') === '1';
+
+  try {
+    await ensureSiteVisitsTable(env);
+  } catch {
+    siteVisitsTableReady = false;
+    return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+  }
+
+  const now = Date.now();
+  const dayRange = buildVnDayRange(range, now);
+  const startDayKey = dayRange[0].day;
+  const todayKey = dayRange[dayRange.length - 1].day;
+  const onlineSince = now - ANALYTICS_ONLINE_WINDOW_MS;
+
+  const teacherClause = includeTeacher ? '' : " AND user_role != 'teacher'";
+  const teacherWhere = includeTeacher ? '' : " WHERE user_role != 'teacher'";
+
+  try {
+    const batchResults = await env.DB.batch([
+      // 0: onlineNow
+      env.DB.prepare(
+        `SELECT COUNT(DISTINCT visitor_hash) AS cnt FROM site_visits WHERE visited_at >= ?${teacherClause}`
+      ).bind(onlineSince),
+      // 1: today summary
+      env.DB.prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS views,
+          COUNT(DISTINCT visitor_hash) AS uniq
+        FROM site_visits WHERE day_key = ?${teacherClause}`
+      ).bind(todayKey),
+      // 2: range summary
+      env.DB.prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS range_views,
+          COUNT(DISTINCT visitor_hash) AS range_uniq,
+          COALESCE(SUM(CASE WHEN event_type = 'pageview' AND user_role = 'student' THEN 1 ELSE 0 END), 0) AS student_views,
+          COALESCE(SUM(CASE WHEN event_type = 'pageview' AND user_role = 'guest' THEN 1 ELSE 0 END), 0) AS guest_views,
+          COALESCE(SUM(CASE WHEN event_type = 'item_open' THEN 1 ELSE 0 END), 0) AS item_opens
+        FROM site_visits WHERE day_key >= ?${teacherClause}`
+      ).bind(startDayKey),
+      // 3: all-time total summary
+      env.DB.prepare(
+        `SELECT
+          COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS total_views,
+          COUNT(DISTINCT visitor_hash) AS total_uniq
+        FROM site_visits${teacherWhere}`
+      ),
+      // 4: dailySeries
+      env.DB.prepare(
+        `SELECT
+          day_key,
+          COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS views,
+          COUNT(DISTINCT visitor_hash) AS uniq
+        FROM site_visits
+        WHERE day_key >= ?${teacherClause}
+        GROUP BY day_key
+        ORDER BY day_key ASC`
+      ).bind(startDayKey),
+      // 5: topPages
+      env.DB.prepare(
+        `SELECT path, COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS uniq
+        FROM site_visits
+        WHERE day_key >= ? AND event_type = 'pageview'${teacherClause}
+        GROUP BY path
+        ORDER BY views DESC, uniq DESC, path ASC
+        LIMIT 10`
+      ).bind(startDayKey),
+      // 6: topItems
+      env.DB.prepare(
+        `SELECT
+          CASE WHEN item_id != '' THEN item_id ELSE item_title END AS item_key,
+          MAX(item_title) AS title,
+          COUNT(*) AS opens,
+          COUNT(DISTINCT visitor_hash) AS uniq
+        FROM site_visits
+        WHERE day_key >= ? AND event_type = 'item_open' AND (item_id != '' OR item_title != '')${teacherClause}
+        GROUP BY item_key
+        ORDER BY opens DESC, uniq DESC
+        LIMIT 10`
+      ).bind(startDayKey),
+      // 7: devices
+      env.DB.prepare(
+        `SELECT device_type, COUNT(*) AS views
+        FROM site_visits
+        WHERE day_key >= ? AND event_type = 'pageview'${teacherClause}
+        GROUP BY device_type`
+      ).bind(startDayKey),
+      // 8: referrers
+      env.DB.prepare(
+        `SELECT
+          CASE WHEN referrer = '' THEN 'Trực tiếp' ELSE referrer END AS source,
+          COUNT(*) AS views
+        FROM site_visits
+        WHERE day_key >= ? AND event_type = 'pageview'${teacherClause}
+        GROUP BY source
+        ORDER BY views DESC, source ASC
+        LIMIT 8`
+      ).bind(startDayKey),
+      // 9: locations
+      env.DB.prepare(
+        `SELECT city, country, COUNT(*) AS views
+        FROM site_visits
+        WHERE day_key >= ? AND event_type = 'pageview' AND (city != '' OR country != '')${teacherClause}
+        GROUP BY city, country
+        ORDER BY views DESC
+        LIMIT 8`
+      ).bind(startDayKey),
+      // 10: recentVisits
+      env.DB.prepare(
+        `SELECT
+          visited_at, day_key, event_type, path, page_title, item_id, item_title,
+          device_type, browser, referrer, country, city, user_role, user_name, user_class
+        FROM site_visits
+        WHERE day_key >= ?${teacherClause}
+        ORDER BY visited_at DESC, id DESC
+        LIMIT 50`
+      ).bind(startDayKey),
+    ]);
+
+    const onlineRow = batchResults[0]?.results?.[0] || {};
+    const todayRow = batchResults[1]?.results?.[0] || {};
+    const rangeRow = batchResults[2]?.results?.[0] || {};
+    const totalRow = batchResults[3]?.results?.[0] || {};
+
+    const dailyMap = new Map();
+    for (const r of batchResults[4]?.results || []) {
+      dailyMap.set(String(r.day_key || ''), {
+        views: Number(r.views || 0),
+        unique: Number(r.uniq || 0),
+      });
+    }
+    const dailySeries = dayRange.map((d) => {
+      const hit = dailyMap.get(d.day);
+      return {
+        day: d.day,
+        label: d.label,
+        views: hit ? hit.views : 0,
+        unique: hit ? hit.unique : 0,
+      };
+    });
+
+    const topPages = (batchResults[5]?.results || []).map((r) => {
+      const p = String(r.path || '/');
+      return {
+        path: p,
+        label: getAnalyticsPageLabel(p),
+        views: Number(r.views || 0),
+        unique: Number(r.uniq || 0),
+      };
+    });
+
+    const topItems = (batchResults[6]?.results || []).map((r) => {
+      const itemId = String(r.item_key || '');
+      const title = String(r.title || '').trim() || itemId;
+      return {
+        itemId,
+        title,
+        opens: Number(r.opens || 0),
+        unique: Number(r.uniq || 0),
+      };
+    });
+
+    const devices = { mobile: 0, desktop: 0, tablet: 0 };
+    for (const r of batchResults[7]?.results || []) {
+      const dt = String(r.device_type || 'desktop').toLowerCase();
+      const cnt = Number(r.views || 0);
+      if (dt === 'mobile') devices.mobile += cnt;
+      else if (dt === 'tablet') devices.tablet += cnt;
+      else devices.desktop += cnt;
+    }
+
+    const referrers = (batchResults[8]?.results || []).map((r) => ({
+      source: String(r.source || 'Trực tiếp'),
+      views: Number(r.views || 0),
+    }));
+
+    const locations = (batchResults[9]?.results || []).map((r) => {
+      const city = String(r.city || '').trim();
+      const country = String(r.country || '').trim();
+      const label = city && country ? `${city}, ${country}` : city || country;
+      return { label, views: Number(r.views || 0) };
+    });
+
+    const recentVisits = (batchResults[10]?.results || []).map((r) => ({
+      visitedAt: Number(r.visited_at || 0),
+      dayKey: String(r.day_key || ''),
+      eventType: String(r.event_type || 'pageview'),
+      path: String(r.path || '/'),
+      pageTitle: String(r.page_title || ''),
+      itemId: String(r.item_id || ''),
+      itemTitle: String(r.item_title || ''),
+      deviceType: String(r.device_type || 'desktop'),
+      browser: String(r.browser || ''),
+      referrer: String(r.referrer || 'Trực tiếp') || 'Trực tiếp',
+      country: String(r.country || ''),
+      city: String(r.city || ''),
+      userRole: String(r.user_role || 'guest'),
+      userName: String(r.user_name || ''),
+      userClass: String(r.user_class || ''),
+    }));
+
+    return res.json(200, {
+      ok: true,
+      range,
+      includeTeacher,
+      generatedAt: now,
+      summary: {
+        onlineNow: Number(onlineRow.cnt || 0),
+        todayViews: Number(todayRow.views || 0),
+        todayUnique: Number(todayRow.uniq || 0),
+        rangeViews: Number(rangeRow.range_views || 0),
+        rangeUnique: Number(rangeRow.range_uniq || 0),
+        totalViews: Number(totalRow.total_views || 0),
+        totalUnique: Number(totalRow.total_uniq || 0),
+        studentViews: Number(rangeRow.student_views || 0),
+        guestViews: Number(rangeRow.guest_views || 0),
+        itemOpens: Number(rangeRow.item_opens || 0),
+      },
+      dailySeries,
+      topPages,
+      topItems,
+      devices,
+      referrers,
+      locations,
+      recentVisits,
+    });
+  } catch {
+    return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+  }
 }
 
 async function createClaimToken(env, profileData, ttlMs = CLAIM_TOKEN_TTL_MS) {
@@ -2554,6 +3116,10 @@ export async function onRequest(context) {
     }
   }
 
+  if (method === 'GET' && path === '/api/analytics/summary') {
+    return handleAnalyticsSummary(env, request, url, res);
+  }
+
   if (method === 'GET' && path === '/api/public/html-library') {
     try {
       const db = await loadDb(env);
@@ -2644,6 +3210,10 @@ export async function onRequest(context) {
       await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
     }
     return res.json(200, { ok: true });
+  }
+
+  if (path === '/api/analytics/track') {
+    return handleAnalyticsTrack(env, request, url, res);
   }
 
   if (path === '/api/social/auth') {

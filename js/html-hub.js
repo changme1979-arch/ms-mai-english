@@ -320,7 +320,7 @@
             <div class="hd-html-actions">
               ${renderHandCutButton(actionLabel, btnVariant, `data-open-html="${escapeHtml(item.id)}"`)}
               <div class="hd-html-secondary-links">
-                <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener">Mở tab mới</a>
+                <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener" data-open-html-newtab="${escapeHtml(item.id)}">Mở tab mới</a>
               </div>
             </div>
           </div>
@@ -447,6 +447,9 @@
     function openViewer(item, triggerEl) {
       const safeFile = normalizeSafeFileUrl(item && item.file);
       if (!item || !safeFile) return;
+      if (typeof window.MS_MAI_TRACK_ITEM === 'function') {
+        window.MS_MAI_TRACK_ITEM(item.id, item.title);
+      }
       if (closeTimer) {
         window.clearTimeout(closeTimer);
         closeTimer = null;
@@ -659,6 +662,16 @@
           if (searchInput) searchInput.value = '';
           syncFilterButtonsState();
           renderGrid(true);
+          return;
+        }
+
+        const newTabLink = event.target.closest('[data-open-html-newtab]');
+        if (newTabLink) {
+          const targetId = newTabLink.dataset.openHtmlNewtab;
+          const item = htmlLibraryItems.find((it) => it.id === targetId);
+          if (item && typeof window.MS_MAI_TRACK_ITEM === 'function') {
+            window.MS_MAI_TRACK_ITEM(item.id, item.title);
+          }
           return;
         }
 

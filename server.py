@@ -8,10 +8,12 @@ import math
 import mimetypes
 import os
 import posixpath
+import random
 import re
 import secrets
 import shutil
 import socket
+import sqlite3
 import ssl
 import tempfile
 import threading
@@ -19,10 +21,11 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -33,8 +36,33 @@ APPS_UPLOADS_DIR = os.path.join(UPLOADS_DIR, "apps")
 PORT = int(os.environ.get("PORT", "8080"))
 
 DB_LOCK = threading.RLock()
+VISITS_LOCK = threading.RLock()
+_VISITS_DB_READY_PATHS = set()
 SESSIONS = {}
 SOCIAL_CLAIM_TOKENS = {}
+
+ANALYTICS_BOT_UA_RE = re.compile(
+    r"googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|semrush|ahrefs|mj12bot|bytespider|gptbot|claudebot|curl/|wget/|python-requests",
+    re.IGNORECASE,
+)
+ANALYTICS_DEDUPE_MS = 15 * 1000
+ANALYTICS_ONLINE_WINDOW_MS = 5 * 60 * 1000
+ANALYTICS_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+ANALYTICS_MAX_BODY_BYTES = 16384
+ANALYTICS_VN_TZ = timezone(timedelta(hours=7))
+ANALYTICS_PAGE_LABELS = {
+    "/": "Trang chủ",
+    "/tai-lieu": "Kho Tài liệu & Trò chơi",
+    "/tai-lieu.html": "Kho Tài liệu & Trò chơi",
+    "/lop-hoc": "Cổng lớp học",
+    "/lop-hoc/": "Cổng lớp học",
+    "/khoa-hoc": "Khóa học",
+    "/khoa-hoc.html": "Khóa học",
+    "/tu-hoc": "Tự học",
+    "/tu-hoc.html": "Tự học",
+    "/kham-pha": "Khám phá",
+    "/kham-pha.html": "Khám phá",
+}
 
 SESSION_TTL_SEC = 14 * 24 * 60 * 60  # 14 days
 CLAIM_TOKEN_TTL_SEC = 15 * 60  # 15 minutes
@@ -2691,6 +2719,535 @@ def is_allowed_api_origin(origin: str, host_header: str = "") -> bool:
     return False
 
 
+def is_allowed_analytics_origin(origin: str, host_header: str = "") -> bool:
+    if not origin:
+        return True
+    if is_allowed_api_origin(origin, host_header):
+        return True
+    try:
+        parsed = urlparse(origin)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme == "https" and (
+            host == "msmaihuynhenglish.com" or host.endswith(".msmaihuynhenglish.com")
+        ):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def get_visits_db_path() -> str:
+    return str(Path(DB_FILE).with_suffix(".visits.sqlite"))
+
+
+def open_visits_db() -> sqlite3.Connection:
+    db_path = get_visits_db_path()
+    parent = os.path.dirname(db_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(db_path, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    if db_path not in _VISITS_DB_READY_PATHS:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS site_visits (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              visited_at INTEGER NOT NULL,
+              day_key TEXT NOT NULL,
+              visitor_hash TEXT NOT NULL,
+              event_type TEXT NOT NULL DEFAULT 'pageview',
+              path TEXT NOT NULL,
+              page_title TEXT DEFAULT '',
+              item_id TEXT DEFAULT '',
+              item_title TEXT DEFAULT '',
+              referrer TEXT DEFAULT '',
+              device_type TEXT DEFAULT 'desktop',
+              browser TEXT DEFAULT '',
+              country TEXT DEFAULT '',
+              city TEXT DEFAULT '',
+              user_role TEXT DEFAULT 'guest',
+              user_name TEXT DEFAULT '',
+              user_class TEXT DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_site_visits_time ON site_visits(visited_at DESC)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_site_visits_day ON site_visits(day_key)"
+        )
+        conn.commit()
+        _VISITS_DB_READY_PATHS.add(db_path)
+    return conn
+
+
+def get_vn_day_key(ts_ms: int | float | None = None) -> str:
+    ms = time.time() * 1000.0 if ts_ms is None else float(ts_ms)
+    dt = datetime.fromtimestamp(ms / 1000.0, tz=ANALYTICS_VN_TZ)
+    return dt.strftime("%Y-%m-%d")
+
+
+def build_vn_day_range(range_key: str, now_ms: int | float | None = None) -> list[dict]:
+    days_count = 1 if range_key == "today" else (30 if range_key == "30d" else 7)
+    ms = time.time() * 1000.0 if now_ms is None else float(now_ms)
+    today_date = datetime.fromtimestamp(ms / 1000.0, tz=ANALYTICS_VN_TZ).date()
+    out = []
+    for i in range(days_count - 1, -1, -1):
+        d = today_date - timedelta(days=i)
+        out.append({"day": d.strftime("%Y-%m-%d"), "label": d.strftime("%d/%m")})
+    return out
+
+
+def normalize_analytics_path(raw_path) -> str:
+    s = str(raw_path or "/").strip()
+    if not s:
+        return "/"
+    if re.match(r"^https?://", s, re.IGNORECASE):
+        try:
+            s = urlparse(s).path or "/"
+        except Exception:
+            s = "/"
+    s = re.split(r"[?#]", s, maxsplit=1)[0].strip()
+    if not s:
+        return "/"
+    if not s.startswith("/"):
+        s = "/" + s
+    s = re.sub(r"/{2,}", "/", s)
+    lower = s.lower()
+    if lower in ("/index.html", "/index"):
+        return "/"
+    if lower in ("/lop-hoc", "/lop-hoc/index.html"):
+        return "/lop-hoc/"
+    if len(s) > 1 and s != "/lop-hoc/" and s.endswith("/"):
+        s = s[:-1]
+    return s[:200] or "/"
+
+
+def get_analytics_page_label(path: str) -> str:
+    norm = normalize_analytics_path(path)
+    return ANALYTICS_PAGE_LABELS.get(norm) or ANALYTICS_PAGE_LABELS.get(norm.lower()) or norm
+
+
+def detect_analytics_device(ua: str) -> str:
+    s = str(ua or "")
+    if not s:
+        return "desktop"
+    if re.search(r"ipad|tablet|playbook|silk|(android(?!.*mobi))", s, re.IGNORECASE):
+        return "tablet"
+    if re.search(
+        r"mobile|iphone|ipod|android.*mobi|windows phone|blackberry|opera mini|iemobile",
+        s,
+        re.IGNORECASE,
+    ):
+        return "mobile"
+    return "desktop"
+
+
+def detect_analytics_browser(ua: str) -> str:
+    s = str(ua or "")
+    if not s:
+        return "Khác"
+    if re.search(r"zalo", s, re.IGNORECASE):
+        return "Zalo"
+    if re.search(r"coc_coc_browser|coccoc", s, re.IGNORECASE):
+        return "Cốc Cốc"
+    if re.search(r"edg/|edga/|edgios/|edge/", s, re.IGNORECASE):
+        return "Edge"
+    if re.search(r"firefox/|fxios/", s, re.IGNORECASE):
+        return "Firefox"
+    if re.search(r"chrome/|crios/", s, re.IGNORECASE) and not re.search(r"opr/|opera", s, re.IGNORECASE):
+        return "Chrome"
+    if re.search(r"safari/", s, re.IGNORECASE) and not re.search(
+        r"chrome/|crios/|edg/|opr/|opera", s, re.IGNORECASE
+    ):
+        return "Safari"
+    return "Khác"
+
+
+def normalize_analytics_referrer(raw_ref, host_header: str = "") -> str:
+    clean = str(raw_ref or "").strip()
+    if not clean:
+        return "Trực tiếp"
+    try:
+        parsed = urlparse(clean)
+        if parsed.scheme not in ("http", "https"):
+            return "Trực tiếp"
+        host = (parsed.hostname or "").lower()
+    except Exception:
+        return "Trực tiếp"
+    if not host:
+        return "Trực tiếp"
+    req_host = host_header.split(":")[0].strip().lower() if host_header else ""
+    if (
+        host == req_host
+        or host in ("localhost", "127.0.0.1", "msmaihuynhenglish.com", "ms-mai-english.pages.dev")
+        or host.endswith(".msmaihuynhenglish.com")
+        or host.endswith(".ms-mai-english.pages.dev")
+    ):
+        return "Trực tiếp"
+    if host in ("zalo.me", "zalo.vn") or host.endswith(".zalo.me") or host.endswith(".zalo.vn") or "zalo" in host:
+        return "Zalo"
+    if (
+        host in ("facebook.com", "fb.com", "fb.me", "messenger.com")
+        or host.endswith(".facebook.com")
+        or host.endswith(".fb.com")
+        or host.endswith(".messenger.com")
+    ):
+        return "Facebook"
+    if re.search(r"(^|\.)google\.[a-z.]+$", host, re.IGNORECASE):
+        return "Google"
+    if host in ("youtube.com", "youtu.be") or host.endswith(".youtube.com"):
+        return "YouTube"
+    if host == "tiktok.com" or host.endswith(".tiktok.com"):
+        return "TikTok"
+    if host.startswith("www."):
+        host = host[4:]
+    return host[:80] or "Trực tiếp"
+
+
+def record_analytics_visit(
+    payload: dict,
+    headers,
+    client_ip: str = "127.0.0.1",
+):
+    ua = str(headers.get("User-Agent") or "")[:512]
+    if ua and ANALYTICS_BOT_UA_RE.search(ua):
+        return
+
+    event_type = "item_open" if payload.get("eventType") == "item_open" else "pageview"
+    path = normalize_analytics_path(payload.get("path"))
+    page_title = str(payload.get("pageTitle") or "").strip()[:200]
+    item_id = str(payload.get("itemId") or "").strip()[:120]
+    item_title = str(payload.get("itemTitle") or "").strip()[:200]
+    host_header = str(headers.get("Host") or "")
+    referrer = normalize_analytics_referrer(payload.get("referrer"), host_header)
+
+    now = int(time.time() * 1000)
+    day_key = get_vn_day_key(now)
+    forwarded_for = str(headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    ip = str(headers.get("CF-Connecting-IP") or forwarded_for or client_ip or "127.0.0.1").strip()
+    visitor_hash = hashlib.sha256(f"{ip}|{ua}|{day_key}|msmai-v1".encode("utf-8")).hexdigest()[:16]
+
+    device_type = detect_analytics_device(ua)
+    browser = detect_analytics_browser(ua)
+    country = str(headers.get("CF-IPCountry") or headers.get("X-Analytics-Country") or "").strip()[:16]
+    city = str(headers.get("X-Analytics-City") or "").strip()[:80]
+
+    user_role = "guest"
+    user_name = ""
+    user_class = ""
+    try:
+        sess = get_session_from_headers(headers)
+        if isinstance(sess, dict):
+            user_role = "teacher" if sess.get("role") == "teacher" else "student"
+            user_name = str(sess.get("name") or "").strip()[:120]
+            user_class = str(sess.get("className") or "").strip()[:80]
+    except Exception:
+        pass
+
+    with VISITS_LOCK:
+        conn = open_visits_db()
+        try:
+            dup = conn.execute(
+                """
+                SELECT id FROM site_visits
+                WHERE visitor_hash = ? AND event_type = ? AND path = ? AND item_id = ? AND visited_at > ?
+                LIMIT 1
+                """,
+                (visitor_hash, event_type, path, item_id, now - ANALYTICS_DEDUPE_MS),
+            ).fetchone()
+            if dup is not None:
+                return
+
+            conn.execute(
+                """
+                INSERT INTO site_visits (
+                  visited_at, day_key, visitor_hash, event_type, path, page_title,
+                  item_id, item_title, referrer, device_type, browser, country, city,
+                  user_role, user_name, user_class
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now,
+                    day_key,
+                    visitor_hash,
+                    event_type,
+                    path,
+                    page_title,
+                    item_id,
+                    item_title,
+                    referrer,
+                    device_type,
+                    browser,
+                    country,
+                    city,
+                    user_role,
+                    user_name,
+                    user_class,
+                ),
+            )
+            if random.random() < 0.02:
+                try:
+                    conn.execute(
+                        "DELETE FROM site_visits WHERE visited_at < ?",
+                        (now - ANALYTICS_RETENTION_MS,),
+                    )
+                except Exception:
+                    pass
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def query_analytics_summary(range_key: str, include_teacher: bool) -> dict:
+    now = int(time.time() * 1000)
+    day_range = build_vn_day_range(range_key, now)
+    start_day_key = day_range[0]["day"]
+    today_key = day_range[-1]["day"]
+    online_since = now - ANALYTICS_ONLINE_WINDOW_MS
+
+    teacher_clause = "" if include_teacher else " AND user_role != 'teacher'"
+    teacher_where = "" if include_teacher else " WHERE user_role != 'teacher'"
+
+    with VISITS_LOCK:
+        conn = open_visits_db()
+        try:
+            online_row = conn.execute(
+                f"SELECT COUNT(DISTINCT visitor_hash) AS cnt FROM site_visits WHERE visited_at >= ?{teacher_clause}",
+                (online_since,),
+            ).fetchone()
+
+            today_row = conn.execute(
+                f"""
+                SELECT
+                  COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS views,
+                  COUNT(DISTINCT visitor_hash) AS uniq
+                FROM site_visits WHERE day_key = ?{teacher_clause}
+                """,
+                (today_key,),
+            ).fetchone()
+
+            range_row = conn.execute(
+                f"""
+                SELECT
+                  COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS range_views,
+                  COUNT(DISTINCT visitor_hash) AS range_uniq,
+                  COALESCE(SUM(CASE WHEN event_type = 'pageview' AND user_role = 'student' THEN 1 ELSE 0 END), 0) AS student_views,
+                  COALESCE(SUM(CASE WHEN event_type = 'pageview' AND user_role = 'guest' THEN 1 ELSE 0 END), 0) AS guest_views,
+                  COALESCE(SUM(CASE WHEN event_type = 'item_open' THEN 1 ELSE 0 END), 0) AS item_opens
+                FROM site_visits WHERE day_key >= ?{teacher_clause}
+                """,
+                (start_day_key,),
+            ).fetchone()
+
+            total_row = conn.execute(
+                f"""
+                SELECT
+                  COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS total_views,
+                  COUNT(DISTINCT visitor_hash) AS total_uniq
+                FROM site_visits{teacher_where}
+                """
+            ).fetchone()
+
+            daily_rows = conn.execute(
+                f"""
+                SELECT
+                  day_key,
+                  COALESCE(SUM(CASE WHEN event_type = 'pageview' THEN 1 ELSE 0 END), 0) AS views,
+                  COUNT(DISTINCT visitor_hash) AS uniq
+                FROM site_visits
+                WHERE day_key >= ?{teacher_clause}
+                GROUP BY day_key
+                ORDER BY day_key ASC
+                """,
+                (start_day_key,),
+            ).fetchall()
+
+            top_page_rows = conn.execute(
+                f"""
+                SELECT path, COUNT(*) AS views, COUNT(DISTINCT visitor_hash) AS uniq
+                FROM site_visits
+                WHERE day_key >= ? AND event_type = 'pageview'{teacher_clause}
+                GROUP BY path
+                ORDER BY views DESC, uniq DESC, path ASC
+                LIMIT 10
+                """,
+                (start_day_key,),
+            ).fetchall()
+
+            top_item_rows = conn.execute(
+                f"""
+                SELECT
+                  CASE WHEN item_id != '' THEN item_id ELSE item_title END AS item_key,
+                  MAX(item_title) AS title,
+                  COUNT(*) AS opens,
+                  COUNT(DISTINCT visitor_hash) AS uniq
+                FROM site_visits
+                WHERE day_key >= ? AND event_type = 'item_open' AND (item_id != '' OR item_title != ''){teacher_clause}
+                GROUP BY item_key
+                ORDER BY opens DESC, uniq DESC
+                LIMIT 10
+                """,
+                (start_day_key,),
+            ).fetchall()
+
+            device_rows = conn.execute(
+                f"""
+                SELECT device_type, COUNT(*) AS views
+                FROM site_visits
+                WHERE day_key >= ? AND event_type = 'pageview'{teacher_clause}
+                GROUP BY device_type
+                """,
+                (start_day_key,),
+            ).fetchall()
+
+            referrer_rows = conn.execute(
+                f"""
+                SELECT
+                  CASE WHEN referrer = '' THEN 'Trực tiếp' ELSE referrer END AS source,
+                  COUNT(*) AS views
+                FROM site_visits
+                WHERE day_key >= ? AND event_type = 'pageview'{teacher_clause}
+                GROUP BY source
+                ORDER BY views DESC, source ASC
+                LIMIT 8
+                """,
+                (start_day_key,),
+            ).fetchall()
+
+            location_rows = conn.execute(
+                f"""
+                SELECT city, country, COUNT(*) AS views
+                FROM site_visits
+                WHERE day_key >= ? AND event_type = 'pageview' AND (city != '' OR country != ''){teacher_clause}
+                GROUP BY city, country
+                ORDER BY views DESC
+                LIMIT 8
+                """,
+                (start_day_key,),
+            ).fetchall()
+
+            recent_rows = conn.execute(
+                f"""
+                SELECT
+                  visited_at, day_key, event_type, path, page_title, item_id, item_title,
+                  device_type, browser, referrer, country, city, user_role, user_name, user_class
+                FROM site_visits
+                WHERE day_key >= ?{teacher_clause}
+                ORDER BY visited_at DESC, id DESC
+                LIMIT 50
+                """,
+                (start_day_key,),
+            ).fetchall()
+        finally:
+            conn.close()
+
+    daily_map = {
+        str(r["day_key"] or ""): {"views": int(r["views"] or 0), "unique": int(r["uniq"] or 0)}
+        for r in daily_rows
+    }
+    daily_series = [
+        {
+            "day": d["day"],
+            "label": d["label"],
+            "views": daily_map.get(d["day"], {}).get("views", 0),
+            "unique": daily_map.get(d["day"], {}).get("unique", 0),
+        }
+        for d in day_range
+    ]
+
+    top_pages = [
+        {
+            "path": str(r["path"] or "/"),
+            "label": get_analytics_page_label(str(r["path"] or "/")),
+            "views": int(r["views"] or 0),
+            "unique": int(r["uniq"] or 0),
+        }
+        for r in top_page_rows
+    ]
+
+    top_items = [
+        {
+            "itemId": str(r["item_key"] or ""),
+            "title": str(r["title"] or "").strip() or str(r["item_key"] or ""),
+            "opens": int(r["opens"] or 0),
+            "unique": int(r["uniq"] or 0),
+        }
+        for r in top_item_rows
+    ]
+
+    devices = {"mobile": 0, "desktop": 0, "tablet": 0}
+    for r in device_rows:
+        dt = str(r["device_type"] or "desktop").lower()
+        cnt = int(r["views"] or 0)
+        if dt == "mobile":
+            devices["mobile"] += cnt
+        elif dt == "tablet":
+            devices["tablet"] += cnt
+        else:
+            devices["desktop"] += cnt
+
+    referrers = [
+        {"source": str(r["source"] or "Trực tiếp"), "views": int(r["views"] or 0)}
+        for r in referrer_rows
+    ]
+
+    locations = []
+    for r in location_rows:
+        city = str(r["city"] or "").strip()
+        country = str(r["country"] or "").strip()
+        label = f"{city}, {country}" if (city and country) else (city or country)
+        locations.append({"label": label, "views": int(r["views"] or 0)})
+
+    recent_visits = [
+        {
+            "visitedAt": int(r["visited_at"] or 0),
+            "dayKey": str(r["day_key"] or ""),
+            "eventType": str(r["event_type"] or "pageview"),
+            "path": str(r["path"] or "/"),
+            "pageTitle": str(r["page_title"] or ""),
+            "itemId": str(r["item_id"] or ""),
+            "itemTitle": str(r["item_title"] or ""),
+            "deviceType": str(r["device_type"] or "desktop"),
+            "browser": str(r["browser"] or ""),
+            "referrer": str(r["referrer"] or "Trực tiếp") or "Trực tiếp",
+            "country": str(r["country"] or ""),
+            "city": str(r["city"] or ""),
+            "userRole": str(r["user_role"] or "guest"),
+            "userName": str(r["user_name"] or ""),
+            "userClass": str(r["user_class"] or ""),
+        }
+        for r in recent_rows
+    ]
+
+    return {
+        "ok": True,
+        "range": range_key,
+        "includeTeacher": include_teacher,
+        "generatedAt": now,
+        "summary": {
+            "onlineNow": int(online_row["cnt"] or 0) if online_row else 0,
+            "todayViews": int(today_row["views"] or 0) if today_row else 0,
+            "todayUnique": int(today_row["uniq"] or 0) if today_row else 0,
+            "rangeViews": int(range_row["range_views"] or 0) if range_row else 0,
+            "rangeUnique": int(range_row["range_uniq"] or 0) if range_row else 0,
+            "totalViews": int(total_row["total_views"] or 0) if total_row else 0,
+            "totalUnique": int(total_row["total_uniq"] or 0) if total_row else 0,
+            "studentViews": int(range_row["student_views"] or 0) if range_row else 0,
+            "guestViews": int(range_row["guest_views"] or 0) if range_row else 0,
+            "itemOpens": int(range_row["item_opens"] or 0) if range_row else 0,
+        },
+        "dailySeries": daily_series,
+        "topPages": top_pages,
+        "topItems": top_items,
+        "devices": devices,
+        "referrers": referrers,
+        "locations": locations,
+        "recentVisits": recent_visits,
+    }
+
+
 class MsMaiHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         self._skip_default_headers = False
@@ -3083,6 +3640,21 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
 
+        if parsed.path == "/api/analytics/summary":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+            qs = parse_qs(parsed.query)
+            raw_range = (qs.get("range") or ["7d"])[0].strip().lower()
+            range_key = raw_range if raw_range in ("today", "30d") else "7d"
+            include_teacher = ((qs.get("includeTeacher") or ["0"])[0].strip() == "1")
+            try:
+                return self.send_json(200, query_analytics_summary(range_key, include_teacher))
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
+
         if parsed.path == "/api/public/html-library":
             try:
                 with DB_LOCK:
@@ -3186,6 +3758,23 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                 with DB_LOCK:
                     SESSIONS.pop(token, None)
             return self.send_json(200, {"ok": True})
+
+        if parsed.path == "/api/analytics/track":
+            origin = self.headers.get("Origin") or ""
+            host_header = self.headers.get("Host") or ""
+            if origin and not is_allowed_analytics_origin(origin, host_header):
+                return self.send_json(403, {"ok": False, "error": "Forbidden origin"})
+            if len(raw_body) > ANALYTICS_MAX_BODY_BYTES:
+                return self.send_json(413, {"ok": False, "error": "Payload too large"})
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Invalid JSON payload"})
+            try:
+                client_ip = self.client_address[0] if self.client_address else "127.0.0.1"
+                record_analytics_visit(payload, self.headers, client_ip)
+                return self.send_json(200, {"ok": True})
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Failed to record visit"})
 
         if parsed.path == "/api/social/auth":
             payload, ok = parse_json_dict(raw_body)
