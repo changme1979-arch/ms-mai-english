@@ -204,7 +204,7 @@
         </div>
       `:`
       <div class="vstats-who">
-        <span class="vstats-role-badge vstats-role-guest">Kh\xE1ch v\xE3ng lai</span>
+        <span class="vstats-role-badge vstats-role-guest">Kh\xE1ch</span>
       </div>
     `}function it(s,t){if(String(t?.eventType||"pageview").toLowerCase()==="item_open"){const c=String(t?.itemTitle||t?.itemId||"T\xE0i li\u1EC7u / Tr\xF2 ch\u01A1i").trim();return`
         <div class="vstats-action">

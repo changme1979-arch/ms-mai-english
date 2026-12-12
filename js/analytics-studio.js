@@ -613,7 +613,7 @@
     }
     return `
       <div class="vstats-who">
-        <span class="vstats-role-badge vstats-role-guest">Khách vãng lai</span>
+        <span class="vstats-role-badge vstats-role-guest">Khách</span>
       </div>
     `;
   }
