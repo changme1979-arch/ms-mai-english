@@ -4,7 +4,7 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COURSE_PROGRESS_CACHE_KEY = 'ms_mai_course_progress_v1';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
-  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261212e');
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261213a');
   const ASSET_QS = `?v=${encodeURIComponent(ASSET_VERSION)}`;
 
   if (typeof global.addEventListener === 'function') {
@@ -23,6 +23,7 @@
     `/js/accounts-studio.js${ASSET_QS}`,
     `/js/public-html-studio.js${ASSET_QS}`,
     `/js/analytics-studio.js${ASSET_QS}`,
+    `/js/collections-studio.js${ASSET_QS}`,
   ];
   const DOCX_LIB_SCRIPTS = [
     'https://unpkg.com/jszip@3.10.1/dist/jszip.min.js',
@@ -67,7 +68,8 @@
         global.MS_MAI_EXAM_STUDIO &&
         global.MS_MAI_ACCOUNTS_STUDIO &&
         global.MS_MAI_PUBLIC_HTML_STUDIO &&
-        global.MS_MAI_ANALYTICS_STUDIO
+        global.MS_MAI_ANALYTICS_STUDIO &&
+        global.MS_MAI_COLLECTIONS_STUDIO
     );
   }
 
@@ -83,6 +85,9 @@
     }
     if (!appState.analyticsStudio && global.MS_MAI_ANALYTICS_STUDIO) {
       appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO.createInitialState();
+    }
+    if (!appState.collectionsStudio && global.MS_MAI_COLLECTIONS_STUDIO) {
+      appState.collectionsStudio = global.MS_MAI_COLLECTIONS_STUDIO.createInitialState();
     }
   }
 
@@ -424,7 +429,7 @@
     settingsSearch: '',
     screen: 'welcome', // 'welcome' | 'login' | 'student' | 'teacher' | 'exam'
     studentTab: 'home', // 'home' | 'materials' | 'exams' | 'courses' | 'results'
-    teacherTab: 'students', // 'students' | 'materials' | 'exams' | 'courses' | 'grades' | 'publicHtml' | 'analytics'
+    teacherTab: 'students', // 'students' | 'materials' | 'exams' | 'courses' | 'grades' | 'publicHtml' | 'analytics' | 'collections'
     teacherSelectedClass: '', // '' -> first class in classInfo.classes, or 'ALL'
     studentsSubTab: 'roster', // 'roster' | 'codes'
     teacherRosterFolderOpen: false,
@@ -516,6 +521,7 @@
     accountsStudio: global.MS_MAI_ACCOUNTS_STUDIO ? global.MS_MAI_ACCOUNTS_STUDIO.createInitialState() : null,
     publicHtmlStudio: global.MS_MAI_PUBLIC_HTML_STUDIO ? global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState() : null,
     analyticsStudio: global.MS_MAI_ANALYTICS_STUDIO ? global.MS_MAI_ANALYTICS_STUDIO.createInitialState() : null,
+    collectionsStudio: global.MS_MAI_COLLECTIONS_STUDIO ? global.MS_MAI_COLLECTIONS_STUDIO.createInitialState() : null,
     pendingExamDeepLink: '',
     speechState: { playing: false, lastText: '' },
   };
@@ -3485,6 +3491,7 @@
     appState.accountsStudio = global.MS_MAI_ACCOUNTS_STUDIO ? global.MS_MAI_ACCOUNTS_STUDIO.createInitialState() : null;
     appState.publicHtmlStudio = global.MS_MAI_PUBLIC_HTML_STUDIO ? global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState() : null;
     appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO ? global.MS_MAI_ANALYTICS_STUDIO.createInitialState() : null;
+    appState.collectionsStudio = global.MS_MAI_COLLECTIONS_STUDIO ? global.MS_MAI_COLLECTIONS_STUDIO.createInitialState() : null;
     appState.pendingExamDeepLink = '';
     appState.loginCode = '';
     appState.loginError = '';
@@ -3626,6 +3633,7 @@
     appState.accountsStudio = global.MS_MAI_ACCOUNTS_STUDIO ? global.MS_MAI_ACCOUNTS_STUDIO.createInitialState() : null;
     appState.publicHtmlStudio = global.MS_MAI_PUBLIC_HTML_STUDIO ? global.MS_MAI_PUBLIC_HTML_STUDIO.createInitialState() : null;
     appState.analyticsStudio = global.MS_MAI_ANALYTICS_STUDIO ? global.MS_MAI_ANALYTICS_STUDIO.createInitialState() : null;
+    appState.collectionsStudio = global.MS_MAI_COLLECTIONS_STUDIO ? global.MS_MAI_COLLECTIONS_STUDIO.createInitialState() : null;
     appState.settingsSection = 'appearance';
     appState.settingsMobileView = 'list';
     appState.settingsSearch = '';
@@ -11696,6 +11704,17 @@
     };
   }
 
+  function buildCollectionsStudioContext() {
+    return {
+      appState,
+      render,
+      showToast,
+      escapeHtml,
+      apiFetch,
+      ICONS,
+    };
+  }
+
   function renderTeacherPortal() {
     const navItems = [
       { key: 'students', label: '1. Quản lý tài khoản', shortLabel: 'Tài khoản', icon: ICONS.users },
@@ -11705,6 +11724,7 @@
       { key: 'grades', label: '5. Bảng điểm', shortLabel: 'Bảng điểm', icon: ICONS.clipboard },
       { key: 'publicHtml', label: '6. Thư viện mở', shortLabel: 'Thư viện', icon: ICONS.globe },
       { key: 'analytics', label: '7. Lượt truy cập', shortLabel: 'Thống kê', icon: ICONS.chartBar },
+      { key: 'collections', label: '8. Bộ sưu tập', shortLabel: 'Sưu tập', icon: ICONS.sparkles },
     ];
     const titleMap = {
       students: 'Quản lý tài khoản',
@@ -11714,6 +11734,7 @@
       grades: 'Bảng điểm & Lọc bài thi',
       publicHtml: 'Thư viện HTML Trang chủ',
       analytics: 'Thống kê lượt truy cập',
+      collections: 'Bộ sưu tập ưa thích',
     };
 
     const totalStudents = (appState.data.students || []).length;
@@ -13708,6 +13729,17 @@
       return `<div class="surface-panel p-6 text-sm text-ink-muted">Đang tải Thống kê lượt truy cập...</div>`;
     }
 
+    // Tab 8: Favorite Collections Studio (Bộ sưu tập ưa thích)
+    if (appState.teacherTab === 'collections') {
+      if (!appState.collectionsStudio && global.MS_MAI_COLLECTIONS_STUDIO) {
+        appState.collectionsStudio = global.MS_MAI_COLLECTIONS_STUDIO.createInitialState();
+      }
+      if (global.MS_MAI_COLLECTIONS_STUDIO && typeof global.MS_MAI_COLLECTIONS_STUDIO.render === 'function') {
+        return global.MS_MAI_COLLECTIONS_STUDIO.render(buildCollectionsStudioContext());
+      }
+      return `<div class="surface-panel p-6 text-sm text-ink-muted">Đang tải Bộ sưu tập ưa thích...</div>`;
+    }
+
     // Tab 5: Gradebook (Bảng điểm theo từng bài ôn thi, bài thi)
     const allExams = appState.data.exams || [];
     const rawFilter = appState.teacherGradeExamFilter || 'all';
@@ -15609,6 +15641,15 @@
       typeof global.MS_MAI_ANALYTICS_STUDIO.bind === 'function'
     ) {
       global.MS_MAI_ANALYTICS_STUDIO.bind(buildAnalyticsStudioContext());
+    }
+
+    if (
+      appState.screen === 'teacher' &&
+      appState.teacherTab === 'collections' &&
+      global.MS_MAI_COLLECTIONS_STUDIO &&
+      typeof global.MS_MAI_COLLECTIONS_STUDIO.bind === 'function'
+    ) {
+      global.MS_MAI_COLLECTIONS_STUDIO.bind(buildCollectionsStudioContext());
     }
 
     // 2-Step Material & HTML App Upload Wizard
