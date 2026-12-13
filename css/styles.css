@@ -24615,8 +24615,29 @@ button.cstudio-class-pill {
     width: 100%;
   }
 
+  .pubhtml-cat-trigger {
+    padding: 6px 11px;
+    font-size: 0.8rem;
+  }
+
+  .pubhtml-cat-menu {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: 76px;
+    width: auto;
+    max-width: none;
+    max-height: 66vh;
+    z-index: 1200;
+    border-radius: 20px;
+    padding: 14px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.32), 0 0 0 100vmax rgba(15, 23, 42, 0.35);
+  }
+
   .pubhtml-cat-grid {
     grid-template-columns: minmax(0, 1fr);
+    max-height: 48vh;
   }
 
   .pubhtml-filter-pill {
