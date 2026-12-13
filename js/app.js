@@ -4,7 +4,7 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COURSE_PROGRESS_CACHE_KEY = 'ms_mai_course_progress_v1';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
-  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261212d');
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261212e');
   const ASSET_QS = `?v=${encodeURIComponent(ASSET_VERSION)}`;
 
   if (typeof global.addEventListener === 'function') {
@@ -459,6 +459,9 @@
     materialSelectedClasses: [],
     materialWebUrl: '',
     materialWebConfirmed: false,
+    materialWebPreview: null,
+    materialWebPreviewLoading: false,
+    materialWebForceIframe: false,
     materialDriveUrl: '',
     materialDriveConfirmed: false,
     materialShowNotes: false,
@@ -529,6 +532,7 @@
   let pendingHtmlUnpackPromise = null;
   let isUploadingMaterial = false;
   let materialUploadProgress = null;
+  let webPreviewReqSeq = 0;
   let isSavingCourse = false;
   let isUploadingCourseAttachment = false;
   let courseDragFromIdx = null;
@@ -4255,6 +4259,133 @@
     return String(mat.fileType || '').toUpperCase() === 'WEB';
   }
 
+  const KNOWN_NON_EMBEDDABLE_HOSTS = [
+    'blooket.com',
+    'kahoot.it',
+    'kahoot.com',
+    'quizizz.com',
+    'wayground.com',
+    'facebook.com',
+    'instagram.com',
+    'tiktok.com',
+    'twitter.com',
+    'x.com',
+    'notion.so',
+    'notion.site',
+    'canva.com',
+    'forms.gle',
+    'github.com',
+    'zalo.me',
+  ];
+
+  function isKnownNonEmbeddableHost(url) {
+    try {
+      const parsed = new URL(String(url || '').trim());
+      const h = String(parsed.hostname || '').toLowerCase().replace(/\.$/, '');
+      if (!h) return false;
+      return KNOWN_NON_EMBEDDABLE_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getSmartWebEmbedUrl(url) {
+    try {
+      const parsed = new URL(String(url || '').trim());
+      const h = String(parsed.hostname || '').toLowerCase();
+      let videoId = '';
+      if (h === 'youtu.be') {
+        videoId = String(parsed.pathname || '').replace(/^\/+/, '').split('/')[0];
+      } else if (h === 'youtube.com' || h.endsWith('.youtube.com')) {
+        if (parsed.pathname === '/watch') {
+          videoId = parsed.searchParams.get('v') || '';
+        } else if (parsed.pathname.startsWith('/shorts/') || parsed.pathname.startsWith('/embed/')) {
+          videoId = parsed.pathname.split('/')[2] || '';
+        }
+      }
+      if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+        return `https://www.youtube.com/embed/${videoId}`;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function formatWebSiteName(host, preview) {
+    const fromPreview = String(preview?.siteName || '').trim();
+    if (fromPreview) return fromPreview;
+    const h = String(host || '').trim().toLowerCase();
+    if (!h) return 'Website';
+    if (h === 'blooket.com' || h.endsWith('.blooket.com')) return 'Blooket';
+    if (h === 'kahoot.it' || h === 'kahoot.com' || h.endsWith('.kahoot.com')) return 'Kahoot!';
+    if (h === 'quizizz.com' || h.endsWith('.quizizz.com')) return 'Quizizz';
+    if (h === 'canva.com' || h.endsWith('.canva.com')) return 'Canva';
+    return h;
+  }
+
+  function renderWebLinkRichCard({
+    url,
+    title = '',
+    preview = null,
+    host = '',
+    showTryEmbedBtn = false,
+  }) {
+    const webCheck = validateWebUrl(url);
+    const safeUrl = webCheck.valid ? webCheck.url : String(url || '').trim();
+    const resolvedHost = String(preview?.host || host || (webCheck.valid ? webCheck.host : '') || '').trim();
+    const siteName = formatWebSiteName(resolvedHost, preview);
+    const displayTitle = String(preview?.title || title || siteName || resolvedHost || 'Trang web bên ngoài').trim();
+    const displayDesc =
+      String(preview?.description || '').trim() ||
+      'Trang web này bật bảo mật chống nhúng trong khung xem trước. Bấm nút bên dưới để mở trực tiếp đầy đủ tính năng ở tab mới.';
+    const safeImage = /^https:\/\//i.test(String(preview?.image || '').trim())
+      ? String(preview.image).trim()
+      : '';
+    const faviconUrl =
+      /^https:\/\//i.test(String(preview?.favicon || '').trim())
+        ? String(preview.favicon).trim()
+        : resolvedHost
+          ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(resolvedHost)}&sz=64`
+          : '';
+
+    return `
+      <div class="mat-weblink-card">
+        ${
+          safeImage
+            ? `<div class="mat-weblink-card-cover">
+                <img src="${escapeHtml(safeImage)}" alt="" class="mat-weblink-card-img" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()" />
+              </div>`
+            : ''
+        }
+        <div class="mat-weblink-card-body">
+          <div class="mat-weblink-card-meta">
+            <span class="mat-weblink-card-site">
+              ${
+                faviconUrl
+                  ? `<img src="${escapeHtml(faviconUrl)}" alt="" class="mat-weblink-card-favicon" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" />`
+                  : ''
+              }
+              <span>${escapeHtml(siteName || resolvedHost)}</span>
+            </span>
+            <span class="mat-weblink-card-badge">✓ Link hợp lệ · Mở tab mới</span>
+          </div>
+          <div class="mat-weblink-card-title">${escapeHtml(displayTitle)}</div>
+          <p class="mat-weblink-card-desc">${escapeHtml(displayDesc)}</p>
+          <div class="mat-weblink-card-url font-mono">${escapeHtml(formatShortWebUrl(safeUrl))}</div>
+          <div class="mat-weblink-card-actions">
+            <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn-cobalt w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold shrink-0">
+              <span>Mở trang web trong tab mới ↗</span>
+            </a>
+            ${
+              showTryEmbedBtn
+                ? `<button type="button" id="btn-mat-try-embed-weblink" class="mat-secondary-pill-btn cursor-pointer">Thử nhúng trực tiếp</button>`
+                : ''
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function getGoogleDriveEmbedUrl(url) {
     try {
       const parsed = new URL(String(url || '').trim());
@@ -4304,6 +4435,10 @@
     appState.materialSelectedClasses = [];
     appState.materialWebUrl = '';
     appState.materialWebConfirmed = false;
+    appState.materialWebPreview = null;
+    appState.materialWebPreviewLoading = false;
+    appState.materialWebForceIframe = false;
+    webPreviewReqSeq += 1;
     appState.materialDriveUrl = '';
     appState.materialDriveConfirmed = false;
     appState.materialShowNotes = false;
@@ -6404,6 +6539,7 @@
     title = '',
     isDrive = false,
     isWebLink = false,
+    linkPreview = null,
     viewerIdPrefix = 'journey',
     showDownloadAlways = false,
   }) {
@@ -6438,21 +6574,38 @@
 
     if (isWebLink) {
       hasPreview = true;
-      html += `
-        <div class="drive-embed-stage">
-          <iframe src="${escapeHtml(fUrl)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" class="drive-embed-iframe bg-white"></iframe>
-        </div>
-        <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="px-2 py-0.5 rounded-md font-extrabold bg-sky-100 text-sky-900">WEB</span>
-            <span class="font-mono truncate">${escapeHtml(formatShortWebUrl(fUrl))}</span>
+      const smartEmbed = String(linkPreview?.embedUrl || getSmartWebEmbedUrl(fUrl) || '').trim();
+      const hasKnownFlag = linkPreview && typeof linkPreview.embeddable === 'boolean';
+      const canEmbed = hasKnownFlag
+        ? Boolean(linkPreview.embeddable)
+        : Boolean(smartEmbed) || !isKnownNonEmbeddableHost(fUrl);
+
+      if (canEmbed) {
+        const embedSrc = smartEmbed || fUrl;
+        html += `
+          <div class="drive-embed-stage">
+            <iframe src="${escapeHtml(embedSrc)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" allowfullscreen class="drive-embed-iframe bg-white"></iframe>
           </div>
-          <a href="${escapeHtml(fUrl)}" target="_blank" rel="noopener noreferrer" class="btn-cobalt w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-xs font-bold shrink-0">
-            Mở trong tab mới
-          </a>
-        </div>
-        <p class="text-[11px] text-ink-muted">Nếu trang web đích chặn nhúng xem trước, em bấm <b>Mở trong tab mới</b> để xem đầy đủ nhé.</p>
-      `;
+          <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2 py-0.5 rounded-md font-extrabold bg-sky-100 text-sky-900">WEB</span>
+              <span class="font-mono truncate">${escapeHtml(formatShortWebUrl(fUrl))}</span>
+            </div>
+            <a href="${escapeHtml(fUrl)}" target="_blank" rel="noopener noreferrer" class="btn-cobalt w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full text-xs font-bold shrink-0">
+              Mở trong tab mới ↗
+            </a>
+          </div>
+          <p class="text-[11px] text-ink-muted">Nếu trang web đích hạn chế hiển thị trong khung nhỏ, em bấm <b>Mở trong tab mới</b> để xem đầy đủ nhé.</p>
+        `;
+      } else {
+        html += renderWebLinkRichCard({
+          url: fUrl,
+          title,
+          preview: linkPreview,
+          host: String(linkPreview?.host || validateWebUrl(fUrl).host || ''),
+          showTryEmbedBtn: false,
+        });
+      }
     } else if (isDrive) {
       const embedUrl = getGoogleDriveEmbedUrl(fUrl);
       if (embedUrl) {
@@ -11754,6 +11907,55 @@
         } else if (mode === 'weblink') {
           const webCheck = validateWebUrl(appState.materialWebUrl);
           if (appState.materialWebConfirmed && webCheck.valid) {
+            const preview = appState.materialWebPreview;
+            const smartEmbed = String(preview?.embedUrl || getSmartWebEmbedUrl(webCheck.url) || '').trim();
+            const hasEmbedFlag = preview && typeof preview.embeddable === 'boolean';
+            const canEmbed = hasEmbedFlag
+              ? Boolean(preview.embeddable)
+              : Boolean(smartEmbed) || !isKnownNonEmbeddableHost(webCheck.url);
+
+            let webPreviewStageHtml = '';
+            if (appState.materialWebPreviewLoading) {
+              webPreviewStageHtml = `
+                <div class="mat-weblink-card is-loading">
+                  <div class="mat-weblink-card-body">
+                    <div class="flex items-center gap-3 text-sm font-bold text-ink-navy">
+                      <span class="inline-block w-4 h-4 rounded-full border-2 border-cobalt border-t-transparent animate-spin shrink-0"></span>
+                      <span>Đang kiểm tra bản xem trước trang web...</span>
+                    </div>
+                    <p class="mat-weblink-card-desc">Đang kiểm tra xem trang đích có cho phép nhúng trực tiếp hoặc cần mở ở tab mới.</p>
+                  </div>
+                </div>
+              `;
+            } else if (canEmbed || appState.materialWebForceIframe) {
+              const iframeSrc = smartEmbed || webCheck.url;
+              webPreviewStageHtml = `
+                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-white">
+                  <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-ink-muted">
+                    <span>Bản xem trước trang web</span>
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="truncate font-mono">${escapeHtml(webCheck.host)}</span>
+                      ${
+                        appState.materialWebForceIframe
+                          ? `<button type="button" id="btn-mat-hide-embed-weblink" class="mat-inline-link-btn text-xs cursor-pointer">Quay lại thẻ link</button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                  <iframe src="${escapeHtml(iframeSrc)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" allowfullscreen class="w-full h-[320px] sm:h-[360px] bg-white block"></iframe>
+                </div>
+                <p class="text-xs text-ink-muted">Lưu ý: nếu khung trên bị trang đích chặn hiển thị, học sinh vẫn luôn mở được qua nút <b>Mở tab mới</b>.</p>
+              `;
+            } else {
+              webPreviewStageHtml = renderWebLinkRichCard({
+                url: webCheck.url,
+                title: appState.materialTitle,
+                preview,
+                host: webCheck.host,
+                showTryEmbedBtn: true,
+              });
+            }
+
             sourceBlockHtml = `
               <div class="space-y-3">
                 <div class="mat-source-card is-ready">
@@ -11773,14 +11975,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="rounded-2xl border border-slate-200 overflow-hidden bg-white">
-                  <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs font-bold text-ink-muted">
-                    <span>Bản xem trước trang web</span>
-                    <span class="truncate font-mono">${escapeHtml(webCheck.host)}</span>
-                  </div>
-                  <iframe src="${escapeHtml(webCheck.url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" class="w-full h-[320px] sm:h-[360px] bg-white block"></iframe>
-                </div>
-                <p class="text-xs text-ink-muted">Lưu ý: một số trang web ngoài có thể chặn nhúng trực tiếp; học sinh vẫn luôn mở được qua nút <b>Mở trong tab mới</b>.</p>
+                ${webPreviewStageHtml}
               </div>
             `;
           } else {
@@ -14114,6 +14309,7 @@
           title: mat.title || '',
           isDrive,
           isWebLink,
+          linkPreview: mat.linkPreview || null,
           viewerIdPrefix: 'material',
           showDownloadAlways: true,
         })
@@ -15637,7 +15833,7 @@
       });
     });
 
-    const confirmWebLinkInput = () => {
+    const confirmWebLinkInput = async () => {
       const check = validateWebUrl(appState.materialWebUrl);
       if (!check.valid) {
         if (matWebErrorEl) {
@@ -15648,8 +15844,15 @@
         matWebUrlInput?.focus();
         return;
       }
+      const reqId = ++webPreviewReqSeq;
+      const fallbackEmbedUrl = getSmartWebEmbedUrl(check.url);
+      const fallbackEmbeddable = Boolean(fallbackEmbedUrl) || !isKnownNonEmbeddableHost(check.url);
+
       appState.materialWebUrl = check.url;
       appState.materialWebConfirmed = true;
+      appState.materialWebPreview = null;
+      appState.materialWebPreviewLoading = true;
+      appState.materialWebForceIframe = false;
       appState.materialStepError = '';
       if (!String(appState.materialTitle || '').trim()) {
         appState.materialTitle = check.host;
@@ -15659,12 +15862,66 @@
         const titleEl = document.getElementById('mat-title-input');
         if (titleEl) titleEl.focus();
       }, 0);
+
+      try {
+        const res = await fetch('/api/link-preview', {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ url: check.url }),
+        });
+        const data = await res.json().catch(() => null);
+        if (reqId !== webPreviewReqSeq || !appState.materialWebConfirmed) return;
+        if (res.ok && data && data.ok) {
+          appState.materialWebPreview = data;
+          const fetchedTitle = String(data.title || '').trim();
+          const curTitle = String(appState.materialTitle || '').trim();
+          if (fetchedTitle && (!curTitle || curTitle === check.host)) {
+            appState.materialTitle = fetchedTitle;
+          }
+        } else {
+          appState.materialWebPreview = {
+            ok: true,
+            url: check.url,
+            embedUrl: fallbackEmbedUrl,
+            host: check.host,
+            siteName: formatWebSiteName(check.host),
+            title: '',
+            description: '',
+            image: '',
+            favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(check.host)}&sz=64`,
+            embeddable: fallbackEmbeddable,
+          };
+        }
+      } catch (_) {
+        if (reqId !== webPreviewReqSeq || !appState.materialWebConfirmed) return;
+        appState.materialWebPreview = {
+          ok: true,
+          url: check.url,
+          embedUrl: fallbackEmbedUrl,
+          host: check.host,
+          siteName: formatWebSiteName(check.host),
+          title: '',
+          description: '',
+          image: '',
+          favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(check.host)}&sz=64`,
+          embeddable: fallbackEmbeddable,
+        };
+      } finally {
+        if (reqId === webPreviewReqSeq && appState.materialWebConfirmed) {
+          appState.materialWebPreviewLoading = false;
+          render();
+        }
+      }
     };
 
     if (matWebUrlInput) {
       matWebUrlInput.oninput = (e) => {
         appState.materialWebUrl = e.target.value;
         appState.materialWebConfirmed = false;
+        appState.materialWebPreview = null;
+        appState.materialWebPreviewLoading = false;
+        appState.materialWebForceIframe = false;
+        webPreviewReqSeq += 1;
         appState.materialStepError = '';
         const trimmed = e.target.value.trim();
         const check = validateWebUrl(trimmed);
@@ -15690,8 +15947,28 @@
     if (btnEditWeb) {
       btnEditWeb.onclick = () => {
         appState.materialWebConfirmed = false;
+        appState.materialWebPreview = null;
+        appState.materialWebPreviewLoading = false;
+        appState.materialWebForceIframe = false;
+        webPreviewReqSeq += 1;
         render();
         setTimeout(() => document.getElementById('mat-web-url-input')?.focus(), 0);
+      };
+    }
+
+    const btnTryEmbedWeb = document.getElementById('btn-mat-try-embed-weblink');
+    if (btnTryEmbedWeb) {
+      btnTryEmbedWeb.onclick = () => {
+        appState.materialWebForceIframe = true;
+        render();
+      };
+    }
+
+    const btnHideEmbedWeb = document.getElementById('btn-mat-hide-embed-weblink');
+    if (btnHideEmbedWeb) {
+      btnHideEmbedWeb.onclick = () => {
+        appState.materialWebForceIframe = false;
+        render();
       };
     }
 
@@ -15978,6 +16255,25 @@
           if (mode === 'weblink' && validWebCheck) {
             appState.data.materials = Array.isArray(appState.data.materials) ? appState.data.materials : [];
             const newWebMatId = `mat-${Date.now()}`;
+            const curPreview = appState.materialWebPreview;
+            const smartWebEmbed = getSmartWebEmbedUrl(validWebCheck.url);
+            const savedLinkPreview = curPreview
+              ? {
+                  title: String(curPreview.title || '').slice(0, 160),
+                  description: String(curPreview.description || '').slice(0, 240),
+                  image: String(curPreview.image || '').slice(0, 500),
+                  siteName: String(curPreview.siteName || formatWebSiteName(validWebCheck.host)).slice(0, 80),
+                  favicon: String(curPreview.favicon || '').slice(0, 300),
+                  host: String(curPreview.host || validWebCheck.host).slice(0, 120),
+                  embeddable: Boolean(curPreview.embeddable),
+                  embedUrl: String(curPreview.embedUrl || '').slice(0, 500),
+                }
+              : {
+                  host: validWebCheck.host,
+                  siteName: formatWebSiteName(validWebCheck.host),
+                  embeddable: Boolean(smartWebEmbed) || !isKnownNonEmbeddableHost(validWebCheck.url),
+                  embedUrl: smartWebEmbed,
+                };
             appState.data.materials.unshift({
               id: newWebMatId,
               title,
@@ -15990,6 +16286,7 @@
               downloads: 0,
               fileUrl: validWebCheck.url,
               previewText,
+              linkPreview: savedLinkPreview,
             });
             const savedWeb = await saveState(true);
             if (!savedWeb) {

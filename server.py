@@ -3,6 +3,8 @@ import copy
 import hashlib
 import hmac
 import http.client
+import html as html_lib
+import ipaddress
 import json
 import math
 import mimetypes
@@ -26,7 +28,7 @@ from email.parser import BytesParser
 from email.policy import default as email_policy
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -6557,7 +6559,323 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ khi xóa gói ứng dụng."})
 
+        if parsed.path == "/api/link-preview":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+
+            target_check = validate_link_preview_url(payload.get("url"))
+            if not target_check["ok"]:
+                return self.send_json(400, {"ok": False, "error": target_check["error"]})
+
+            result = inspect_link_preview(target_check["url"])
+            return self.send_json(200, result)
+
         return self.send_json(404, {"ok": False, "error": "Endpoint not found"})
+
+
+KNOWN_NON_EMBEDDABLE_DOMAINS = (
+    "blooket.com",
+    "kahoot.it",
+    "kahoot.com",
+    "quizizz.com",
+    "wayground.com",
+    "facebook.com",
+    "instagram.com",
+    "tiktok.com",
+    "twitter.com",
+    "x.com",
+    "notion.so",
+    "notion.site",
+    "canva.com",
+    "forms.gle",
+    "github.com",
+    "zalo.me",
+    "docs.google.com",
+    "drive.google.com",
+)
+
+
+def is_known_non_embeddable_domain(hostname):
+    h = str(hostname or "").strip().lower().rstrip(".")
+    if not h:
+        return False
+    return any(h == d or h.endswith("." + d) for d in KNOWN_NON_EMBEDDABLE_DOMAINS)
+
+
+def is_blocked_link_preview_host(hostname):
+    h = str(hostname or "").strip().lower().rstrip(".")
+    if not h or "." not in h:
+        return True
+    if h == "localhost" or h.endswith(".localhost") or h.endswith(".local") or h.endswith(".internal"):
+        return True
+    if ":" in h or h.startswith("[") or h.endswith("]"):
+        return True
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", h):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return True
+    except ValueError:
+        pass
+    return False
+
+
+def validate_link_preview_url(raw_url):
+    raw = str(raw_url or "").strip()
+    if not raw or len(raw) > 2000:
+        return {"ok": False, "error": "URL không hợp lệ."}
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return {"ok": False, "error": "URL không hợp lệ."}
+    if parsed.scheme.lower() not in ("http", "https"):
+        return {"ok": False, "error": "Chỉ hỗ trợ liên kết http:// hoặc https://."}
+    if parsed.username or parsed.password:
+        return {"ok": False, "error": "URL không được chứa thông tin đăng nhập."}
+    try:
+        port = parsed.port
+    except ValueError:
+        return {"ok": False, "error": "URL không hợp lệ."}
+    if port is not None and port not in (80, 443):
+        return {"ok": False, "error": "Cổng mạng của URL không được hỗ trợ."}
+    hostname = parsed.hostname or ""
+    if is_blocked_link_preview_host(hostname):
+        return {"ok": False, "error": "Không thể xem trước địa chỉ mạng nội bộ hoặc IP trực tiếp."}
+    return {"ok": True, "url": parsed, "raw": raw}
+
+
+def get_smart_link_embed_url(parsed_url):
+    if not parsed_url:
+        return ""
+    host = (parsed_url.hostname or "").lower()
+    path_str = parsed_url.path or ""
+    video_id = ""
+    if host == "youtu.be":
+        video_id = path_str.lstrip("/").split("/")[0]
+    elif host == "youtube.com" or host.endswith(".youtube.com"):
+        if path_str == "/watch":
+            qs = parse_qs(parsed_url.query or "")
+            video_id = (qs.get("v") or [""])[0]
+        elif path_str.startswith("/shorts/") or path_str.startswith("/embed/"):
+            parts = path_str.split("/")
+            video_id = parts[2] if len(parts) > 2 else ""
+    if video_id and re.match(r"^[a-zA-Z0-9_-]{6,20}$", video_id):
+        return f"https://www.youtube.com/embed/{video_id}"
+    return ""
+
+
+def format_default_link_site_name(hostname):
+    h = str(hostname or "").strip().lower()
+    if not h:
+        return ""
+    if h == "blooket.com" or h.endswith(".blooket.com"):
+        return "Blooket"
+    if h in ("kahoot.it", "kahoot.com") or h.endswith(".kahoot.com"):
+        return "Kahoot!"
+    if h == "quizizz.com" or h.endswith(".quizizz.com"):
+        return "Quizizz"
+    if h == "canva.com" or h.endswith(".canva.com"):
+        return "Canva"
+    if h == "youtube.com" or h.endswith(".youtube.com") or h == "youtu.be":
+        return "YouTube"
+    stripped = re.sub(r"^(www|dashboard|app|play|create)\.", "", h, flags=re.IGNORECASE)
+    root_label = stripped.split(".")[0] or h
+    return root_label[:1].upper() + root_label[1:]
+
+
+def header_blocks_framing(headers):
+    if not headers:
+        return False
+    xfo = str(headers.get("x-frame-options") or "").strip()
+    if xfo and re.search(r"(deny|sameorigin|allow-from)", xfo, re.IGNORECASE):
+        return True
+    csp = str(headers.get("content-security-policy") or "")
+    m = re.search(r"frame-ancestors\s+([^;]+)", csp, re.IGNORECASE)
+    if m:
+        directive = m.group(1).lower()
+        if "'none'" in directive:
+            return True
+        tokens = directive.strip().split()
+        allows_ms_mai = any(t == "*" or t == "https:" or "msmaihuynhenglish.com" in t for t in tokens)
+        if not allows_ms_mai:
+            return True
+    return False
+
+
+def _read_meta_tag_content(head_html, attr_name, attr_value):
+    escaped = re.escape(attr_value)
+    p1 = re.compile(
+        rf"<meta[^>]*\b{attr_name}\s*=\s*[\"']{escaped}[\"'][^>]*\bcontent\s*=\s*([\"'])([\s\S]*?)\1[^>]*>",
+        re.IGNORECASE,
+    )
+    m1 = p1.search(head_html)
+    if m1 and m1.group(2):
+        return re.sub(r"\s+", " ", html_lib.unescape(m1.group(2))).strip()
+    p2 = re.compile(
+        rf"<meta[^>]*\bcontent\s*=\s*([\"'])([\s\S]*?)\1[^>]*\b{attr_name}\s*=\s*[\"']{escaped}[\"'][^>]*>",
+        re.IGNORECASE,
+    )
+    m2 = p2.search(head_html)
+    if m2 and m2.group(2):
+        return re.sub(r"\s+", " ", html_lib.unescape(m2.group(2))).strip()
+    return ""
+
+
+def extract_link_html_metadata(head_html, final_url):
+    snippet = str(head_html or "")[:65536]
+    title = _read_meta_tag_content(snippet, "property", "og:title") or _read_meta_tag_content(
+        snippet, "name", "twitter:title"
+    )
+    if not title:
+        tm = re.search(r"<title[^>]*>([\s\S]*?)</title>", snippet, re.IGNORECASE)
+        if tm and tm.group(1):
+            title = re.sub(r"\s+", " ", html_lib.unescape(tm.group(1))).strip()
+    if re.match(
+        r"^(just a moment|attention required|access denied|403 forbidden|cloudflare|security check)",
+        title,
+        re.IGNORECASE,
+    ):
+        title = ""
+
+    description = (
+        _read_meta_tag_content(snippet, "property", "og:description")
+        or _read_meta_tag_content(snippet, "name", "twitter:description")
+        or _read_meta_tag_content(snippet, "name", "description")
+    )
+    if re.search(r"enable javascript and cookies|attention required", description, re.IGNORECASE):
+        description = ""
+
+    image = _read_meta_tag_content(snippet, "property", "og:image") or _read_meta_tag_content(
+        snippet, "name", "twitter:image"
+    )
+    if image:
+        try:
+            resolved_img = urljoin(final_url, image)
+            img_parsed = urlparse(resolved_img)
+            image = resolved_img[:500] if img_parsed.scheme.lower() == "https" else ""
+        except Exception:
+            image = ""
+
+    site_name = _read_meta_tag_content(snippet, "property", "og:site_name")
+    return {
+        "title": title[:160],
+        "description": description[:240],
+        "image": image[:500],
+        "siteName": site_name[:80],
+    }
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def inspect_link_preview(parsed_url):
+    final_url = parsed_url.geturl()
+    final_host = (parsed_url.hostname or "").lower()
+    smart_embed = get_smart_link_embed_url(parsed_url)
+    known_blocked = is_known_non_embeddable_domain(final_host)
+    default_site_name = format_default_link_site_name(final_host)
+    extracted = {"title": "", "description": "", "image": "", "siteName": ""}
+    embeddable = True if smart_embed else (not known_blocked)
+    reason = "smart_embed" if smart_embed else ("known_blocked" if known_blocked else "embeddable")
+
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    current_url = final_url
+    status_code = 0
+    resp_headers = None
+    body_text = ""
+
+    for hop in range(4):
+        hop_check = validate_link_preview_url(current_url)
+        if not hop_check["ok"]:
+            status_code = 0
+            resp_headers = None
+            break
+        hop_parsed = hop_check["url"]
+        final_url = hop_parsed.geturl()
+        final_host = (hop_parsed.hostname or "").lower()
+        smart_embed = smart_embed or get_smart_link_embed_url(hop_parsed)
+        if is_known_non_embeddable_domain(final_host):
+            known_blocked = True
+
+        req = urllib.request.Request(
+            final_url,
+            method="GET",
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; MsMaiEnglishBot/1.0)",
+                "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "vi,en-US;q=0.9,en;q=0.8",
+            },
+        )
+        try:
+            with opener.open(req, timeout=4.5) as resp:
+                status_code = getattr(resp, "status", 200) or 200
+                resp_headers = resp.headers
+                ctype = str(resp_headers.get("content-type") or "").lower()
+                if status_code < 400 and (
+                    not ctype or "text/html" in ctype or "application/xhtml+xml" in ctype
+                ):
+                    raw_chunk = resp.read(65536)
+                    body_text = raw_chunk.decode("utf-8", errors="replace")
+                break
+        except urllib.error.HTTPError as he:
+            status_code = he.code
+            resp_headers = he.headers
+            if 300 <= status_code < 400 and resp_headers and resp_headers.get("location") and hop < 3:
+                current_url = urljoin(final_url, resp_headers.get("location"))
+                continue
+            break
+        except Exception:
+            status_code = 0
+            resp_headers = None
+            break
+
+    if not status_code:
+        if not smart_embed:
+            embeddable = False
+            reason = "known_blocked" if known_blocked else "protected"
+    else:
+        header_blocked = header_blocks_framing(resp_headers)
+        if smart_embed:
+            embeddable = True
+            reason = "smart_embed"
+        elif known_blocked:
+            embeddable = False
+            reason = "known_blocked"
+        elif header_blocked:
+            embeddable = False
+            reason = "frame_blocked"
+        elif status_code >= 400:
+            embeddable = False
+            reason = "protected"
+        else:
+            embeddable = True
+            reason = "embeddable"
+        if body_text and status_code < 400:
+            extracted = extract_link_html_metadata(body_text, final_url)
+
+    return {
+        "ok": True,
+        "url": final_url,
+        "embedUrl": smart_embed or "",
+        "host": final_host,
+        "title": extracted.get("title") or "",
+        "description": extracted.get("description") or "",
+        "image": extracted.get("image") or "",
+        "siteName": extracted.get("siteName") or format_default_link_site_name(final_host) or default_site_name,
+        "favicon": f"https://www.google.com/s2/favicons?domain={quote(final_host)}&sz=64",
+        "embeddable": bool(embeddable),
+        "reason": reason,
+    }
 
 
 if __name__ == "__main__":

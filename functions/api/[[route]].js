@@ -6399,5 +6399,363 @@ export async function onRequest(context) {
     }
   }
 
+  if (path === '/api/link-preview') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) {
+      return res.json(401, { ok: false, error: 'Unauthorized' });
+    }
+    if (sessObj.user.role !== 'teacher') {
+      return res.json(403, { ok: false, error: 'Forbidden' });
+    }
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) {
+      return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    }
+
+    const targetCheck = validateLinkPreviewUrl(parsed.payload.url);
+    if (!targetCheck.ok) {
+      return res.json(400, { ok: false, error: targetCheck.error });
+    }
+
+    const target = targetCheck.url;
+    const host = target.hostname.toLowerCase();
+    const smartEmbedUrl = getSmartLinkEmbedUrl(target);
+    const knownBlocked = isKnownNonEmbeddableDomain(host);
+    const defaultSiteName = formatDefaultLinkSiteName(host);
+    const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+
+    let finalUrl = target.toString();
+    let finalHost = host;
+    let finalSmartEmbed = smartEmbedUrl;
+    let finalKnownBlocked = knownBlocked;
+    let extracted = { title: '', description: '', image: '', siteName: '' };
+    let embeddable = finalSmartEmbed ? true : !finalKnownBlocked;
+    let reason = finalSmartEmbed ? 'smart_embed' : finalKnownBlocked ? 'known_blocked' : 'embeddable';
+
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), 4500);
+    try {
+      let currentUrl = finalUrl;
+      let resp = null;
+      for (let hop = 0; hop <= 3; hop += 1) {
+        const hopCheck = validateLinkPreviewUrl(currentUrl);
+        if (!hopCheck.ok) {
+          resp = null;
+          break;
+        }
+        finalUrl = hopCheck.url.toString();
+        finalHost = hopCheck.url.hostname.toLowerCase();
+        finalSmartEmbed = finalSmartEmbed || getSmartLinkEmbedUrl(hopCheck.url);
+        if (isKnownNonEmbeddableDomain(finalHost)) {
+          finalKnownBlocked = true;
+        }
+        resp = await fetch(finalUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; MsMaiEnglishBot/1.0)',
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8',
+          },
+        });
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          if (!loc || hop === 3) break;
+          currentUrl = new URL(loc, finalUrl).toString();
+          continue;
+        }
+        break;
+      }
+
+      if (!resp) {
+        if (!finalSmartEmbed) {
+          embeddable = false;
+          reason = finalKnownBlocked ? 'known_blocked' : 'protected';
+        }
+      } else {
+        const headerBlocked = headerBlocksFraming(resp.headers);
+        if (finalSmartEmbed) {
+          embeddable = true;
+          reason = 'smart_embed';
+        } else if (finalKnownBlocked) {
+          embeddable = false;
+          reason = 'known_blocked';
+        } else if (headerBlocked) {
+          embeddable = false;
+          reason = 'frame_blocked';
+        } else if (resp.status >= 400) {
+          embeddable = false;
+          reason = 'protected';
+        } else {
+          embeddable = true;
+          reason = 'embeddable';
+        }
+
+        const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
+        if (resp.status < 400 && (!ctype || ctype.includes('text/html') || ctype.includes('application/xhtml+xml'))) {
+          const headHtml = await readHtmlHeadChunk(resp, 65536);
+          if (headHtml) {
+            extracted = extractLinkHtmlMetadata(headHtml, finalUrl);
+          }
+        }
+      }
+    } catch {
+      if (!finalSmartEmbed) {
+        embeddable = false;
+        reason = finalKnownBlocked ? 'known_blocked' : 'protected';
+      }
+    } finally {
+      clearTimeout(timerId);
+    }
+
+    return res.json(200, {
+      ok: true,
+      url: finalUrl,
+      embedUrl: finalSmartEmbed || '',
+      host: finalHost,
+      title: extracted.title || '',
+      description: extracted.description || '',
+      image: extracted.image || '',
+      siteName: extracted.siteName || formatDefaultLinkSiteName(finalHost) || defaultSiteName,
+      favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(finalHost)}&sz=64`,
+      embeddable: Boolean(embeddable),
+      reason,
+    });
+  }
+
   return res.json(404, { ok: false, error: 'Endpoint not found' });
+}
+
+const KNOWN_NON_EMBEDDABLE_DOMAINS = [
+  'blooket.com',
+  'kahoot.it',
+  'kahoot.com',
+  'quizizz.com',
+  'wayground.com',
+  'facebook.com',
+  'instagram.com',
+  'tiktok.com',
+  'twitter.com',
+  'x.com',
+  'notion.so',
+  'notion.site',
+  'canva.com',
+  'forms.gle',
+  'github.com',
+  'zalo.me',
+  'docs.google.com',
+  'drive.google.com',
+];
+
+function isKnownNonEmbeddableDomain(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!h) return false;
+  return KNOWN_NON_EMBEDDABLE_DOMAINS.some((domain) => h === domain || h.endsWith(`.${domain}`));
+}
+
+function isBlockedLinkPreviewHost(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!h || !h.includes('.')) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) {
+    return true;
+  }
+  if (h.includes(':') || h.startsWith('[') || h.endsWith(']')) {
+    return true;
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+    return true;
+  }
+  return false;
+}
+
+function validateLinkPreviewUrl(rawUrl) {
+  const raw = String(rawUrl || '').trim();
+  if (!raw || raw.length > 2000) {
+    return { ok: false, error: 'URL không hợp lệ.' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return { ok: false, error: 'URL không hợp lệ.' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Chỉ hỗ trợ liên kết http:// hoặc https://.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'URL không được chứa thông tin đăng nhập.' };
+  }
+  if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
+    return { ok: false, error: 'Cổng mạng của URL không được hỗ trợ.' };
+  }
+  if (isBlockedLinkPreviewHost(parsed.hostname)) {
+    return { ok: false, error: 'Không thể xem trước địa chỉ mạng nội bộ hoặc IP trực tiếp.' };
+  }
+  return { ok: true, url: parsed };
+}
+
+function getSmartLinkEmbedUrl(parsedUrl) {
+  if (!parsedUrl) return '';
+  const host = String(parsedUrl.hostname || '').toLowerCase();
+  let videoId = '';
+  if (host === 'youtu.be') {
+    videoId = String(parsedUrl.pathname || '').replace(/^\/+/, '').split('/')[0];
+  } else if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+    if (parsedUrl.pathname === '/watch') {
+      videoId = parsedUrl.searchParams.get('v') || '';
+    } else if (parsedUrl.pathname.startsWith('/shorts/') || parsedUrl.pathname.startsWith('/embed/')) {
+      videoId = parsedUrl.pathname.split('/')[2] || '';
+    }
+  }
+  if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    return `https://www.youtube.com/embed/${videoId}`;
+  }
+  return '';
+}
+
+function formatDefaultLinkSiteName(hostname) {
+  const h = String(hostname || '').trim().toLowerCase();
+  if (!h) return '';
+  if (h === 'blooket.com' || h.endsWith('.blooket.com')) return 'Blooket';
+  if (h === 'kahoot.it' || h === 'kahoot.com' || h.endsWith('.kahoot.com')) return 'Kahoot!';
+  if (h === 'quizizz.com' || h.endsWith('.quizizz.com')) return 'Quizizz';
+  if (h === 'canva.com' || h.endsWith('.canva.com')) return 'Canva';
+  if (h === 'youtube.com' || h.endsWith('.youtube.com') || h === 'youtu.be') return 'YouTube';
+  const stripped = h.replace(/^(www|dashboard|app|play|create)\./i, '');
+  const rootLabel = stripped.split('.')[0] || h;
+  return rootLabel.charAt(0).toUpperCase() + rootLabel.slice(1);
+}
+
+function headerBlocksFraming(headers) {
+  if (!headers) return false;
+  const xfo = String(headers.get('x-frame-options') || '').trim();
+  if (xfo && /(deny|sameorigin|allow-from)/i.test(xfo)) {
+    return true;
+  }
+  const csp = String(headers.get('content-security-policy') || '');
+  const match = csp.match(/frame-ancestors\s+([^;]+)/i);
+  if (match) {
+    const directive = match[1].toLowerCase();
+    if (directive.includes("'none'")) return true;
+    const tokens = directive.trim().split(/\s+/);
+    const allowsMsMai = tokens.some(
+      (t) =>
+        t === '*' ||
+        t === 'https:' ||
+        t.includes('msmaihuynhenglish.com')
+    );
+    if (!allowsMsMai) return true;
+  }
+  return false;
+}
+
+async function readHtmlHeadChunk(resp, maxBytes = 65536) {
+  try {
+    if (!resp.body || typeof resp.body.getReader !== 'function') {
+      const txt = await resp.text();
+      return String(txt || '').slice(0, maxBytes);
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: false });
+    let total = 0;
+    let out = '';
+    while (total < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        const remaining = maxBytes - total;
+        const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+        out += decoder.decode(chunk, { stream: true });
+        total += chunk.byteLength;
+        if (total >= maxBytes || /<\/head>/i.test(out)) break;
+      }
+    }
+    out += decoder.decode();
+    try {
+      await reader.cancel();
+    } catch {}
+    return out;
+  } catch {
+    return '';
+  }
+}
+
+function decodeLinkHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, num) => {
+      const code = Number(num);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function readMetaTagContent(headHtml, attrName, attrValue) {
+  const escaped = attrValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re1 = new RegExp(
+    `<meta[^>]*\\b${attrName}\\s*=\\s*["']${escaped}["'][^>]*\\bcontent\\s*=\\s*(["'])([\\s\\S]*?)\\1[^>]*>`,
+    'i'
+  );
+  const m1 = headHtml.match(re1);
+  if (m1 && m1[2]) return decodeLinkHtmlEntities(m1[2]);
+  const re2 = new RegExp(
+    `<meta[^>]*\\bcontent\\s*=\\s*(["'])([\\s\\S]*?)\\1[^>]*\\b${attrName}\\s*=\\s*["']${escaped}["'][^>]*>`,
+    'i'
+  );
+  const m2 = headHtml.match(re2);
+  if (m2 && m2[2]) return decodeLinkHtmlEntities(m2[2]);
+  return '';
+}
+
+function extractLinkHtmlMetadata(html, finalUrl) {
+  const snippet = String(html || '').slice(0, 65536);
+  let title =
+    readMetaTagContent(snippet, 'property', 'og:title') ||
+    readMetaTagContent(snippet, 'name', 'twitter:title');
+  if (!title) {
+    const tm = snippet.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    if (tm && tm[1]) title = decodeLinkHtmlEntities(tm[1]);
+  }
+  if (/^(just a moment|attention required|access denied|403 forbidden|cloudflare|security check)/i.test(title)) {
+    title = '';
+  }
+
+  let description =
+    readMetaTagContent(snippet, 'property', 'og:description') ||
+    readMetaTagContent(snippet, 'name', 'twitter:description') ||
+    readMetaTagContent(snippet, 'name', 'description');
+  if (/enable javascript and cookies|attention required/i.test(description)) {
+    description = '';
+  }
+
+  let image =
+    readMetaTagContent(snippet, 'property', 'og:image') ||
+    readMetaTagContent(snippet, 'name', 'twitter:image');
+  if (image) {
+    try {
+      const resolvedImg = new URL(image, finalUrl);
+      image = resolvedImg.protocol === 'https:' ? resolvedImg.toString().slice(0, 500) : '';
+    } catch {
+      image = '';
+    }
+  }
+
+  const siteName = readMetaTagContent(snippet, 'property', 'og:site_name');
+  return {
+    title: title.slice(0, 160),
+    description: description.slice(0, 240),
+    image: image.slice(0, 500),
+    siteName: siteName.slice(0, 80),
+  };
 }
