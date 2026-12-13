@@ -45,6 +45,216 @@
 
   let htmlLibraryItems = DEFAULT_HTML_LIBRARY_ITEMS.slice();
   let htmlLibraryCategories = DEFAULT_HTML_CATEGORIES.map((c) => ({ ...c }));
+  let reactionCountsMap = Object.create(null);
+  let myReactionsMap = Object.create(null);
+
+  const REACTIONS = [
+    { key: 'like', emoji: '👍', label: 'Thích' },
+    { key: 'love', emoji: '❤️', label: 'Yêu thích' },
+    { key: 'haha', emoji: '😂', label: 'Haha' },
+    { key: 'wow', emoji: '😮', label: 'Wow' },
+    { key: 'sad', emoji: '😢', label: 'Buồn' },
+    { key: 'angry', emoji: '😡', label: 'Phẫn nộ' },
+    { key: 'dislike', emoji: '👎', label: 'Không thích' }
+  ];
+  const REACTION_MAP = new Map(REACTIONS.map((r) => [r.key, r]));
+  const REACTOR_STORAGE_KEY = 'ms_mai_reactor_id_v1';
+
+  function getStoredSessionToken() {
+    const storages = [];
+    try {
+      if (window.sessionStorage) storages.push(window.sessionStorage);
+    } catch (_) {}
+    try {
+      if (window.localStorage) storages.push(window.localStorage);
+    } catch (_) {}
+    for (const store of storages) {
+      try {
+        const raw = store.getItem('ms_mai_session_v2');
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.sessionToken === 'string' && parsed.sessionToken.trim()) {
+          return parsed.sessionToken.trim();
+        }
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  function getReactorId(createIfMissing = false) {
+    try {
+      const existing = window.localStorage ? window.localStorage.getItem(REACTOR_STORAGE_KEY) : '';
+      if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) return existing;
+      if (createIfMissing && window.localStorage) {
+        const nextId = `r_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+        window.localStorage.setItem(REACTOR_STORAGE_KEY, nextId);
+        return nextId;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function emptyReactionCounts() {
+    const counts = { total: 0 };
+    for (const r of REACTIONS) counts[r.key] = 0;
+    return counts;
+  }
+
+  function getItemReactionCounts(itemId) {
+    const raw = reactionCountsMap[itemId];
+    const counts = emptyReactionCounts();
+    if (!raw || typeof raw !== 'object') return counts;
+    let sum = 0;
+    for (const r of REACTIONS) {
+      const n = Math.max(0, Number(raw[r.key] || 0) | 0);
+      counts[r.key] = n;
+      sum += n;
+    }
+    counts.total = sum;
+    return counts;
+  }
+
+  function renderReactionBarHtml(itemId, { compact = false } = {}) {
+    const safeId = escapeHtml(itemId);
+    const mineKey = myReactionsMap[itemId] || '';
+    const activeDef = mineKey ? REACTION_MAP.get(mineKey) : null;
+    const counts = getItemReactionCounts(itemId);
+
+    const activeTop = REACTIONS.filter((r) => counts[r.key] > 0)
+      .sort((a, b) => counts[b.key] - counts[a.key])
+      .slice(0, 3);
+
+    const summaryTitle = REACTIONS.filter((r) => counts[r.key] > 0)
+      .map((r) => `${r.label}: ${counts[r.key]}`)
+      .join(' · ');
+
+    const btnStateCls = activeDef ? ` is-reacted is-react-${activeDef.key}` : '';
+    const mainEmoji = activeDef ? activeDef.emoji : '👍';
+    const mainLabel = activeDef ? activeDef.label : 'Thích';
+
+    return `
+      <div class="hd-react-bar${compact ? ' is-compact' : ''}" data-react-bar="${safeId}">
+        <div class="hd-react-wrap">
+          <div class="hd-react-pill-group">
+            <button
+              type="button"
+              class="hd-react-main-btn${btnStateCls}"
+              data-react-toggle="${safeId}"
+              aria-pressed="${activeDef ? 'true' : 'false'}"
+              title="${activeDef ? `Bỏ cảm xúc (${escapeHtml(mainLabel)})` : 'Thích bài này'}"
+            >
+              <span class="hd-react-btn-emoji" aria-hidden="true">${mainEmoji}</span>
+              <span class="hd-react-btn-text">${escapeHtml(mainLabel)}</span>
+            </button>
+            <button
+              type="button"
+              class="hd-react-more-btn${btnStateCls}"
+              data-react-open-picker="${safeId}"
+              aria-label="Chọn biểu tượng cảm xúc"
+              title="Chọn biểu tượng cảm xúc (👍 ❤️ 😂 😮 😢 😡 👎)"
+            >
+              <span aria-hidden="true">▾</span>
+            </button>
+          </div>
+          <div class="hd-react-dock" role="menu" aria-label="Biểu tượng cảm xúc">
+            ${REACTIONS.map((r) => {
+              const isMine = mineKey === r.key;
+              return `
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="hd-react-emoji-btn${isMine ? ' is-active' : ''}"
+                  data-react-pick="${r.key}"
+                  data-react-item="${safeId}"
+                  data-label="${escapeHtml(r.label)}"
+                  aria-label="${escapeHtml(r.label)}"
+                  aria-pressed="${isMine ? 'true' : 'false'}"
+                >
+                  <span aria-hidden="true">${r.emoji}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        ${
+          counts.total > 0
+            ? `
+              <div class="hd-react-summary" data-react-summary="${safeId}" title="${escapeHtml(summaryTitle)}">
+                <span class="hd-react-stack" aria-hidden="true">
+                  ${activeTop.map((r) => `<span class="hd-react-stack-dot">${r.emoji}</span>`).join('')}
+                </span>
+                <span class="hd-react-total">${counts.total}</span>
+              </div>
+            `
+            : `<div class="hd-react-summary is-empty" data-react-summary="${safeId}"></div>`
+        }
+      </div>
+    `;
+  }
+
+  function closeAllReactionPickers(exceptWrap = null) {
+    document.querySelectorAll('.hd-react-wrap.is-picker-open').forEach((wrap) => {
+      if (wrap !== exceptWrap) wrap.classList.remove('is-picker-open');
+    });
+  }
+
+  function refreshReactionNodes(itemId, pop = false) {
+    if (!itemId) return;
+    document.querySelectorAll('[data-react-bar]').forEach((el) => {
+      if (el.getAttribute('data-react-bar') !== itemId) return;
+      const isCompact = el.classList.contains('is-compact');
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderReactionBarHtml(itemId, { compact: isCompact });
+      const nextEl = tmp.firstElementChild;
+      if (nextEl) {
+        if (pop) nextEl.classList.add('is-pop');
+        el.replaceWith(nextEl);
+      }
+    });
+  }
+
+  async function applyReaction(itemId, rawNextReaction) {
+    if (!itemId) return;
+    const prevMine = myReactionsMap[itemId] || '';
+    const nextMine = rawNextReaction === prevMine ? '' : rawNextReaction || '';
+    const counts = getItemReactionCounts(itemId);
+    if (prevMine && counts[prevMine] > 0) counts[prevMine] -= 1;
+    if (nextMine && REACTION_MAP.has(nextMine)) counts[nextMine] = (counts[nextMine] || 0) + 1;
+    counts.total = REACTIONS.reduce((acc, r) => acc + (counts[r.key] || 0), 0);
+
+    reactionCountsMap[itemId] = counts;
+    if (nextMine) myReactionsMap[itemId] = nextMine;
+    else delete myReactionsMap[itemId];
+
+    closeAllReactionPickers();
+    refreshReactionNodes(itemId, true);
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = getStoredSessionToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch('/api/public/reactions', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          itemId,
+          reaction: rawNextReaction === prevMine ? '' : rawNextReaction || '',
+          reactorId: getReactorId(true)
+        })
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      if (payload && payload.ok === true && payload.counts) {
+        reactionCountsMap[itemId] = payload.counts;
+        if (payload.myReaction) myReactionsMap[itemId] = payload.myReaction;
+        else delete myReactionsMap[itemId];
+        refreshReactionNodes(itemId, false);
+      }
+    } catch (_) {
+      // Keep optimistic UI state cleanly
+    }
+  }
 
   // Expose catalog for easy inspection or extensions
   window.DEFAULT_HTML_LIBRARY_ITEMS = DEFAULT_HTML_LIBRARY_ITEMS;
@@ -76,6 +286,19 @@
     return map;
   }
 
+  function cleanLegacyHtmlLabel(label) {
+    const s = String(label || '').trim();
+    if (/^game\s+vui\s+html5?$/i.test(s)) return 'Game vui';
+    if (/^tài\s+liệu\s+html5?$/i.test(s)) return 'Tài liệu';
+    return s;
+  }
+
+  function cleanLegacyHtmlTag(tag) {
+    const s = String(tag || '').trim();
+    if (/^html5?\s+tương\s+tác$/i.test(s)) return 'Tương tác';
+    return s;
+  }
+
   function normalizeCategories(rawCategories, items = []) {
     const result = [];
     const seen = new Set();
@@ -86,7 +309,7 @@
         const id = normalizeCategorySlug(raw.id, '');
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        const label = String(raw.label || '').trim() || defaultCategoryLabel(id);
+        const label = cleanLegacyHtmlLabel(raw.label) || defaultCategoryLabel(id);
         result.push({ id, label });
       }
     }
@@ -102,7 +325,7 @@
       for (const item of items) {
         if (!item || !item.category || seen.has(item.category)) continue;
         seen.add(item.category);
-        const label = String(item.categoryLabel || '').trim() || defaultCategoryLabel(item.category);
+        const label = cleanLegacyHtmlLabel(item.categoryLabel) || defaultCategoryLabel(item.category);
         result.push({ id: item.category, label });
       }
     }
@@ -181,8 +404,8 @@
     const activeMap = categoryMap instanceof Map ? categoryMap : buildCategoryMap(htmlLibraryCategories);
     const resolvedFromCategories = activeMap.get(category) || '';
     const categoryLabel =
-      String(raw.categoryLabel || '').trim() ||
-      resolvedFromCategories ||
+      cleanLegacyHtmlLabel(raw.categoryLabel) ||
+      cleanLegacyHtmlLabel(resolvedFromCategories) ||
       (category === 'game' ? 'Game vui' : 'Tài liệu');
     const title = String(raw.title || '').trim() || 'Tài liệu';
     const summary = String(raw.summary || '').trim();
@@ -190,7 +413,7 @@
     const fileName = String(raw.fileName || '').trim();
     const fileSize = String(raw.fileSize || '').trim();
     const tags = Array.isArray(raw.tags)
-      ? raw.tags.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 8)
+      ? raw.tags.map((t) => cleanLegacyHtmlTag(t)).filter(Boolean).slice(0, 8)
       : [];
     const createdAtMs = Number(raw.createdAtMs) || 0;
     const createdAt = String(raw.createdAt || '').trim();
@@ -295,7 +518,7 @@
     if (isLive) {
       const actionLabel = item.category === 'game' ? 'Mở chơi ngay' : 'Xem ngay';
       const btnVariant = tone === 'emerald' ? 'hd-btn--moss' : tone === 'cobalt' ? 'hd-btn--cobalt' : 'hd-btn--crimson';
-      const statusText = item.category === 'game' ? 'Chơi trực tiếp · HTML5' : 'Mở xem · HTML5';
+      const statusText = item.category === 'game' ? 'Chơi trực tiếp' : 'Mở xem';
       const tags = Array.isArray(item.tags) ? item.tags : [];
 
       return `
@@ -310,7 +533,6 @@
           <div class="hd-html-card-body">
             <div class="hd-html-card-top">
               <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
-              <span class="hd-html-file-chip">.HTML</span>
             </div>
             <h3>${escapeHtml(item.title)}</h3>
             <p>${escapeHtml(item.summary)}</p>
@@ -323,6 +545,7 @@
                 <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener" data-open-html-newtab="${escapeHtml(item.id)}">Mở tab mới</a>
               </div>
             </div>
+            ${renderReactionBarHtml(item.id)}
           </div>
         </article>
       `;
@@ -341,7 +564,6 @@
             <div class="hd-editorial-headline">${escapeHtml(item.title)}</div>
             <div class="hd-editorial-pills">
               <span class="hd-soon-badge">Sắp ra mắt</span>
-              <span class="hd-peach-pill">.HTML</span>
             </div>
           </div>
         </div>
@@ -377,6 +599,7 @@
             <h2 id="hd-viewer-title">Trình xem tương tác HTML</h2>
           </div>
           <div class="hd-viewer-controls">
+            <div id="hd-viewer-react-slot" class="hd-viewer-react-slot"></div>
             <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
             <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
             <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
@@ -460,6 +683,10 @@
       if (elTitle) elTitle.textContent = item.title || '';
       if (elCat) elCat.textContent = item.categoryLabel || '';
       if (linkNewTab) linkNewTab.href = safeFile;
+      const reactSlot = dialog.querySelector('#hd-viewer-react-slot');
+      if (reactSlot) {
+        reactSlot.innerHTML = renderReactionBarHtml(item.id, { compact: true });
+      }
       if (iframe) {
         iframe.title = item.title || 'Nội dung tương tác HTML';
         iframe.src = safeFile;
@@ -494,8 +721,9 @@
 
     document.addEventListener('fullscreenchange', syncFullscreenLabel);
 
-    // Click on backdrop closes modal cleanly
+    // Click on backdrop closes modal cleanly; reaction clicks inside modal update state
     dialog.addEventListener('click', (event) => {
+      if (handleReactionEvent(event)) return;
       if (event.target === dialog) closeViewer();
     });
 
@@ -505,15 +733,64 @@
     return { openViewer, closeViewer };
   }
 
+  function handleReactionEvent(event) {
+    const pickBtn = event.target.closest('[data-react-pick]');
+    if (pickBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const itemId = pickBtn.getAttribute('data-react-item') || '';
+      const rx = pickBtn.getAttribute('data-react-pick') || '';
+      if (itemId && rx) applyReaction(itemId, rx);
+      return true;
+    }
+
+    const openPickerBtn = event.target.closest('[data-react-open-picker]');
+    if (openPickerBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const wrap = openPickerBtn.closest('.hd-react-wrap');
+      if (wrap) {
+        const willOpen = !wrap.classList.contains('is-picker-open');
+        closeAllReactionPickers(wrap);
+        wrap.classList.toggle('is-picker-open', willOpen);
+      }
+      return true;
+    }
+
+    const toggleBtn = event.target.closest('[data-react-toggle]');
+    if (toggleBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const itemId = toggleBtn.getAttribute('data-react-toggle') || '';
+      if (itemId) {
+        const mine = myReactionsMap[itemId] || '';
+        applyReaction(itemId, mine ? '' : 'like');
+      }
+      return true;
+    }
+    return false;
+  }
+
   async function fetchPublicHtmlLibrary() {
     try {
-      const response = await fetch('/api/public/html-library', { cache: 'no-store' });
+      const existingCid = getReactorId(false);
+      const qs = existingCid ? `?reactorId=${encodeURIComponent(existingCid)}` : '';
+      const headers = {};
+      const token = getStoredSessionToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch(`/api/public/html-library${qs}`, {
+        cache: 'no-store',
+        headers,
+        credentials: 'same-origin'
+      });
       if (!response.ok) return null;
       const data = await response.json();
       if (data && data.ok === true && Array.isArray(data.items)) {
         return {
           items: data.items,
-          categories: Array.isArray(data.categories) ? data.categories : null
+          categories: Array.isArray(data.categories) ? data.categories : null,
+          reactions: data.reactions && typeof data.reactions === 'object' ? data.reactions : {},
+          myReactions: data.myReactions && typeof data.myReactions === 'object' ? data.myReactions : {}
         };
       }
     } catch (_) {
@@ -562,15 +839,21 @@
       const grid = hub.querySelector('[data-hub-grid]');
       const searchInput = hub.querySelector(`#${searchId}`);
 
-      function getFilterList() {
-        return [
-          { key: 'all', label: 'Tất cả' },
-          ...htmlLibraryCategories.map((cat) => ({ key: cat.id, label: cat.label }))
-        ];
+      const COMPACT_THRESHOLD = 6;
+      const QUICK_PILL_LIMIT = 4;
+
+      function getVisibleCategoriesWithCounts() {
+        const allCats = htmlLibraryCategories.map((cat) => ({
+          key: cat.id,
+          label: cat.label,
+          count: htmlLibraryItems.filter((it) => matchesFilter(it, cat.id)).length
+        }));
+        if (htmlLibraryItems.length === 0) return allCats;
+        return allCats.filter((c) => c.count > 0 || c.key === activeFilter);
       }
 
       function syncFilterButtonsState() {
-        const filterBtns = filtersContainer.querySelectorAll('.hd-hub-filter-btn');
+        const filterBtns = filtersContainer.querySelectorAll('.hd-hub-filter-btn, .hd-cat-option');
         filterBtns.forEach((b) => {
           const active = b.dataset.filter === activeFilter;
           b.classList.toggle('is-active', active);
@@ -578,37 +861,138 @@
         });
       }
 
+      function filterDropdownOptions(rawQuery) {
+        const q = normalizeText(rawQuery).trim();
+        const listEl = filtersContainer.querySelector('.hd-cat-list');
+        if (!listEl) return;
+        let visibleCount = 0;
+        listEl.querySelectorAll('.hd-cat-option').forEach((opt) => {
+          const hay = normalizeText(opt.getAttribute('data-cat-label') || opt.textContent || '');
+          const match = !q || hay.includes(q);
+          opt.hidden = !match;
+          if (match) visibleCount += 1;
+        });
+        const emptyMsg = listEl.querySelector('.hd-cat-empty');
+        if (emptyMsg) emptyMsg.hidden = visibleCount > 0;
+      }
+
       function renderFilters() {
-        const filters = getFilterList();
-        const validKeys = new Set(filters.map((f) => f.key));
+        const visibleCats = getVisibleCategoriesWithCounts();
+        const validKeys = new Set(['all', ...visibleCats.map((c) => c.key)]);
         if (!validKeys.has(activeFilter)) {
           activeFilter = 'all';
         }
-        filtersContainer.innerHTML = filters
-          .map((f) => {
-            const count = htmlLibraryItems.filter((it) => matchesFilter(it, f.key)).length;
-            const active = f.key === activeFilter;
-            return `
-              <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
-                <span>${escapeHtml(f.label)}</span>
-                <span class="hd-hub-count">${count}</span>
-              </button>
-            `;
-          })
-          .join('');
+        const totalCount = htmlLibraryItems.length;
+
+        if (visibleCats.length <= COMPACT_THRESHOLD) {
+          filtersContainer.classList.remove('is-compact-bar');
+          const flat = [{ key: 'all', label: 'Tất cả', count: totalCount }, ...visibleCats];
+          filtersContainer.innerHTML = flat
+            .map((f) => {
+              const active = f.key === activeFilter;
+              return `
+                <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
+                  <span>${escapeHtml(f.label)}</span>
+                  <span class="hd-hub-count">${f.count}</span>
+                </button>
+              `;
+            })
+            .join('');
+          return;
+        }
+
+        const quickCats = [...visibleCats]
+          .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'))
+          .slice(0, QUICK_PILL_LIMIT);
+        const quickSet = new Set(quickCats.map((c) => c.key));
+        const activeCatObj = visibleCats.find((c) => c.key === activeFilter) || null;
+        const triggerIsActive = Boolean(activeCatObj && !quickSet.has(activeCatObj.key));
+
+        const sortedDropdownCats = [...visibleCats].sort((a, b) =>
+          a.label.localeCompare(b.label, 'vi')
+        );
+        const dropdownItems = [
+          { key: 'all', label: 'Tất cả chủ đề', count: totalCount },
+          ...sortedDropdownCats
+        ];
+
+        const triggerLabel = triggerIsActive
+          ? `${activeCatObj.label}`
+          : `Tất cả chủ đề (${visibleCats.length})`;
+        const triggerCountBadge = triggerIsActive
+          ? `<span class="hd-hub-count">${activeCatObj.count}</span>`
+          : '';
+
+        filtersContainer.classList.add('is-compact-bar');
+        filtersContainer.innerHTML = `
+          <button type="button" class="hd-hub-filter-btn${activeFilter === 'all' ? ' is-active' : ''}" data-filter="all" aria-pressed="${activeFilter === 'all' ? 'true' : 'false'}">
+            <span>Tất cả</span>
+            <span class="hd-hub-count">${totalCount}</span>
+          </button>
+          <div class="hd-cat-picker">
+            <button
+              type="button"
+              class="hd-cat-trigger${triggerIsActive ? ' is-active' : ''}"
+              data-cat-picker-toggle
+              aria-haspopup="listbox"
+              aria-expanded="false"
+            >
+              <span class="hd-cat-trigger-icon" aria-hidden="true">📂</span>
+              <span class="hd-cat-trigger-label">${escapeHtml(triggerLabel)}</span>
+              ${triggerCountBadge}
+              <span class="hd-cat-trigger-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="hd-cat-menu" role="dialog" aria-label="Chọn chủ đề">
+              <div class="hd-cat-search-wrap">
+                <input
+                  type="search"
+                  class="hd-cat-search-input"
+                  placeholder="Tìm chủ đề (VD: IELTS, MATH, MOVERS)..."
+                  aria-label="Tìm nhanh chủ đề"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="hd-cat-list" role="listbox">
+                ${dropdownItems
+                  .map((c) => {
+                    const active = c.key === activeFilter;
+                    return `
+                      <button
+                        type="button"
+                        role="option"
+                        class="hd-cat-option${active ? ' is-active' : ''}"
+                        data-filter="${escapeHtml(c.key)}"
+                        data-cat-label="${escapeHtml(c.label)}"
+                        aria-selected="${active ? 'true' : 'false'}"
+                      >
+                        <span class="hd-cat-opt-text">${escapeHtml(c.label)}</span>
+                        <span class="hd-hub-count">${c.count}</span>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+                <p class="hd-cat-empty" hidden>Không tìm thấy chủ đề phù hợp.</p>
+              </div>
+            </div>
+          </div>
+          <div class="hd-hub-quick-rail" role="group" aria-label="Chủ đề nổi bật">
+            ${quickCats
+              .map((f) => {
+                const active = f.key === activeFilter;
+                return `
+                  <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
+                    <span>${escapeHtml(f.label)}</span>
+                    <span class="hd-hub-count">${f.count}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        `;
       }
 
       function updateCounts() {
-        const filterBtns = filtersContainer.querySelectorAll('.hd-hub-filter-btn');
-        filterBtns.forEach((btn) => {
-          const filterKey = btn.dataset.filter || 'all';
-          const countEl = btn.querySelector('.hd-hub-count');
-          if (countEl) {
-            countEl.textContent = String(
-              htmlLibraryItems.filter((it) => matchesFilter(it, filterKey)).length
-            );
-          }
-        });
+        renderFilters();
       }
 
       function renderGrid(animateEntry = false) {
@@ -642,11 +1026,43 @@
       }
 
       filtersContainer.addEventListener('click', (event) => {
-        const btn = event.target.closest('.hd-hub-filter-btn');
+        const toggleBtn = event.target.closest('[data-cat-picker-toggle]');
+        if (toggleBtn) {
+          event.stopPropagation();
+          const picker = toggleBtn.closest('.hd-cat-picker');
+          if (picker) {
+            const willOpen = !picker.classList.contains('is-open');
+            document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
+              p.classList.remove('is-open');
+              const t = p.querySelector('[data-cat-picker-toggle]');
+              if (t) t.setAttribute('aria-expanded', 'false');
+            });
+            picker.classList.toggle('is-open', willOpen);
+            toggleBtn.setAttribute('aria-expanded', String(willOpen));
+            if (willOpen) {
+              const catSearch = picker.querySelector('.hd-cat-search-input');
+              if (catSearch) {
+                catSearch.value = '';
+                filterDropdownOptions('');
+                setTimeout(() => catSearch.focus(), 20);
+              }
+            }
+          }
+          return;
+        }
+
+        const btn = event.target.closest('.hd-hub-filter-btn, .hd-cat-option');
         if (!btn) return;
         activeFilter = btn.dataset.filter || 'all';
-        syncFilterButtonsState();
+        renderFilters();
         renderGrid(true);
+      });
+
+      filtersContainer.addEventListener('input', (event) => {
+        const catInput = event.target.closest('.hd-cat-search-input');
+        if (catInput) {
+          filterDropdownOptions(catInput.value);
+        }
       });
 
       searchInput?.addEventListener('input', () => {
@@ -655,6 +1071,8 @@
       });
 
       grid.addEventListener('click', (event) => {
+        if (handleReactionEvent(event)) return;
+
         const resetBtn = event.target.closest('[data-reset-hub]');
         if (resetBtn) {
           activeFilter = 'all';
@@ -687,8 +1105,34 @@
       hubControllers.push({ renderFilters, updateCounts, renderGrid });
     });
 
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.hd-react-wrap')) {
+        closeAllReactionPickers();
+      }
+      if (!event.target.closest('.hd-cat-picker')) {
+        document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
+          p.classList.remove('is-open');
+          const t = p.querySelector('[data-cat-picker-toggle]');
+          if (t) t.setAttribute('aria-expanded', 'false');
+        });
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        closeAllReactionPickers();
+        document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
+          p.classList.remove('is-open');
+          const t = p.querySelector('[data-cat-picker-toggle]');
+          if (t) t.setAttribute('aria-expanded', 'false');
+        });
+      }
+    });
+
     libraryPromise.then((payload) => {
       if (!payload) return;
+      reactionCountsMap = payload.reactions || Object.create(null);
+      myReactionsMap = payload.myReactions || Object.create(null);
       const baseCategories = normalizeCategories(payload.categories);
       const categoryMap = buildCategoryMap(baseCategories);
       const merged = mergeLibraryItems(payload.items, categoryMap);

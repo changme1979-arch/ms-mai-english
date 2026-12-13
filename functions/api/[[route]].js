@@ -177,6 +177,10 @@ const MIME_TYPES = {
 
 let claimTableReady = false;
 let siteVisitsTableReady = false;
+let publicItemReactionsTableReady = false;
+
+const PUBLIC_REACTION_TYPES = ['like', 'love', 'haha', 'wow', 'sad', 'angry', 'dislike'];
+const PUBLIC_REACTION_SET = new Set(PUBLIC_REACTION_TYPES);
 
 const ANALYTICS_BOT_UA_RE =
   /googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|semrush|ahrefs|mj12bot|bytespider|gptbot|claudebot|curl\/|wget\/|python-requests/i;
@@ -503,6 +507,165 @@ async function ensureSiteVisitsTable(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_site_visits_day ON site_visits(day_key)'),
   ]);
   siteVisitsTableReady = true;
+}
+
+async function ensurePublicItemReactionsTable(env) {
+  if (publicItemReactionsTableReady) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS public_item_reactions (
+        item_id TEXT NOT NULL,
+        reactor_hash TEXT NOT NULL,
+        reaction TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (item_id, reactor_hash)
+      )`
+    ),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_public_item_reactions_item ON public_item_reactions(item_id)'),
+  ]);
+  publicItemReactionsTableReady = true;
+}
+
+function emptyReactionCounts() {
+  const out = { total: 0 };
+  for (const k of PUBLIC_REACTION_TYPES) out[k] = 0;
+  return out;
+}
+
+async function computeReactorHash(env, request, clientReactorId = '') {
+  try {
+    const sessObj = await getSession(env, request);
+    if (sessObj && isPlainObject(sessObj.user) && sessObj.user.code) {
+      const code = String(sessObj.user.code).trim().toUpperCase();
+      if (code) {
+        return bytesToHex(await sha256Bytes(`user:${code}|msmai-react-v1`)).slice(0, 20);
+      }
+    }
+  } catch {}
+  const cleanCid = String(clientReactorId || '').trim();
+  if (/^[a-zA-Z0-9_-]{8,64}$/.test(cleanCid)) {
+    return bytesToHex(await sha256Bytes(`cid:${cleanCid}|msmai-react-v1`)).slice(0, 20);
+  }
+  const forwardedFor = String(request.headers.get('X-Forwarded-For') || '').split(',')[0].trim();
+  const ip = String(request.headers.get('CF-Connecting-IP') || forwardedFor || 'unknown').trim();
+  const ua = String(request.headers.get('User-Agent') || '').slice(0, 250);
+  return bytesToHex(await sha256Bytes(`ip:${ip}|${ua}|msmai-react-v1`)).slice(0, 20);
+}
+
+async function loadPublicReactionsSummary(env, reactorHash = '', targetItemId = '') {
+  try {
+    await ensurePublicItemReactionsTable(env);
+  } catch {
+    publicItemReactionsTableReady = false;
+    return { counts: {}, mine: {} };
+  }
+
+  const filterClause = targetItemId ? 'WHERE item_id = ?' : '';
+  const stmt = targetItemId
+    ? env.DB.prepare(
+        `SELECT item_id, reaction, COUNT(*) AS cnt FROM public_item_reactions ${filterClause} GROUP BY item_id, reaction`
+      ).bind(targetItemId)
+    : env.DB.prepare(
+        'SELECT item_id, reaction, COUNT(*) AS cnt FROM public_item_reactions GROUP BY item_id, reaction'
+      );
+
+  const agg = await stmt.all();
+  const counts = {};
+  for (const row of agg.results || []) {
+    const iid = String(row.item_id || '').trim();
+    const rx = String(row.reaction || '').trim().toLowerCase();
+    const cnt = Number(row.cnt || 0);
+    if (!iid || !PUBLIC_REACTION_SET.has(rx) || cnt <= 0) continue;
+    if (!counts[iid]) counts[iid] = emptyReactionCounts();
+    counts[iid][rx] = cnt;
+    counts[iid].total += cnt;
+  }
+
+  const mine = {};
+  if (reactorHash) {
+    const mineStmt = targetItemId
+      ? env.DB.prepare(
+          'SELECT item_id, reaction FROM public_item_reactions WHERE reactor_hash = ? AND item_id = ?'
+        ).bind(reactorHash, targetItemId)
+      : env.DB.prepare(
+          'SELECT item_id, reaction FROM public_item_reactions WHERE reactor_hash = ?'
+        ).bind(reactorHash);
+    const mineRes = await mineStmt.all();
+    for (const row of mineRes.results || []) {
+      const iid = String(row.item_id || '').trim();
+      const rx = String(row.reaction || '').trim().toLowerCase();
+      if (iid && PUBLIC_REACTION_SET.has(rx)) {
+        mine[iid] = rx;
+      }
+    }
+  }
+  return { counts, mine };
+}
+
+async function handlePublicReactionToggle(env, request, reqUrl, res) {
+  const origin = request.headers.get('Origin') || '';
+  if (origin && !isAllowedAnalyticsOrigin(origin, reqUrl)) {
+    return res.json(403, { ok: false, error: 'Forbidden origin' });
+  }
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) {
+    return res.json(400, { ok: false, error: 'Invalid JSON payload' });
+  }
+  const body = parsed.payload;
+  const itemId = String(body.itemId || '').trim();
+  if (!/^[a-zA-Z0-9._-]{1,120}$/.test(itemId)) {
+    return res.json(400, { ok: false, error: 'Invalid itemId' });
+  }
+  const rawReaction = String(body.reaction ?? '').trim().toLowerCase();
+  if (rawReaction && !PUBLIC_REACTION_SET.has(rawReaction)) {
+    return res.json(400, { ok: false, error: 'Invalid reaction type' });
+  }
+  const clientReactorId = String(body.reactorId || '').trim();
+
+  try {
+    await ensurePublicItemReactionsTable(env);
+  } catch {
+    publicItemReactionsTableReady = false;
+    return res.json(500, { ok: false, error: 'Reaction storage unavailable' });
+  }
+
+  try {
+    const reactorHash = await computeReactorHash(env, request, clientReactorId);
+    const existing = await env.DB.prepare(
+      'SELECT reaction FROM public_item_reactions WHERE item_id = ? AND reactor_hash = ? LIMIT 1'
+    )
+      .bind(itemId, reactorHash)
+      .first();
+    const prevRx = existing && existing.reaction ? String(existing.reaction).trim().toLowerCase() : '';
+    let nextRx = '';
+
+    if (!rawReaction || prevRx === rawReaction) {
+      await env.DB.prepare('DELETE FROM public_item_reactions WHERE item_id = ? AND reactor_hash = ?')
+        .bind(itemId, reactorHash)
+        .run();
+      nextRx = '';
+    } else {
+      const now = Date.now();
+      await env.DB.prepare(
+        `INSERT INTO public_item_reactions (item_id, reactor_hash, reaction, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(item_id, reactor_hash) DO UPDATE SET reaction = excluded.reaction, updated_at = excluded.updated_at`
+      )
+        .bind(itemId, reactorHash, rawReaction, now)
+        .run();
+      nextRx = rawReaction;
+    }
+
+    const summary = await loadPublicReactionsSummary(env, '', itemId);
+    return res.json(200, {
+      ok: true,
+      itemId,
+      myReaction: nextRx,
+      counts: summary.counts[itemId] || emptyReactionCounts(),
+    });
+  } catch {
+    return res.json(500, { ok: false, error: 'Không thể lưu cảm xúc.' });
+  }
 }
 
 function isAllowedAnalyticsOrigin(origin, reqUrl) {
@@ -2454,9 +2617,22 @@ const PUBLIC_HTML_UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|w
 const PUBLIC_HTML_CATEGORY_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const PUBLIC_HTML_RESERVED_CATEGORIES = new Set(['all', 'soon']);
 const DEFAULT_PUBLIC_HTML_CATEGORIES = [
-  { id: 'game', label: 'Game vui HTML' },
-  { id: 'doc', label: 'Tài liệu HTML' },
+  { id: 'game', label: 'Game vui' },
+  { id: 'doc', label: 'Tài liệu' },
 ];
+
+function cleanLegacyPublicHtmlLabel(label) {
+  const s = String(label || '').trim().slice(0, 60);
+  if (/^game\s+vui\s+html5?$/i.test(s)) return 'Game vui';
+  if (/^tài\s+liệu\s+html5?$/i.test(s)) return 'Tài liệu';
+  return s;
+}
+
+function cleanLegacyPublicHtmlTag(tag) {
+  const s = String(tag || '').trim().slice(0, 40);
+  if (/^html5?\s+tương\s+tác$/i.test(s)) return 'Tương tác';
+  return s;
+}
 
 function createDefaultPublicHtmlCategories() {
   return DEFAULT_PUBLIC_HTML_CATEGORIES.map((c) => ({ id: c.id, label: c.label }));
@@ -2556,8 +2732,8 @@ function normalizePublicHtmlCategory(rawCat, fallback = 'doc') {
 }
 
 function getDefaultPublicHtmlCategoryLabel(category) {
-  if (category === 'game') return 'Game vui HTML';
-  if (category === 'doc') return 'Tài liệu HTML';
+  if (category === 'game') return 'Game vui';
+  if (category === 'doc') return 'Tài liệu';
   return String(category || 'doc');
 }
 
@@ -2569,7 +2745,7 @@ function normalizePublicHtmlCategories(rawList) {
   for (const entry of rawList) {
     if (!isPlainObject(entry)) continue;
     const id = normalizePublicHtmlCategoryId(entry.id);
-    const label = String(entry.label || '').trim().slice(0, 60);
+    const label = cleanLegacyPublicHtmlLabel(entry.label);
     if (!id || !label) continue;
     const labelKey = label.toLowerCase();
     if (seenIds.has(id) || seenLabels.has(labelKey)) continue;
@@ -2615,10 +2791,10 @@ function getPublicHtmlCategoryLabel(category, categories = null, fallbackLabel =
   if (Array.isArray(categories)) {
     const found = categories.find((c) => isPlainObject(c) && normalizePublicHtmlCategoryId(c.id) === catId);
     if (found && String(found.label || '').trim()) {
-      return String(found.label).trim().slice(0, 60);
+      return cleanLegacyPublicHtmlLabel(found.label);
     }
   }
-  const fb = String(fallbackLabel || '').trim().slice(0, 60);
+  const fb = cleanLegacyPublicHtmlLabel(fallbackLabel);
   if (fb) return fb;
   return getDefaultPublicHtmlCategoryLabel(catId);
 }
@@ -2664,7 +2840,7 @@ function normalizePublicHtmlTags(rawTags) {
   const out = [];
   for (const t of rawTags) {
     if (typeof t !== 'string' && typeof t !== 'number') continue;
-    const clean = String(t).trim().slice(0, 40);
+    const clean = cleanLegacyPublicHtmlTag(t);
     if (clean) {
       out.push(clean);
       if (out.length >= 5) break;
@@ -3132,10 +3308,26 @@ export async function onRequest(context) {
         if (clean) sanitizedItems.push(clean);
       }
       const categories = buildPublicHtmlCategoriesFromDb(baseCategories, sanitizedItems);
+      let reactions = {};
+      let myReactions = {};
+      try {
+        const clientReactorId = String(url.searchParams.get('reactorId') || '').trim();
+        const sessObj = await getSession(env, request).catch(() => null);
+        const hasSession = Boolean(sessObj && sessObj.user && sessObj.user.code);
+        const reactorHash =
+          hasSession || /^[a-zA-Z0-9_-]{8,64}$/.test(clientReactorId)
+            ? await computeReactorHash(env, request, clientReactorId)
+            : '';
+        const summary = await loadPublicReactionsSummary(env, reactorHash);
+        reactions = summary.counts;
+        myReactions = summary.mine;
+      } catch {}
       return res.json(200, {
         ok: true,
         items: sortPublicHtmlItemsDesc(sanitizedItems),
         categories,
+        reactions,
+        myReactions,
       });
     } catch {
       return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
@@ -3181,6 +3373,11 @@ export async function onRequest(context) {
         teacherState.publicHtmlCategories = ensurePublicHtmlCategories(
           teacherState.publicHtmlCategories
         );
+        try {
+          teacherState.publicHtmlReactions = (await loadPublicReactionsSummary(env, '')).counts;
+        } catch {
+          teacherState.publicHtmlReactions = {};
+        }
         teacherState.classLeaderboard = computeClassLeaderboard(data, null);
         const { leaderboards, attemptCounts } = computeExamStats(data, null);
         teacherState.examLeaderboards = leaderboards;
@@ -3214,6 +3411,10 @@ export async function onRequest(context) {
 
   if (path === '/api/analytics/track') {
     return handleAnalyticsTrack(env, request, url, res);
+  }
+
+  if (path === '/api/public/reactions') {
+    return handlePublicReactionToggle(env, request, url, res);
   }
 
   if (path === '/api/social/auth') {

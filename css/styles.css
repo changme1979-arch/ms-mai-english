@@ -24101,6 +24101,33 @@ button.cstudio-class-pill {
   font-weight: 700;
 }
 
+.pubhtml-react-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pubhtml-react-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background-color: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  color: var(--color-ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.pubhtml-react-total {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--color-ink-muted);
+}
+
 .pubhtml-item-actions {
   display: flex;
   flex-direction: column;

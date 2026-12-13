@@ -2855,6 +2855,194 @@ dialog#panel .close-form button:hover {
   color: var(--hd-white);
 }
 
+.hd-hub-filters.is-compact-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+
+.hd-hub-filters.is-compact-bar > .hd-hub-filter-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.hd-hub-quick-rail {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: 2px;
+}
+
+.hd-hub-quick-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.hd-hub-quick-rail .hd-hub-filter-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.hd-cat-picker {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.hd-cat-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(21, 94, 148, 0.32);
+  background: var(--hd-white);
+  color: var(--hd-navy);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.hd-cat-trigger:hover {
+  background: var(--hd-ice);
+  border-color: var(--hd-cobalt);
+}
+
+.hd-cat-trigger.is-active {
+  background: var(--hd-cobalt);
+  border-color: var(--hd-cobalt);
+  color: var(--hd-white);
+}
+
+.hd-cat-trigger.is-active .hd-hub-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: var(--hd-white);
+}
+
+.hd-cat-trigger-caret {
+  font-size: 0.78rem;
+  opacity: 0.8;
+  transition: transform 0.16s ease;
+}
+
+.hd-cat-picker.is-open .hd-cat-trigger-caret {
+  transform: rotate(180deg);
+}
+
+.hd-cat-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(460px, calc(100vw - 28px));
+  padding: 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1.5px solid rgba(21, 94, 148, 0.18);
+  box-shadow: 0 18px 42px rgba(15, 39, 66, 0.20), 0 4px 12px rgba(15, 39, 66, 0.08);
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hd-cat-picker.is-open .hd-cat-menu {
+  display: flex;
+}
+
+.hd-cat-search-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(21, 94, 148, 0.22);
+  background: #f8fbff;
+  color: var(--hd-navy-deep);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.hd-cat-search-input:focus {
+  outline: 2px solid var(--hd-cobalt);
+  outline-offset: 1px;
+  background: #ffffff;
+}
+
+.hd-cat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.hd-cat-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(21, 94, 148, 0.12);
+  background: #f8fbff;
+  color: var(--hd-navy);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.hd-cat-option:hover {
+  background: var(--hd-ice);
+  border-color: rgba(21, 94, 148, 0.34);
+}
+
+.hd-cat-option.is-active {
+  background: var(--hd-cobalt);
+  border-color: var(--hd-cobalt);
+  color: #ffffff;
+}
+
+.hd-cat-option.is-active .hd-hub-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.hd-cat-opt-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.hd-cat-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--hd-ink-soft);
+}
+
+.hd-cat-option[hidden],
+.hd-cat-empty[hidden] {
+  display: none;
+}
+
 .hd-hub-search {
   position: relative;
   width: min(320px, 100%);
@@ -2901,13 +3089,20 @@ dialog#panel .close-form button:hover {
 }
 
 .hd-html-card {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   border-radius: var(--hd-radius-card);
-  overflow: hidden;
+  overflow: visible;
   background: var(--hd-tint);
   border: 1.5px solid rgba(21, 94, 148, 0.16);
   border-top: 5px solid var(--hd-cobalt);
+}
+
+.hd-html-card:has(.hd-react-wrap:hover),
+.hd-html-card:has(.hd-react-wrap.is-picker-open) {
+  z-index: 30;
 }
 
 .hd-html-card--cobalt {
@@ -2937,6 +3132,7 @@ dialog#panel .close-form button:hover {
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
+  border-radius: calc(var(--hd-radius-card) - 2px) calc(var(--hd-radius-card) - 2px) 0 0;
   background: var(--hd-sky-hero);
 }
 
@@ -2944,6 +3140,7 @@ dialog#panel .close-form button:hover {
   height: 100%;
   aspect-ratio: auto;
   min-height: 310px;
+  border-radius: calc(var(--hd-radius-card) - 2px) 0 0 calc(var(--hd-radius-card) - 2px);
 }
 
 .hd-html-card-media img {
@@ -3760,6 +3957,7 @@ html.hd-js:not([data-motion="reduced"]) .hd-reveal.is-visible {
   .hd-hub-grid > .hd-html-card--live:first-child .hd-html-card-media {
     aspect-ratio: 16 / 10;
     min-height: 0;
+    border-radius: calc(var(--hd-radius-card) - 2px) calc(var(--hd-radius-card) - 2px) 0 0;
   }
 
   .hd-course-lower,
@@ -4184,5 +4382,325 @@ html[data-motion="reduced"] *::after {
   .hd-secondary-card,
   .hd-html-viewer {
     transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   Facebook-Style 7-Reaction Bar & Hover Dock
+   ========================================================================== */
+.hd-react-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(21, 94, 148, 0.14);
+}
+
+.hd-react-bar.is-compact {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  gap: 6px;
+}
+
+.hd-react-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hd-react-pill-group {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 999px;
+  background: var(--hd-white);
+  border: 1.5px solid rgba(21, 94, 148, 0.22);
+  overflow: hidden;
+}
+
+.hd-react-main-btn,
+.hd-react-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--hd-ink-soft);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.hd-react-main-btn {
+  padding: 5px 10px 5px 12px;
+}
+
+.hd-react-more-btn {
+  padding: 5px 10px 5px 7px;
+  border-left: 1px solid rgba(21, 94, 148, 0.14);
+  font-size: 0.78rem;
+}
+
+.hd-react-bar.is-compact .hd-react-main-btn,
+.hd-react-bar.is-compact .hd-react-more-btn {
+  min-height: 34px;
+  font-size: 0.8rem;
+}
+
+.hd-react-main-btn:hover,
+.hd-react-more-btn:hover {
+  background: rgba(21, 94, 148, 0.08);
+  color: var(--hd-navy-deep);
+}
+
+.hd-react-btn-emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.hd-react-bar.is-pop .hd-react-btn-emoji {
+  animation: hdReactPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes hdReactPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.38) rotate(-8deg); }
+  100% { transform: scale(1); }
+}
+
+.hd-react-main-btn.is-reacted.is-react-like,
+.hd-react-more-btn.is-reacted.is-react-like {
+  color: #1877F2;
+  background: rgba(24, 119, 242, 0.10);
+}
+
+.hd-react-main-btn.is-reacted.is-react-love,
+.hd-react-more-btn.is-reacted.is-react-love {
+  color: #E11D48;
+  background: rgba(225, 29, 72, 0.10);
+}
+
+.hd-react-main-btn.is-reacted.is-react-haha,
+.hd-react-more-btn.is-reacted.is-react-haha {
+  color: #B45309;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.hd-react-main-btn.is-reacted.is-react-wow,
+.hd-react-more-btn.is-reacted.is-react-wow {
+  color: #C2410C;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.hd-react-main-btn.is-reacted.is-react-sad,
+.hd-react-more-btn.is-reacted.is-react-sad {
+  color: #1D4ED8;
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.hd-react-main-btn.is-reacted.is-react-angry,
+.hd-react-more-btn.is-reacted.is-react-angry {
+  color: #C2410C;
+  background: rgba(234, 88, 12, 0.12);
+}
+
+.hd-react-main-btn.is-reacted.is-react-dislike,
+.hd-react-more-btn.is-reacted.is-react-dislike {
+  color: #475569;
+  background: rgba(100, 116, 139, 0.14);
+}
+
+.hd-react-dock {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid rgba(21, 94, 148, 0.16);
+  box-shadow: 0 12px 30px rgba(15, 39, 66, 0.20), 0 2px 6px rgba(15, 39, 66, 0.08);
+  z-index: 45;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(8px) scale(0.95);
+  transform-origin: bottom left;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.16s ease;
+}
+
+.hd-react-dock::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: 16px;
+}
+
+.hd-react-wrap:hover .hd-react-dock,
+.hd-react-wrap:focus-within .hd-react-dock,
+.hd-react-wrap.is-picker-open .hd-react-dock {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.hd-viewer-react-slot .hd-react-dock {
+  bottom: auto;
+  top: calc(100% + 10px);
+  transform: translateY(-8px) scale(0.95);
+  transform-origin: top left;
+}
+
+.hd-viewer-react-slot .hd-react-dock::after {
+  bottom: auto;
+  top: -14px;
+}
+
+.hd-viewer-react-slot .hd-react-wrap:hover .hd-react-dock,
+.hd-viewer-react-slot .hd-react-wrap:focus-within .hd-react-dock,
+.hd-viewer-react-slot .hd-react-wrap.is-picker-open .hd-react-dock {
+  transform: translateY(0) scale(1);
+}
+
+.hd-react-emoji-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  font-size: 1.32rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+}
+
+.hd-react-emoji-btn:hover,
+.hd-react-emoji-btn:focus-visible {
+  transform: translateY(-6px) scale(1.26);
+  background: rgba(21, 94, 148, 0.08);
+  outline: none;
+}
+
+.hd-react-emoji-btn.is-active {
+  background: rgba(21, 94, 148, 0.14);
+  box-shadow: inset 0 0 0 1.5px rgba(21, 94, 148, 0.35);
+}
+
+.hd-react-emoji-btn::before {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.hd-react-emoji-btn:hover::before,
+.hd-react-emoji-btn:focus-visible::before {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.hd-react-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--hd-ink-soft);
+}
+
+.hd-react-summary.is-empty {
+  display: none;
+}
+
+.hd-react-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hd-react-stack-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid var(--hd-tint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(15, 39, 66, 0.12);
+}
+
+.hd-react-stack-dot + .hd-react-stack-dot {
+  margin-left: -6px;
+}
+
+.hd-viewer-react-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .hd-react-dock {
+    padding: 5px 6px;
+    gap: 2px;
+    max-width: calc(100vw - 44px);
+  }
+
+  .hd-react-emoji-btn {
+    width: 31px;
+    height: 31px;
+    font-size: 1.18rem;
+  }
+
+  .hd-viewer-react-slot .hd-react-dock {
+    left: auto;
+    right: -12px;
+    transform-origin: top right;
+  }
+
+  .hd-hub-filters.is-compact-bar {
+    flex-wrap: wrap;
+  }
+
+  .hd-hub-quick-rail {
+    flex: 1 0 100%;
+    width: 100%;
+  }
+
+  .hd-cat-menu {
+    left: 0;
+    width: min(360px, calc(100vw - 28px));
+  }
+
+  .hd-cat-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

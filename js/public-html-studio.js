@@ -150,9 +150,22 @@
   }
 
   const DEFAULT_CATEGORIES = [
-    { id: 'game', label: 'Game vui HTML' },
-    { id: 'doc', label: 'Tài liệu HTML' },
+    { id: 'game', label: 'Game vui' },
+    { id: 'doc', label: 'Tài liệu' },
   ];
+
+  function cleanLegacyHtmlLabel(label) {
+    const s = String(label || '').trim().slice(0, 60);
+    if (/^game\s+vui\s+html5?$/i.test(s)) return 'Game vui';
+    if (/^tài\s+liệu\s+html5?$/i.test(s)) return 'Tài liệu';
+    return s;
+  }
+
+  function cleanLegacyHtmlTag(tag) {
+    const s = String(tag || '').trim().slice(0, 40);
+    if (/^html5?\s+tương\s+tác$/i.test(s)) return 'Tương tác';
+    return s;
+  }
 
   const CATEGORY_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
   let bgCategorySyncPromise = null;
@@ -170,9 +183,9 @@
   }
 
   function getDefaultCategoryLabel(catId) {
-    if (catId === 'game') return 'Game vui HTML';
-    if (catId === 'doc') return 'Tài liệu HTML';
-    return catId || 'Tài liệu HTML';
+    if (catId === 'game') return 'Game vui';
+    if (catId === 'doc') return 'Tài liệu';
+    return catId || 'Tài liệu';
   }
 
   function getCategories(ctx) {
@@ -187,7 +200,7 @@
       const id = normalizeCategoryId(cat.id);
       if (!id || seen.has(id)) return;
       seen.add(id);
-      const label = String(cat.label || '').trim().slice(0, 60) || getDefaultCategoryLabel(id);
+      const label = cleanLegacyHtmlLabel(cat.label) || getDefaultCategoryLabel(id);
       list.push({ id, label });
     });
 
@@ -240,7 +253,7 @@
       customCoverUrl: '',
       uploadingCover: false,
       summary: '',
-      tagsText: 'HTML5 tương tác, Miễn phí',
+      tagsText: 'Tương tác, Miễn phí',
       codeInput: '',
       pendingBundle: null,
       pendingFileName: '',
@@ -543,6 +556,35 @@
     `;
   }
 
+  const ADMIN_REACTION_DEFS = [
+    { key: 'like', emoji: '👍', label: 'Thích' },
+    { key: 'love', emoji: '❤️', label: 'Yêu thích' },
+    { key: 'haha', emoji: '😂', label: 'Haha' },
+    { key: 'wow', emoji: '😮', label: 'Wow' },
+    { key: 'sad', emoji: '😢', label: 'Buồn' },
+    { key: 'angry', emoji: '😡', label: 'Phẫn nộ' },
+    { key: 'dislike', emoji: '👎', label: 'Không thích' },
+  ];
+
+  function renderItemReactionsHtml(ctx, itemId) {
+    const map = ctx.appState?.data?.publicHtmlReactions;
+    const rec = map && typeof map === 'object' ? map[itemId] : null;
+    if (!rec || Number(rec.total || 0) <= 0) return '';
+    const pills = ADMIN_REACTION_DEFS.filter((r) => Number(rec[r.key] || 0) > 0)
+      .map(
+        (r) =>
+          `<span class="pubhtml-react-pill" title="${esc(ctx, r.label)}">${r.emoji} ${Number(rec[r.key])}</span>`
+      )
+      .join('');
+    if (!pills) return '';
+    return `
+      <div class="pubhtml-react-row" aria-label="Cảm xúc học sinh và khách">
+        ${pills}
+        <span class="pubhtml-react-total">Tổng: ${Number(rec.total || 0)}</span>
+      </div>
+    `;
+  }
+
   function renderItemCardsHtml(ctx, items, st) {
     const filtered = getFilteredItems(items, st);
     if (items.length === 0) {
@@ -568,7 +610,7 @@
         const catId = normalizeCategoryId(item.category) || 'doc';
         const isDoc = catId === 'doc';
         const isGame = catId === 'game';
-        const catLabel = resolveCategoryLabel(ctx, catId, item.categoryLabel);
+        const catLabel = cleanLegacyHtmlLabel(resolveCategoryLabel(ctx, catId, item.categoryLabel)) || getDefaultCategoryLabel(catId);
         const catPillClass = isDoc ? 'is-doc' : isGame ? 'is-game' : 'is-custom';
         const cover =
           normalizeCoverUrl(item.cover) ||
@@ -610,10 +652,11 @@
               ${
                 tags.length > 0
                   ? `<div class="pubhtml-item-tags">${tags
-                      .map((t) => `<span class="pubhtml-tag">${esc(ctx, t)}</span>`)
+                      .map((t) => `<span class="pubhtml-tag">${esc(ctx, cleanLegacyHtmlTag(t))}</span>`)
                       .join('')}</div>`
                   : ''
               }
+              ${renderItemReactionsHtml(ctx, id)}
             </div>
             <div class="pubhtml-item-actions">
               ${
@@ -824,7 +867,7 @@
 
             <div class="pubhtml-field pubhtml-field-span2">
               <label for="pubhtml-tags" class="pubhtml-label">Nhãn gắn trên thẻ (ngăn cách bằng dấu phẩy)</label>
-              <input id="pubhtml-tags" type="text" maxlength="200" class="pubhtml-input" placeholder="HTML5 tương tác, Miễn phí" value="${esc(
+              <input id="pubhtml-tags" type="text" maxlength="200" class="pubhtml-input" placeholder="Tương tác, Miễn phí" value="${esc(
                 ctx,
                 st.tagsText
               )}" />

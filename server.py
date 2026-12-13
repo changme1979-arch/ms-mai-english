@@ -691,9 +691,25 @@ PUBLIC_HTML_UPLOAD_COVER_RE = re.compile(r"^/uploads/[A-Za-z0-9._-]+\.(?:png|jpe
 PUBLIC_HTML_CATEGORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 PUBLIC_HTML_RESERVED_CATEGORIES = {"all", "soon"}
 DEFAULT_PUBLIC_HTML_CATEGORIES = [
-    {"id": "game", "label": "Game vui HTML"},
-    {"id": "doc", "label": "Tài liệu HTML"},
+    {"id": "game", "label": "Game vui"},
+    {"id": "doc", "label": "Tài liệu"},
 ]
+
+
+def clean_legacy_public_html_label(label) -> str:
+    s = str(label or "").strip()[:60]
+    if re.fullmatch(r"game\s+vui\s+html5?", s, flags=re.IGNORECASE):
+        return "Game vui"
+    if re.fullmatch(r"tài\s+liệu\s+html5?", s, flags=re.IGNORECASE):
+        return "Tài liệu"
+    return s
+
+
+def clean_legacy_public_html_tag(tag) -> str:
+    s = str(tag or "").strip()[:40]
+    if re.fullmatch(r"html5?\s+tương\s+tác", s, flags=re.IGNORECASE):
+        return "Tương tác"
+    return s
 
 
 def create_default_public_html_categories() -> list[dict]:
@@ -793,9 +809,9 @@ def normalize_public_html_category(raw_cat, fallback: str = "doc") -> str:
 
 def get_default_public_html_category_label(category: str) -> str:
     if category == "game":
-        return "Game vui HTML"
+        return "Game vui"
     if category == "doc":
-        return "Tài liệu HTML"
+        return "Tài liệu"
     return str(category or "doc")
 
 
@@ -809,7 +825,7 @@ def normalize_public_html_categories(raw_list) -> list[dict]:
         if not isinstance(entry, dict):
             continue
         cat_id = normalize_public_html_category_id(entry.get("id"))
-        label = str(entry.get("label") or "").strip()[:60]
+        label = clean_legacy_public_html_label(entry.get("label"))
         if not cat_id or not label:
             continue
         label_key = label.lower()
@@ -850,10 +866,10 @@ def get_public_html_category_label(category: str, categories=None, fallback_labe
     if isinstance(categories, list):
         for c in categories:
             if isinstance(c, dict) and normalize_public_html_category_id(c.get("id")) == cat_id:
-                lbl = str(c.get("label") or "").strip()[:60]
+                lbl = clean_legacy_public_html_label(c.get("label"))
                 if lbl:
                     return lbl
-    fb = str(fallback_label or "").strip()[:60]
+    fb = clean_legacy_public_html_label(fallback_label)
     if fb:
         return fb
     return get_default_public_html_category_label(cat_id)
@@ -898,7 +914,7 @@ def normalize_public_html_tags(raw_tags) -> list[str]:
     for t in raw_tags:
         if not isinstance(t, (str, int, float)) or isinstance(t, bool):
             continue
-        clean = str(t).strip()[:40]
+        clean = clean_legacy_public_html_tag(t)
         if clean:
             out.append(clean)
             if len(out) >= 5:
@@ -2777,9 +2793,137 @@ def open_visits_db() -> sqlite3.Connection:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_site_visits_day ON site_visits(day_key)"
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS public_item_reactions (
+              item_id TEXT NOT NULL,
+              reactor_hash TEXT NOT NULL,
+              reaction TEXT NOT NULL,
+              updated_at INTEGER NOT NULL,
+              PRIMARY KEY (item_id, reactor_hash)
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_public_item_reactions_item ON public_item_reactions(item_id)"
+        )
         conn.commit()
         _VISITS_DB_READY_PATHS.add(db_path)
     return conn
+
+
+PUBLIC_REACTION_TYPES = ("like", "love", "haha", "wow", "sad", "angry", "dislike")
+PUBLIC_REACTION_SET = set(PUBLIC_REACTION_TYPES)
+_SAFE_REACTION_ITEM_RE = re.compile(r"^[a-zA-Z0-9._-]{1,120}$")
+_SAFE_REACTOR_CID_RE = re.compile(r"^[a-zA-Z0-9_-]{8,64}$")
+
+
+def empty_reaction_counts() -> dict:
+    out = {"total": 0}
+    for k in PUBLIC_REACTION_TYPES:
+        out[k] = 0
+    return out
+
+
+def compute_reactor_hash(headers, client_ip: str, client_reactor_id: str = "") -> str:
+    try:
+        sess = get_session_from_headers(headers)
+        if isinstance(sess, dict) and sess.get("code"):
+            code = str(sess.get("code") or "").strip().upper()
+            if code:
+                return hashlib.sha256(f"user:{code}|msmai-react-v1".encode("utf-8")).hexdigest()[:20]
+    except Exception:
+        pass
+    clean_cid = str(client_reactor_id or "").strip()
+    if _SAFE_REACTOR_CID_RE.match(clean_cid):
+        return hashlib.sha256(f"cid:{clean_cid}|msmai-react-v1".encode("utf-8")).hexdigest()[:20]
+    xff = str(headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    ip = str(headers.get("CF-Connecting-IP") or xff or client_ip or "unknown").strip()
+    ua = str(headers.get("User-Agent") or "")[:250]
+    return hashlib.sha256(f"ip:{ip}|{ua}|msmai-react-v1".encode("utf-8")).hexdigest()[:20]
+
+
+def load_public_reactions_summary(reactor_hash: str = "", target_item_id: str = "") -> dict:
+    counts: dict[str, dict] = {}
+    mine: dict[str, str] = {}
+    conn = open_visits_db()
+    try:
+        if target_item_id:
+            rows = conn.execute(
+                "SELECT item_id, reaction, COUNT(*) AS cnt FROM public_item_reactions WHERE item_id = ? GROUP BY item_id, reaction",
+                (target_item_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT item_id, reaction, COUNT(*) AS cnt FROM public_item_reactions GROUP BY item_id, reaction"
+            ).fetchall()
+        for row in rows:
+            iid = str(row["item_id"] or "").strip()
+            rx = str(row["reaction"] or "").strip().lower()
+            cnt = int(row["cnt"] or 0)
+            if not iid or rx not in PUBLIC_REACTION_SET or cnt <= 0:
+                continue
+            if iid not in counts:
+                counts[iid] = empty_reaction_counts()
+            counts[iid][rx] = cnt
+            counts[iid]["total"] += cnt
+
+        if reactor_hash:
+            if target_item_id:
+                mrows = conn.execute(
+                    "SELECT item_id, reaction FROM public_item_reactions WHERE reactor_hash = ? AND item_id = ?",
+                    (reactor_hash, target_item_id),
+                ).fetchall()
+            else:
+                mrows = conn.execute(
+                    "SELECT item_id, reaction FROM public_item_reactions WHERE reactor_hash = ?",
+                    (reactor_hash,),
+                ).fetchall()
+            for row in mrows:
+                iid = str(row["item_id"] or "").strip()
+                rx = str(row["reaction"] or "").strip().lower()
+                if iid and rx in PUBLIC_REACTION_SET:
+                    mine[iid] = rx
+    finally:
+        conn.close()
+    return {"counts": counts, "mine": mine}
+
+
+def toggle_public_reaction(item_id: str, reaction: str, reactor_hash: str) -> dict:
+    conn = open_visits_db()
+    try:
+        row = conn.execute(
+            "SELECT reaction FROM public_item_reactions WHERE item_id = ? AND reactor_hash = ? LIMIT 1",
+            (item_id, reactor_hash),
+        ).fetchone()
+        prev_rx = str(row["reaction"] or "").strip().lower() if row else ""
+        if not reaction or prev_rx == reaction:
+            conn.execute(
+                "DELETE FROM public_item_reactions WHERE item_id = ? AND reactor_hash = ?",
+                (item_id, reactor_hash),
+            )
+            next_rx = ""
+        else:
+            now_ms = int(time.time() * 1000)
+            conn.execute(
+                """
+                INSERT INTO public_item_reactions (item_id, reactor_hash, reaction, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(item_id, reactor_hash) DO UPDATE SET reaction = excluded.reaction, updated_at = excluded.updated_at
+                """,
+                (item_id, reactor_hash, reaction, now_ms),
+            )
+            next_rx = reaction
+        conn.commit()
+    finally:
+        conn.close()
+    summary = load_public_reactions_summary("", item_id)
+    return {
+        "ok": True,
+        "itemId": item_id,
+        "myReaction": next_rx,
+        "counts": summary["counts"].get(item_id) or empty_reaction_counts(),
+    }
 
 
 def get_vn_day_key(ts_ms: int | float | None = None) -> str:
@@ -3668,12 +3812,31 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         if clean is not None:
                             sanitized_items.append(clean)
                     categories = build_public_html_categories_from_db(base_categories, sanitized_items)
+                    qs = parse_qs(parsed.query)
+                    cid = str((qs.get("reactorId") or [""])[0] or "").strip()
+                    sess = None
+                    try:
+                        sess = get_session_from_headers(self.headers)
+                    except Exception:
+                        sess = None
+                    client_ip = self.client_address[0] if self.client_address else "127.0.0.1"
+                    rhash = (
+                        compute_reactor_hash(self.headers, client_ip, cid)
+                        if (isinstance(sess, dict) and sess.get("code")) or _SAFE_REACTOR_CID_RE.match(cid)
+                        else ""
+                    )
+                    try:
+                        rsummary = load_public_reactions_summary(rhash)
+                    except Exception:
+                        rsummary = {"counts": {}, "mine": {}}
                     return self.send_json(
                         200,
                         {
                             "ok": True,
                             "items": sort_public_html_items_desc(sanitized_items),
                             "categories": categories,
+                            "reactions": rsummary["counts"],
+                            "myReactions": rsummary["mine"],
                         },
                     )
             except Exception:
@@ -3711,6 +3874,10 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                     teacher_state["publicHtmlCategories"] = ensure_public_html_categories(
                         teacher_state.get("publicHtmlCategories")
                     )
+                    try:
+                        teacher_state["publicHtmlReactions"] = load_public_reactions_summary("")["counts"]
+                    except Exception:
+                        teacher_state["publicHtmlReactions"] = {}
                     teacher_state["classLeaderboard"] = compute_class_leaderboard(data, None)
                     exam_lbs, exam_counts = compute_exam_stats(data, None)
                     teacher_state["examLeaderboards"] = exam_lbs
@@ -3775,6 +3942,29 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"ok": True})
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Failed to record visit"})
+
+        if parsed.path == "/api/public/reactions":
+            origin = self.headers.get("Origin") or ""
+            host_header = self.headers.get("Host") or ""
+            if origin and not is_allowed_analytics_origin(origin, host_header):
+                return self.send_json(403, {"ok": False, "error": "Forbidden origin"})
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Invalid JSON payload"})
+            item_id = str(payload.get("itemId") or "").strip()
+            if not _SAFE_REACTION_ITEM_RE.match(item_id):
+                return self.send_json(400, {"ok": False, "error": "Invalid itemId"})
+            reaction = str(payload.get("reaction") or "").strip().lower()
+            if reaction and reaction not in PUBLIC_REACTION_SET:
+                return self.send_json(400, {"ok": False, "error": "Invalid reaction type"})
+            cid = str(payload.get("reactorId") or "").strip()
+            try:
+                client_ip = self.client_address[0] if self.client_address else "127.0.0.1"
+                rhash = compute_reactor_hash(self.headers, client_ip, cid)
+                res_obj = toggle_public_reaction(item_id, reaction, rhash)
+                return self.send_json(200, res_obj)
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Không thể lưu cảm xúc."})
 
         if parsed.path == "/api/social/auth":
             payload, ok = parse_json_dict(raw_body)
