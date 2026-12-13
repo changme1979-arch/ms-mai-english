@@ -218,10 +218,16 @@
       if (!id || seen.has(id)) return;
       seen.add(id);
       const label =
-        String(item.categoryLabel || '').trim().slice(0, 60) || getDefaultCategoryLabel(id);
+        cleanLegacyHtmlLabel(item.categoryLabel) || getDefaultCategoryLabel(id);
       list.push({ id, label });
     });
 
+    list.sort((a, b) =>
+      String(a.label || '').localeCompare(String(b.label || ''), 'vi', {
+        sensitivity: 'base',
+        numeric: true,
+      })
+    );
     return list;
   }
 
@@ -268,6 +274,10 @@
       editingCatId: '',
       editingCatLabel: '',
       catSaving: false,
+      catMgrExpanded: false,
+      catMgrSearch: '',
+      filterPickerOpen: false,
+      filterPickerSearch: '',
       quickCatOpen: false,
       quickCatLabel: '',
       quickCatSaving: false,
@@ -306,6 +316,10 @@
       st.customCoverUrl = st.cover;
     }
     st.uploadingCover = Boolean(st.uploadingCover);
+    st.catMgrExpanded = Boolean(st.catMgrExpanded);
+    if (typeof st.catMgrSearch !== 'string') st.catMgrSearch = '';
+    st.filterPickerOpen = Boolean(st.filterPickerOpen);
+    if (typeof st.filterPickerSearch !== 'string') st.filterPickerSearch = '';
     const normFilter = st.filterCat === 'all' ? 'all' : normalizeCategoryId(st.filterCat);
     if (normFilter !== 'all' && !validCatIds.has(normFilter)) {
       st.filterCat = 'all';
@@ -491,10 +505,17 @@
 
   function renderCategoryManagerHtml(ctx, categories, countMap, st) {
     const canDelete = categories.length > 1;
+    const manyCategories = categories.length > 8;
+    const isExpanded = !manyCategories || st.catMgrExpanded || Boolean(st.editingCatId);
+    const mgrSearchNorm = normalizeText(st.catMgrSearch || '');
     const chipsHtml = categories
       .map((cat) => {
         const count = countMap.get(cat.id) || 0;
         const isEditing = st.editingCatId === cat.id;
+        const hiddenAttr =
+          mgrSearchNorm && !isEditing && !normalizeText(cat.label).includes(mgrSearchNorm)
+            ? ' hidden'
+            : '';
         if (isEditing) {
           return `
             <div class="pubhtml-cat-chip is-editing" data-pubhtml-cat-chip="${esc(ctx, cat.id)}">
@@ -514,7 +535,7 @@
           `;
         }
         return `
-          <div class="pubhtml-cat-chip" data-pubhtml-cat-chip="${esc(ctx, cat.id)}">
+          <div class="pubhtml-cat-chip" data-pubhtml-cat-chip="${esc(ctx, cat.id)}" data-cat-chip-label="${esc(ctx, cat.label)}"${hiddenAttr}>
             <span class="pubhtml-cat-chip-label">${esc(ctx, cat.label)}</span>
             <span class="pubhtml-cat-chip-count">${count}</span>
             <div class="pubhtml-cat-chip-actions">
@@ -538,11 +559,34 @@
       <section class="pubhtml-cat-mgr surface-panel" aria-label="Quản lý phân loại Thư viện mở">
         <div class="pubhtml-cat-mgr-head">
           <div>
-            <h2 class="pubhtml-cat-mgr-title">Quản lý phân loại (${categories.length})</h2>
-            <p class="pubhtml-cat-mgr-desc">Thêm, đổi tên hoặc xóa phân loại; mục thuộc phân loại bị xóa sẽ tự động chuyển sang phân loại đầu tiên còn lại.</p>
+            <h2 class="pubhtml-cat-mgr-title">Quản lý phân loại (${categories.length}) · A–Z</h2>
+            <p class="pubhtml-cat-mgr-desc">Sắp xếp theo thứ tự chữ cái A–Z; bấm để mở danh sách sửa/xóa khi cần.</p>
           </div>
+          ${
+            manyCategories
+              ? `<button type="button" id="pubhtml-toggle-cat-mgr" class="pubhtml-cat-mgr-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">${
+                  isExpanded ? 'Thu gọn ▴' : `Mở danh sách (${categories.length}) ▾`
+                }</button>`
+              : ''
+          }
         </div>
-        <div class="pubhtml-cat-chips">${chipsHtml}</div>
+        ${
+          isExpanded
+            ? `
+              <div class="pubhtml-cat-mgr-body">
+                ${
+                  manyCategories
+                    ? `<input id="pubhtml-cat-mgr-search" type="search" class="pubhtml-input pubhtml-cat-mgr-search" placeholder="Tìm nhanh phân loại theo tên A–Z..." value="${esc(
+                        ctx,
+                        st.catMgrSearch || ''
+                      )}" />`
+                    : ''
+                }
+                <div class="pubhtml-cat-chips">${chipsHtml}</div>
+              </div>
+            `
+            : ''
+        }
         <div class="pubhtml-cat-mgr-add">
           <input id="pubhtml-new-cat-input" type="text" maxlength="60" class="pubhtml-input pubhtml-cat-add-input" placeholder="Nhập tên phân loại mới (ví dụ: Từ vựng lớp 12)..." value="${esc(
             ctx,
@@ -1041,22 +1085,92 @@
                 st.searchQuery
               )}" />
             </div>
-            <div class="pubhtml-filter-pills mob-chip-rail" role="tablist" aria-label="Lọc theo loại">
-              <button type="button" data-pubhtml-filter="all" class="pubhtml-filter-pill ${
-                st.filterCat === 'all' ? 'is-active' : ''
-              }">Tất cả (${totalCount})</button>
-              ${categories
-                .map((cat) => {
-                  const cnt = countMap.get(cat.id) || 0;
-                  return `<button type="button" data-pubhtml-filter="${esc(
-                    ctx,
-                    cat.id
-                  )}" class="pubhtml-filter-pill ${
-                    st.filterCat === cat.id ? 'is-active' : ''
-                  }">${esc(ctx, cat.label)} (${cnt})</button>`;
-                })
-                .join('')}
-            </div>
+            ${(() => {
+              if (categories.length <= 6) {
+                return `
+                  <div class="pubhtml-filter-pills mob-chip-rail" role="tablist" aria-label="Lọc theo loại">
+                    <button type="button" data-pubhtml-filter="all" class="pubhtml-filter-pill ${
+                      st.filterCat === 'all' ? 'is-active' : ''
+                    }">Tất cả (${totalCount})</button>
+                    ${categories
+                      .map((cat) => {
+                        const cnt = countMap.get(cat.id) || 0;
+                        return `<button type="button" data-pubhtml-filter="${esc(
+                          ctx,
+                          cat.id
+                        )}" class="pubhtml-filter-pill ${
+                          st.filterCat === cat.id ? 'is-active' : ''
+                        }">${esc(ctx, cat.label)} (${cnt})</button>`;
+                      })
+                      .join('')}
+                  </div>
+                `;
+              }
+              const quickCats = categories.slice(0, 4);
+              const quickSet = new Set(quickCats.map((c) => c.id));
+              const activeCatObj = categories.find((c) => c.id === st.filterCat) || null;
+              const triggerIsActive = Boolean(activeCatObj && !quickSet.has(activeCatObj.id));
+              const triggerText = triggerIsActive
+                ? `${activeCatObj.label} (${countMap.get(activeCatObj.id) || 0})`
+                : `Tất cả phân loại (${categories.length})`;
+              const pickerSearchNorm = normalizeText(st.filterPickerSearch || '');
+              const opts = [{ id: 'all', label: 'Tất cả phân loại', cnt: totalCount }, ...categories.map((c) => ({ id: c.id, label: c.label, cnt: countMap.get(c.id) || 0 }))];
+              return `
+                <div class="pubhtml-filter-compact" role="group" aria-label="Lọc theo phân loại A–Z">
+                  <button type="button" data-pubhtml-filter="all" class="pubhtml-filter-pill ${
+                    st.filterCat === 'all' ? 'is-active' : ''
+                  }">Tất cả (${totalCount})</button>
+                  <div class="pubhtml-cat-picker ${st.filterPickerOpen ? 'is-open' : ''}">
+                    <button type="button" id="pubhtml-filter-picker-toggle" class="pubhtml-cat-trigger ${
+                      triggerIsActive ? 'is-active' : ''
+                    }" aria-haspopup="listbox" aria-expanded="${st.filterPickerOpen ? 'true' : 'false'}">
+                      <span aria-hidden="true">📂</span>
+                      <span>${esc(ctx, triggerText)}</span>
+                      <span class="pubhtml-cat-caret" aria-hidden="true">▾</span>
+                    </button>
+                    <div class="pubhtml-cat-menu" role="dialog" aria-label="Chọn phân loại A–Z">
+                      <input id="pubhtml-filter-picker-search" type="search" class="pubhtml-input pubhtml-cat-search" placeholder="Tìm phân loại A–Z..." value="${esc(
+                        ctx,
+                        st.filterPickerSearch || ''
+                      )}" autocomplete="off" />
+                      <div class="pubhtml-cat-grid" role="listbox">
+                        ${opts
+                          .map((opt) => {
+                            const hiddenAttr =
+                              pickerSearchNorm && !normalizeText(opt.label).includes(pickerSearchNorm)
+                                ? ' hidden'
+                                : '';
+                            return `
+                              <button type="button" data-pubhtml-filter="${esc(ctx, opt.id)}" data-pubhtml-opt-label="${esc(
+                              ctx,
+                              opt.label
+                            )}" class="pubhtml-cat-opt ${st.filterCat === opt.id ? 'is-active' : ''}"${hiddenAttr}>
+                                <span class="pubhtml-cat-opt-text">${esc(ctx, opt.label)}</span>
+                                <span class="pubhtml-cat-opt-cnt">${opt.cnt}</span>
+                              </button>
+                            `;
+                          })
+                          .join('')}
+                        <p id="pubhtml-filter-picker-empty" class="pubhtml-cat-empty" hidden>Không tìm thấy phân loại phù hợp.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pubhtml-quick-rail" role="tablist" aria-label="Phân loại A–Z">
+                    ${quickCats
+                      .map((cat) => {
+                        const cnt = countMap.get(cat.id) || 0;
+                        return `<button type="button" data-pubhtml-filter="${esc(
+                          ctx,
+                          cat.id
+                        )}" class="pubhtml-filter-pill ${
+                          st.filterCat === cat.id ? 'is-active' : ''
+                        }">${esc(ctx, cat.label)} (${cnt})</button>`;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+              `;
+            })()}
           </div>
 
           <div id="pubhtml-item-list" class="pubhtml-item-list">
@@ -1890,16 +2004,95 @@
       };
     }
 
+    const toggleCatMgrBtn = document.getElementById('pubhtml-toggle-cat-mgr');
+    if (toggleCatMgrBtn) {
+      toggleCatMgrBtn.onclick = () => {
+        syncDraftFromDom();
+        st.catMgrExpanded = !st.catMgrExpanded;
+        ctx.render();
+      };
+    }
+
+    const catMgrSearchInput = document.getElementById('pubhtml-cat-mgr-search');
+    if (catMgrSearchInput) {
+      catMgrSearchInput.oninput = () => {
+        st.catMgrSearch = catMgrSearchInput.value;
+        const q = normalizeText(catMgrSearchInput.value);
+        document.querySelectorAll('.pubhtml-cat-chips .pubhtml-cat-chip').forEach((chip) => {
+          if (chip.classList.contains('is-editing')) {
+            chip.hidden = false;
+            return;
+          }
+          const lbl = chip.getAttribute('data-cat-chip-label') || chip.textContent || '';
+          chip.hidden = Boolean(q && !normalizeText(lbl).includes(q));
+        });
+      };
+    }
+
+    const pickerToggle = document.getElementById('pubhtml-filter-picker-toggle');
+    if (pickerToggle) {
+      pickerToggle.onclick = (ev) => {
+        ev.stopPropagation();
+        st.filterPickerOpen = !st.filterPickerOpen;
+        const picker = pickerToggle.closest('.pubhtml-cat-picker');
+        if (picker) {
+          picker.classList.toggle('is-open', st.filterPickerOpen);
+          pickerToggle.setAttribute('aria-expanded', st.filterPickerOpen ? 'true' : 'false');
+          if (st.filterPickerOpen) {
+            const inp = document.getElementById('pubhtml-filter-picker-search');
+            if (inp) setTimeout(() => inp.focus(), 20);
+          }
+        }
+      };
+    }
+
+    const pickerSearch = document.getElementById('pubhtml-filter-picker-search');
+    if (pickerSearch) {
+      pickerSearch.oninput = () => {
+        st.filterPickerSearch = pickerSearch.value;
+        const q = normalizeText(pickerSearch.value);
+        let vis = 0;
+        document.querySelectorAll('.pubhtml-cat-grid .pubhtml-cat-opt').forEach((opt) => {
+          const lbl = opt.getAttribute('data-pubhtml-opt-label') || opt.textContent || '';
+          const match = !q || normalizeText(lbl).includes(q);
+          opt.hidden = !match;
+          if (match) vis += 1;
+        });
+        const emptyEl = document.getElementById('pubhtml-filter-picker-empty');
+        if (emptyEl) emptyEl.hidden = vis > 0;
+      };
+    }
+
     document.querySelectorAll('[data-pubhtml-filter]').forEach((btn) => {
       btn.onclick = () => {
         const nextCat = btn.getAttribute('data-pubhtml-filter') || '';
         const validFilters = new Set(['all', ...getCategories(ctx).map((c) => c.id)]);
-        if (!validFilters.has(nextCat) || st.filterCat === nextCat) return;
+        if (!validFilters.has(nextCat)) return;
+        st.filterPickerOpen = false;
+        if (st.filterCat === nextCat) {
+          const picker = document.querySelector('.pubhtml-cat-picker');
+          if (picker) picker.classList.remove('is-open');
+          return;
+        }
         syncDraftFromDom();
         st.filterCat = nextCat;
         ctx.render();
       };
     });
+
+    const closeAdminPickerOnOutside = (ev) => {
+      const picker = document.querySelector('.pubhtml-cat-picker.is-open');
+      if (!picker) return;
+      if (!ev.target || !ev.target.closest('.pubhtml-cat-picker')) {
+        st.filterPickerOpen = false;
+        picker.classList.remove('is-open');
+        const t = document.getElementById('pubhtml-filter-picker-toggle');
+        if (t) t.setAttribute('aria-expanded', 'false');
+      }
+    };
+    document.removeEventListener('click', global.__msMaiPubHtmlOutsidePicker);
+    global.__msMaiPubHtmlOutsidePicker = closeAdminPickerOnOutside;
+    document.addEventListener('click', closeAdminPickerOnOutside);
 
     bindListActions(ctx, document.getElementById('pubhtml-item-list'));
   }

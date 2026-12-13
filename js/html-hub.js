@@ -841,6 +841,8 @@
 
       const COMPACT_THRESHOLD = 6;
       const QUICK_PILL_LIMIT = 4;
+      const compareAlphaVi = (a, b) =>
+        a.label.localeCompare(b.label, 'vi', { sensitivity: 'base', numeric: true });
 
       function getVisibleCategoriesWithCounts() {
         const allCats = htmlLibraryCategories.map((cat) => ({
@@ -848,8 +850,11 @@
           label: cat.label,
           count: htmlLibraryItems.filter((it) => matchesFilter(it, cat.id)).length
         }));
-        if (htmlLibraryItems.length === 0) return allCats;
-        return allCats.filter((c) => c.count > 0 || c.key === activeFilter);
+        const filtered =
+          htmlLibraryItems.length === 0
+            ? allCats
+            : allCats.filter((c) => c.count > 0 || c.key === activeFilter);
+        return filtered.sort(compareAlphaVi);
       }
 
       function syncFilterButtonsState() {
@@ -901,19 +906,14 @@
           return;
         }
 
-        const quickCats = [...visibleCats]
-          .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'vi'))
-          .slice(0, QUICK_PILL_LIMIT);
+        const quickCats = visibleCats.slice(0, QUICK_PILL_LIMIT);
         const quickSet = new Set(quickCats.map((c) => c.key));
         const activeCatObj = visibleCats.find((c) => c.key === activeFilter) || null;
         const triggerIsActive = Boolean(activeCatObj && !quickSet.has(activeCatObj.key));
 
-        const sortedDropdownCats = [...visibleCats].sort((a, b) =>
-          a.label.localeCompare(b.label, 'vi')
-        );
         const dropdownItems = [
           { key: 'all', label: 'Tất cả chủ đề', count: totalCount },
-          ...sortedDropdownCats
+          ...visibleCats
         ];
 
         const triggerLabel = triggerIsActive
