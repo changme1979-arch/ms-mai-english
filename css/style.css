@@ -5822,3 +5822,262 @@ html[data-motion="reduced"] *::after {
     padding: 16px 16px 22px;
   }
 }
+
+/* ==========================================================================
+   Public Documents Hub (.pdoc-*) — PDF / Word / Images Library
+   ========================================================================== */
+
+.pdoc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 22px;
+}
+
+.pdoc-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(15, 39, 66, 0.10);
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 28px -18px rgba(15, 39, 66, 0.20);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.pdoc-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -20px rgba(15, 39, 66, 0.28);
+}
+
+.pdoc-card-visual {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  background: #F1F5F9;
+}
+
+.pdoc-card-visual.is-pdf {
+  background: linear-gradient(145deg, #FFF1F2 0%, #FFE4E6 100%);
+}
+
+.pdoc-card-visual.is-word {
+  background: linear-gradient(145deg, #EFF6FF 0%, #DBEAFE 100%);
+}
+
+.pdoc-card-visual.is-image {
+  background: #0F172A;
+}
+
+.pdoc-card-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.pdoc-card:hover .pdoc-card-thumb {
+  transform: scale(1.03);
+}
+
+.pdoc-card-file-hero {
+  height: 100%;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pdoc-file-emoji {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.pdoc-file-meta-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdoc-format-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.pdoc-format-pill.is-pdf { background: #FEE2E2; color: #B91C1C; }
+.pdoc-format-pill.is-word { background: #DBEAFE; color: #1D4ED8; }
+.pdoc-format-pill.is-image { background: #DCFCE7; color: #15803D; }
+.pdoc-format-pill.is-other { background: #E2E8F0; color: #334155; }
+
+.pdoc-file-size {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.pdoc-file-name-line {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #1E293B;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdoc-corner-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+.pdoc-corner-badge.is-pdf { background: #B31B25; color: #FFFFFF; }
+.pdoc-corner-badge.is-word { background: #155E94; color: #FFFFFF; }
+.pdoc-corner-badge.is-image { background: #17783C; color: #FFFFFF; }
+.pdoc-corner-badge.is-other { background: #334155; color: #FFFFFF; }
+
+.pdoc-card-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.pdoc-card-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgba(15, 39, 66, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pdoc-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdoc-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  background: #155E94;
+  color: #FFFFFF;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background 0.16s ease;
+}
+
+.pdoc-dl-btn:hover {
+  background: #0F4670;
+}
+
+.pdoc-modal-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pdoc-modal-body-scroll {
+  padding: 18px 24px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pdoc-modal-summary {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.pdoc-modal-img-wrap {
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0F172A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 68dvh;
+}
+
+.pdoc-modal-img {
+  max-width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+  display: block;
+}
+
+.pdoc-pdf-frame {
+  width: 100%;
+  height: 66dvh;
+  min-height: 380px;
+  border: 1px solid #CBD5E1;
+  border-radius: 16px;
+  background: #FFFFFF;
+}
+
+.pdoc-docx-prose {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 16px;
+  padding: 22px 26px;
+  max-height: 64dvh;
+  overflow-y: auto;
+  color: #0F172A;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.pdoc-docx-prose p { margin: 0 0 10px; }
+.pdoc-docx-prose table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+.pdoc-docx-prose td, .pdoc-docx-prose th { border: 1px solid #CBD5E1; padding: 6px 10px; }
+
+@media (max-width: 1024px) {
+  .pdoc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .pdoc-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .pdoc-modal-body-scroll {
+    padding: 14px 16px 20px;
+  }
+
+  .pdoc-docx-prose {
+    padding: 14px 16px;
+  }
+}

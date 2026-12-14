@@ -247,8 +247,48 @@
     return game ? game.id : categories[0].id;
   }
 
+  const DOC_DEFAULT_CATEGORIES = [
+    { id: 'tai-lieu-hoc-tap', label: 'Tài liệu học tập', count: 0 },
+    { id: 'de-on-tap', label: 'Đề ôn tập', count: 0 },
+    { id: 'ngu-phap-tu-vung', label: 'Ngữ pháp & Từ vựng', count: 0 },
+  ];
+  const DOC_ALLOWED_EXTS = new Set([
+    '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx',
+    '.png', '.jpg', '.jpeg', '.webp', '.gif',
+  ]);
+  let docFetchSeq = 0;
+
+  function createInitialDocsState() {
+    return {
+      loading: false,
+      loadedOnce: false,
+      error: '',
+      categories: DOC_DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+      items: [],
+      reactions: {},
+      editingId: '',
+      title: '',
+      category: 'tai-lieu-hoc-tap',
+      summary: '',
+      fileUrl: '',
+      fileName: '',
+      fileSize: '',
+      fileType: '',
+      uploadingFile: false,
+      saving: false,
+      newCatLabel: '',
+      renamingCatId: '',
+      renamingCatLabel: '',
+      savingCat: false,
+      filterCat: 'all',
+      searchQuery: '',
+    };
+  }
+
   function createInitialState() {
     return {
+      activeSection: 'html', // 'html' | 'docs'
+      docs: createInitialDocsState(),
       step: 1, // 1 | 'code' | 2
       uploadMode: 'file',
       editingId: '',
@@ -308,6 +348,17 @@
       st.category = normCat;
     }
     if (!['crimson', 'cobalt', 'emerald'].includes(st.tone)) st.tone = 'crimson';
+    if (st.activeSection !== 'html' && st.activeSection !== 'docs') st.activeSection = 'html';
+    if (!st.docs || typeof st.docs !== 'object') {
+      st.docs = createInitialDocsState();
+    } else {
+      if (!Array.isArray(st.docs.categories) || st.docs.categories.length === 0) {
+        st.docs.categories = DOC_DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+      }
+      if (!Array.isArray(st.docs.items)) st.docs.items = [];
+      if (!st.docs.reactions || typeof st.docs.reactions !== 'object') st.docs.reactions = {};
+      if (!st.docs.category && st.docs.categories[0]) st.docs.category = st.docs.categories[0].id;
+    }
     st.customCoverUrl = isCustomUploadedCover(st.customCoverUrl)
       ? normalizeCoverUrl(st.customCoverUrl)
       : '';
@@ -1003,6 +1054,37 @@
           </div>
         `;
 
+    const sectionSwitcherHtml = `
+      <div class="pubdocs-switcher" role="tablist" aria-label="Chọn kho công khai">
+        <button type="button" role="tab" aria-selected="${st.activeSection === 'html' ? 'true' : 'false'}" data-pubhtml-section="html" class="pubdocs-switch-btn${st.activeSection === 'html' ? ' is-active' : ''}">
+          <span>Tự học (.html / .zip)</span>
+          <span class="pubdocs-switch-cnt">${totalCount}</span>
+        </button>
+        <button type="button" role="tab" aria-selected="${st.activeSection === 'docs' ? 'true' : 'false'}" data-pubhtml-section="docs" class="pubdocs-switch-btn${st.activeSection === 'docs' ? ' is-active' : ''}">
+          <span>Tài liệu (PDF, Word, Ảnh)</span>
+          <span class="pubdocs-switch-cnt">${(st.docs?.items || []).length}</span>
+        </button>
+      </div>
+    `;
+
+    if (st.activeSection === 'docs') {
+      return `
+        <div class="pubhtml-shell">
+          <section class="pubhtml-header-card surface-panel">
+            <div class="pubhtml-header-copy">
+              <div class="pubhtml-header-badge">
+                ${globeIcon}
+                <span>Công khai · Góc học mở Trang chủ</span>
+              </div>
+              <h1 class="pubhtml-title">Thư viện công khai · Tự học &amp; Tài liệu</h1>
+            </div>
+            ${sectionSwitcherHtml}
+          </section>
+          ${renderDocsSection(ctx, st)}
+        </div>
+      `;
+    }
+
     return `
       <div class="pubhtml-shell">
         <section class="pubhtml-header-card surface-panel">
@@ -1011,8 +1093,9 @@
               ${globeIcon}
               <span>Công khai · Góc học mở Trang chủ</span>
             </div>
-            <h1 class="pubhtml-title">Thư viện HTML Trang chủ (Miễn phí)</h1>
+            <h1 class="pubhtml-title">Thư viện công khai · Tự học &amp; Tài liệu</h1>
           </div>
+          ${sectionSwitcherHtml}
         </section>
 
         <section class="mob-kpi-strip mob-kpi-3 pubhtml-kpi-strip grid grid-cols-3 gap-3" aria-label="Thống kê Thư viện mở">
@@ -1333,8 +1416,14 @@
         typeof ctx.getFileExtLower === 'function'
           ? ctx.getFileExtLower(file.name)
           : (file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+      if (DOC_ALLOWED_EXTS.has(ext)) {
+        st.activeSection = 'docs';
+        ctx.render();
+        setTimeout(() => uploadDocFile(ctx, file), 0);
+        return;
+      }
       if (!['.html', '.htm', '.zip'].includes(ext)) {
-        const msg = 'Chỉ hỗ trợ file .html, .htm hoặc gói .zip chứa file HTML.';
+        const msg = 'Hỗ trợ .html/.htm/.zip (cho Tự học) hoặc .pdf/.doc/.docx/ảnh (cho Tài liệu).';
         st.pendingBundle = { error: msg, fileName: file.name };
         st.pendingFileName = file.name;
         st.pendingFileSize = '';
@@ -2095,6 +2184,650 @@
     document.addEventListener('click', closeAdminPickerOnOutside);
 
     bindListActions(ctx, document.getElementById('pubhtml-item-list'));
+
+    document.querySelectorAll('[data-pubhtml-section]').forEach((btn) => {
+      btn.onclick = () => {
+        const nextSec = btn.getAttribute('data-pubhtml-section');
+        if (nextSec === 'html' || nextSec === 'docs') {
+          st.activeSection = nextSec;
+          ctx.render();
+        }
+      };
+    });
+
+    if (st.activeSection === 'docs') {
+      bindDocsEvents(ctx, st);
+    }
+  }
+
+  function normDocSearch(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .trim();
+  }
+
+  function resetDocsDraft(ds) {
+    ds.editingId = '';
+    ds.title = '';
+    ds.category = ds.categories[0]?.id || 'tai-lieu-hoc-tap';
+    ds.summary = '';
+    ds.fileUrl = '';
+    ds.fileName = '';
+    ds.fileSize = '';
+    ds.fileType = '';
+  }
+
+  async function loadPublicDocsData(ctx, force = false) {
+    const st = ensureState(ctx);
+    const ds = st.docs;
+    if (ds.loading && !force) return;
+    const reqId = ++docFetchSeq;
+    ds.loading = true;
+    ds.error = '';
+    ctx.render();
+
+    try {
+      const res = await ctx.apiFetch('/api/public/docs', { method: 'GET' });
+      if (reqId !== docFetchSeq) return;
+      if (!res || !res.ok) throw new Error(res?.error || 'Không thể tải danh sách tài liệu.');
+      ds.categories = Array.isArray(res.categories) && res.categories.length
+        ? res.categories
+        : DOC_DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+      ds.items = Array.isArray(res.items) ? res.items : [];
+      ds.reactions = res.reactions && typeof res.reactions === 'object' ? res.reactions : {};
+      if (!ds.categories.some((c) => c.id === ds.category) && ds.categories[0]) {
+        ds.category = ds.categories[0].id;
+      }
+      ds.loadedOnce = true;
+      ds.loading = false;
+      ds.error = '';
+    } catch (err) {
+      if (reqId !== docFetchSeq) return;
+      ds.loading = false;
+      ds.loadedOnce = true;
+      ds.error = err?.message || 'Lỗi tải dữ liệu tài liệu.';
+    }
+    ctx.render();
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Không thể đọc tệp đã chọn.'));
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadDocFile(ctx, file) {
+    const st = ensureState(ctx);
+    const ds = st.docs;
+    if (!file) return;
+    const ext = (file.name.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+    if (!DOC_ALLOWED_EXTS.has(ext)) {
+      ctx.showToast('Chỉ hỗ trợ file PDF, Word (.doc, .docx), hình ảnh (PNG, JPG, WEBP, GIF) hoặc PPT/Excel.', 'error');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      ctx.showToast('Dung lượng tệp vượt quá giới hạn 15 MB.', 'error');
+      return;
+    }
+    ds.uploadingFile = true;
+    ctx.render();
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const res = await ctx.apiFetch('/api/upload', {
+        method: 'POST',
+        body: { filename: file.name, dataUrl },
+      });
+      if (!res || !res.ok || !res.url) {
+        throw new Error(res?.error || 'Không thể tải tệp lên máy chủ.');
+      }
+      ds.fileUrl = String(res.url).trim();
+      ds.fileName = file.name;
+      ds.fileSize = formatBytes(ctx, file.size);
+      ds.fileType =
+        ext === '.pdf'
+          ? 'PDF'
+          : ext === '.doc' || ext === '.docx'
+          ? 'WORD'
+          : ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext)
+          ? 'IMAGE'
+          : 'OTHER';
+      if (!String(ds.title || '').trim()) {
+        ds.title = suggestTitle(ctx, file.name);
+      }
+      ctx.showToast(`Đã tải "${file.name}" lên! Hãy bấm Đăng lên mục Tài liệu.`, 'success');
+    } catch (err) {
+      ctx.showToast(err?.message || 'Lỗi khi tải tệp lên.', 'error');
+    } finally {
+      ds.uploadingFile = false;
+      ctx.render();
+    }
+  }
+
+  function renderDocsSection(ctx, st) {
+    const ds = st.docs;
+    if (!ds.loadedOnce && !ds.loading) {
+      setTimeout(() => loadPublicDocsData(ctx, false), 0);
+    }
+    const totalDocs = ds.items.length;
+    const totalCats = ds.categories.length;
+    let totalReacts = 0;
+    for (const it of ds.items) {
+      const rx = ds.reactions[it.id];
+      if (rx && Number(rx.total) > 0) totalReacts += Number(rx.total);
+    }
+
+    const q = normDocSearch(ds.searchQuery);
+    const filtered = ds.items.filter((it) => {
+      if (ds.filterCat !== 'all' && it.category !== ds.filterCat) return false;
+      if (!q) return true;
+      const hay = normDocSearch([it.title, it.fileName, it.categoryLabel, it.summary, it.fileType].join(' '));
+      return hay.includes(q);
+    });
+
+    const isEditing = Boolean(ds.editingId);
+    const badgeLabel =
+      ds.fileType === 'PDF'
+        ? 'PDF'
+        : ds.fileType === 'WORD'
+        ? 'WORD'
+        : ds.fileType === 'IMAGE'
+        ? 'ẢNH'
+        : 'FILE';
+
+    return `
+      <div class="pubdocs-wrap space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="coladmin-kpi">
+            <span class="coladmin-kpi-label">Tổng tài liệu PDF / Word / Ảnh</span>
+            <strong class="coladmin-kpi-value">${totalDocs}</strong>
+          </div>
+          <div class="coladmin-kpi">
+            <span class="coladmin-kpi-label">Phân loại tài liệu</span>
+            <strong class="coladmin-kpi-value">${totalCats}</strong>
+          </div>
+          <div class="coladmin-kpi">
+            <span class="coladmin-kpi-label">Tổng lượt thả cảm xúc</span>
+            <strong class="coladmin-kpi-value">${totalReacts}</strong>
+          </div>
+        </div>
+
+        <div id="pubdocs-editor-card" class="surface-panel p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-ink-navy">
+                ${isEditing ? 'Chỉnh sửa Tài liệu công khai' : 'Đăng file PDF, Word, Hình ảnh lên mục Tài liệu'}
+              </h2>
+              <p class="text-xs text-ink-muted mt-0.5">Mọi tệp cô đăng tại đây sẽ hiển thị ngay trên trang Tài liệu công khai để học sinh xem hoặc tải về.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <a href="/tu-hoc" target="_blank" rel="noopener" class="mat-secondary-pill-btn">Xem trang Tài liệu ↗</a>
+              <button type="button" id="btn-pubdocs-refresh" class="mat-secondary-pill-btn cursor-pointer" ${ds.loading ? 'disabled' : ''}>
+                ${ds.loading ? 'Đang tải...' : 'Làm mới'}
+              </button>
+              ${isEditing ? '<button type="button" id="btn-pubdocs-cancel-edit" class="mat-secondary-pill-btn cursor-pointer">Hủy sửa</button>' : ''}
+            </div>
+          </div>
+
+          <input id="pubdocs-file-input" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif" class="sr-only" />
+          <label for="pubdocs-file-input" id="pubdocs-dropzone" class="coladmin-dropzone block cursor-pointer">
+            ${
+              ds.uploadingFile
+                ? '<div class="coladmin-drop-empty"><strong class="text-sm text-ink-navy">Đang tải file lên máy chủ...</strong></div>'
+                : ds.fileUrl
+                ? `
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                      ${
+                        ds.fileType === 'IMAGE'
+                          ? `<img src="${esc(ctx, ds.fileUrl)}" alt="" class="w-16 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />`
+                          : `<span class="pubdocs-badge pubdocs-badge--${ds.fileType.toLowerCase()}">${esc(ctx, badgeLabel)}</span>`
+                      }
+                      <div class="min-w-0">
+                        <div class="text-sm font-extrabold text-ink-navy truncate">${esc(ctx, ds.fileName || 'Tệp đã tải')}</div>
+                        <div class="text-xs text-ink-muted">${ds.fileSize ? `${esc(ctx, ds.fileSize)} · ` : ''}Đã sẵn sàng ✓ · Bấm vào khung để đổi file khác</div>
+                      </div>
+                    </div>
+                    <a href="${esc(ctx, ds.fileUrl)}" target="_blank" rel="noopener" class="mat-secondary-pill-btn" onclick="event.stopPropagation()">Mở thử ↗</a>
+                  </div>
+                `
+                : `
+                  <div class="coladmin-drop-empty">
+                    <span class="text-2xl" aria-hidden="true">📄</span>
+                    <div class="text-xs sm:text-sm font-bold text-ink-navy">Chọn hoặc kéo thả file PDF, Word (.doc/.docx), Hình ảnh (.jpg, .png, .webp)</div>
+                    <div class="text-xs text-ink-muted">Dung lượng tối đa 15 MB mỗi tệp.</div>
+                  </div>
+                `
+            }
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <label class="space-y-1">
+              <span class="text-xs font-bold text-ink-navy block">Tên tài liệu hiển thị *</span>
+              <input id="pubdocs-title-input" type="text" value="${esc(ctx, ds.title)}" maxlength="160" placeholder="VD: Đề cương ôn tập Học kỳ 1 (PDF)" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
+            </label>
+
+            <label class="space-y-1">
+              <span class="text-xs font-bold text-ink-navy block">Phân loại</span>
+              <select id="pubdocs-cat-select" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm">
+                ${ds.categories
+                  .map(
+                    (c) =>
+                      `<option value="${esc(ctx, c.id)}" ${ds.category === c.id ? 'selected' : ''}>${esc(
+                        ctx,
+                        c.label
+                      )}</option>`
+                  )
+                  .join('')}
+              </select>
+            </label>
+          </div>
+
+          <label class="space-y-1 block">
+            <span class="text-xs font-bold text-ink-navy block">Mô tả ngắn (không bắt buộc)</span>
+            <input id="pubdocs-summary-input" type="text" value="${esc(ctx, ds.summary)}" maxlength="320" placeholder="Ghi chú ngắn cho học sinh (VD: File PDF gồm 20 trang kèm đáp án)..." class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
+          </label>
+
+          <div class="flex justify-end">
+            <button type="button" id="btn-pubdocs-save" class="btn-cobalt px-6 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold cursor-pointer" ${ds.saving || ds.uploadingFile ? 'disabled' : ''}>
+              ${ds.saving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Đăng lên mục Tài liệu'}
+            </button>
+          </div>
+        </div>
+
+        <div class="surface-panel p-5 sm:p-6 space-y-3">
+          <h3 class="text-sm sm:text-base font-extrabold text-ink-navy">Quản lý phân loại Tài liệu (${totalCats})</h3>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="pubdocs-new-cat-input" type="text" value="${esc(ctx, ds.newCatLabel)}" maxlength="60" placeholder="Tên phân loại mới (VD: Sơ đồ tư duy)..." class="flex-1 px-3.5 py-2 min-h-[42px] rounded-xl border border-slate-200 bg-white text-sm" />
+            <button type="button" id="btn-pubdocs-add-cat" class="btn-cobalt px-5 py-2 min-h-[42px] rounded-full text-xs font-bold shrink-0 cursor-pointer" ${ds.savingCat ? 'disabled' : ''}>+ Thêm phân loại</button>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            ${ds.categories
+              .map((c) => {
+                if (ds.renamingCatId === c.id) {
+                  return `
+                    <div class="coladmin-cat-chip is-editing">
+                      <input id="pubdocs-rename-cat-input" type="text" value="${esc(ctx, ds.renamingCatLabel)}" maxlength="60" class="px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white" />
+                      <button type="button" id="btn-pubdocs-save-rename-cat" class="text-xs font-bold text-cobalt cursor-pointer">Lưu</button>
+                      <button type="button" id="btn-pubdocs-cancel-rename-cat" class="text-xs font-semibold text-ink-muted cursor-pointer">Hủy</button>
+                    </div>
+                  `;
+                }
+                return `
+                  <div class="coladmin-cat-chip">
+                    <span class="font-bold text-ink-navy">${esc(ctx, c.label)}</span>
+                    <span class="coladmin-cat-count">${Number(c.count || 0)}</span>
+                    <button type="button" data-pubdocs-rename-cat="${esc(ctx, c.id)}" class="coladmin-cat-act cursor-pointer">Sửa</button>
+                    ${
+                      ds.categories.length > 1
+                        ? `<button type="button" data-pubdocs-delete-cat="${esc(ctx, c.id)}" class="coladmin-cat-act is-danger cursor-pointer">Xóa</button>`
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="surface-panel p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-sm sm:text-base font-extrabold text-ink-navy">Đang hiển thị trên mục Tài liệu (${totalDocs})</h3>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <select id="pubdocs-filter-cat" class="px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm">
+                <option value="all" ${ds.filterCat === 'all' ? 'selected' : ''}>Tất cả (${totalDocs})</option>
+                ${ds.categories
+                  .map(
+                    (c) =>
+                      `<option value="${esc(ctx, c.id)}" ${ds.filterCat === c.id ? 'selected' : ''}>${esc(
+                        ctx,
+                        c.label
+                      )} (${Number(c.count || 0)})</option>`
+                  )
+                  .join('')}
+              </select>
+              <input id="pubdocs-search" type="search" value="${esc(ctx, ds.searchQuery)}" placeholder="Tìm tên tài liệu, file..." class="flex-1 sm:w-52 px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          ${
+            ds.error
+              ? `<div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold">${esc(ctx, ds.error)}</div>`
+              : ''
+          }
+
+          ${
+            filtered.length === 0
+              ? `
+                <div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs sm:text-sm text-ink-muted">
+                  ${
+                    totalDocs === 0
+                      ? 'Chưa có file PDF, Word hoặc hình ảnh nào được đăng. Cô chọn tệp phía trên để đăng lên mục Tài liệu nhé!'
+                      : 'Không tìm thấy tài liệu khớp với bộ lọc.'
+                  }
+                </div>
+              `
+              : `
+                <div class="space-y-3">
+                  ${filtered
+                    .map((it) => {
+                      const fTypeLower = String(it.fileType || 'other').toLowerCase();
+                      const thumbHtml =
+                        it.fileType === 'IMAGE'
+                          ? `<img src="${esc(ctx, it.fileUrl)}" alt="" class="coladmin-item-thumb" />`
+                          : `<div class="pubdocs-item-type-box is-${fTypeLower}">${esc(ctx, it.fileType || 'FILE')}</div>`;
+                      return `
+                        <div class="coladmin-item-row">
+                          ${thumbHtml}
+                          <div class="coladmin-item-main">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">${esc(
+                                ctx,
+                                it.categoryLabel || 'Tài liệu'
+                              )}</span>
+                              <span class="text-[11px] font-semibold text-ink-muted">${esc(ctx, it.fileName || '')}${
+                        it.fileSize ? ` · ${esc(ctx, it.fileSize)}` : ''
+                      }</span>
+                            </div>
+                            <div class="text-sm sm:text-base font-extrabold text-ink-navy mt-1">${esc(ctx, it.title)}</div>
+                            ${it.summary ? `<p class="text-xs text-ink-muted mt-0.5">${esc(ctx, it.summary)}</p>` : ''}
+                          </div>
+                          <div class="coladmin-item-actions">
+                            <a href="${esc(ctx, it.fileUrl)}" target="_blank" rel="noopener" class="mat-secondary-pill-btn">Xem ↗</a>
+                            <button type="button" data-pubdocs-edit="${esc(ctx, it.id)}" class="mat-secondary-pill-btn cursor-pointer">Sửa</button>
+                            <button type="button" data-pubdocs-delete="${esc(ctx, it.id)}" class="mat-secondary-pill-btn is-danger cursor-pointer">Xóa</button>
+                          </div>
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              `
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  function bindDocsEvents(ctx, st) {
+    const ds = st.docs;
+
+    const refreshBtn = document.getElementById('btn-pubdocs-refresh');
+    if (refreshBtn) refreshBtn.onclick = () => loadPublicDocsData(ctx, true);
+
+    const cancelEditBtn = document.getElementById('btn-pubdocs-cancel-edit');
+    if (cancelEditBtn) {
+      cancelEditBtn.onclick = () => {
+        resetDocsDraft(ds);
+        ctx.render();
+      };
+    }
+
+    const fileInput = document.getElementById('pubdocs-file-input');
+    if (fileInput) {
+      fileInput.onchange = () => {
+        const f = fileInput.files?.[0];
+        if (f) uploadDocFile(ctx, f);
+        fileInput.value = '';
+      };
+    }
+
+    const dropzone = document.getElementById('pubdocs-dropzone');
+    if (dropzone) {
+      dropzone.ondragover = (ev) => {
+        ev.preventDefault();
+        dropzone.classList.add('is-dragover');
+      };
+      dropzone.ondragleave = () => dropzone.classList.remove('is-dragover');
+      dropzone.ondrop = (ev) => {
+        ev.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        const f = ev.dataTransfer?.files?.[0];
+        if (f) uploadDocFile(ctx, f);
+      };
+    }
+
+    const wireInp = (id, key) => {
+      const el = document.getElementById(id);
+      if (el) el.oninput = (ev) => { ds[key] = ev.target.value; };
+    };
+    wireInp('pubdocs-title-input', 'title');
+    wireInp('pubdocs-summary-input', 'summary');
+    wireInp('pubdocs-new-cat-input', 'newCatLabel');
+
+    const catSelect = document.getElementById('pubdocs-cat-select');
+    if (catSelect) catSelect.onchange = (ev) => { ds.category = ev.target.value; };
+
+    const saveBtn = document.getElementById('btn-pubdocs-save');
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        const title = String(ds.title || '').trim();
+        if (!title) {
+          ctx.showToast('Vui lòng nhập tên tài liệu hiển thị.', 'warning');
+          document.getElementById('pubdocs-title-input')?.focus();
+          return;
+        }
+        if (!ds.fileUrl) {
+          ctx.showToast('Vui lòng tải file PDF, Word hoặc hình ảnh trước khi đăng.', 'warning');
+          return;
+        }
+        ds.saving = true;
+        ctx.render();
+        try {
+          const catObj = ds.categories.find((c) => c.id === ds.category) || ds.categories[0];
+          const res = await ctx.apiFetch('/api/public-docs/save', {
+            method: 'POST',
+            body: {
+              id: ds.editingId || '',
+              title,
+              category: catObj?.id || 'tai-lieu-hoc-tap',
+              categoryLabel: catObj?.label || 'Tài liệu học tập',
+              summary: ds.summary,
+              fileUrl: ds.fileUrl,
+              fileName: ds.fileName,
+              fileSize: ds.fileSize,
+            },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể lưu tài liệu.');
+          if (Array.isArray(res.categories)) ds.categories = res.categories;
+          if (Array.isArray(res.items)) ds.items = res.items;
+          const wasEdit = Boolean(ds.editingId);
+          resetDocsDraft(ds);
+          ctx.showToast(wasEdit ? 'Đã cập nhật tài liệu!' : 'Đã đăng lên mục Tài liệu!', 'success');
+        } catch (err) {
+          ctx.showToast(err?.message || 'Lỗi khi lưu tài liệu.', 'error');
+        } finally {
+          ds.saving = false;
+          ctx.render();
+        }
+      };
+    }
+
+    const addCatBtn = document.getElementById('btn-pubdocs-add-cat');
+    const newCatInp = document.getElementById('pubdocs-new-cat-input');
+    const submitNewCat = async () => {
+      const label = String(ds.newCatLabel || '').trim();
+      if (!label) {
+        ctx.showToast('Vui lòng nhập tên phân loại mới.', 'warning');
+        newCatInp?.focus();
+        return;
+      }
+      ds.savingCat = true;
+      ctx.render();
+      try {
+        const res = await ctx.apiFetch('/api/public-docs/categories/save', {
+          method: 'POST',
+          body: { label },
+        });
+        if (!res || !res.ok) throw new Error(res?.error || 'Không thể thêm phân loại.');
+        if (Array.isArray(res.categories)) ds.categories = res.categories;
+        if (Array.isArray(res.items)) ds.items = res.items;
+        if (res.category?.id) ds.category = res.category.id;
+        ds.newCatLabel = '';
+        ctx.showToast(`Đã thêm phân loại "${label}"!`, 'success');
+      } catch (err) {
+        ctx.showToast(err?.message || 'Không thể thêm phân loại.', 'error');
+      } finally {
+        ds.savingCat = false;
+        ctx.render();
+      }
+    };
+    if (addCatBtn) addCatBtn.onclick = submitNewCat;
+    if (newCatInp) {
+      newCatInp.onkeydown = (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          submitNewCat();
+        }
+      };
+    }
+
+    document.querySelectorAll('[data-pubdocs-rename-cat]').forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.getAttribute('data-pubdocs-rename-cat') || '';
+        const found = ds.categories.find((c) => c.id === cid);
+        if (!found) return;
+        ds.renamingCatId = found.id;
+        ds.renamingCatLabel = found.label;
+        ctx.render();
+        setTimeout(() => document.getElementById('pubdocs-rename-cat-input')?.focus(), 0);
+      };
+    });
+
+    const renameInp = document.getElementById('pubdocs-rename-cat-input');
+    if (renameInp) renameInp.oninput = (ev) => { ds.renamingCatLabel = ev.target.value; };
+    const cancelRenameBtn = document.getElementById('btn-pubdocs-cancel-rename-cat');
+    if (cancelRenameBtn) {
+      cancelRenameBtn.onclick = () => {
+        ds.renamingCatId = '';
+        ds.renamingCatLabel = '';
+        ctx.render();
+      };
+    }
+    const saveRenameBtn = document.getElementById('btn-pubdocs-save-rename-cat');
+    if (saveRenameBtn) {
+      saveRenameBtn.onclick = async () => {
+        const label = String(ds.renamingCatLabel || '').trim();
+        if (!label || !ds.renamingCatId) return;
+        ds.savingCat = true;
+        ctx.render();
+        try {
+          const res = await ctx.apiFetch('/api/public-docs/categories/save', {
+            method: 'POST',
+            body: { id: ds.renamingCatId, label },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể đổi tên phân loại.');
+          if (Array.isArray(res.categories)) ds.categories = res.categories;
+          if (Array.isArray(res.items)) ds.items = res.items;
+          ds.renamingCatId = '';
+          ds.renamingCatLabel = '';
+          ctx.showToast('Đã cập nhật tên phân loại.', 'success');
+        } catch (err) {
+          ctx.showToast(err?.message || 'Không thể đổi tên phân loại.', 'error');
+        } finally {
+          ds.savingCat = false;
+          ctx.render();
+        }
+      };
+    }
+
+    document.querySelectorAll('[data-pubdocs-delete-cat]').forEach((btn) => {
+      btn.onclick = async () => {
+        const cid = btn.getAttribute('data-pubdocs-delete-cat') || '';
+        const found = ds.categories.find((c) => c.id === cid);
+        if (!found) return;
+        if (!global.confirm(`Xóa phân loại "${found.label}"? Các tài liệu thuộc phân loại này sẽ chuyển sang phân loại khác.`)) {
+          return;
+        }
+        try {
+          const res = await ctx.apiFetch('/api/public-docs/categories/delete', {
+            method: 'POST',
+            body: { id: cid },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể xóa phân loại.');
+          if (Array.isArray(res.categories)) ds.categories = res.categories;
+          if (Array.isArray(res.items)) ds.items = res.items;
+          if (ds.filterCat === cid) ds.filterCat = 'all';
+          if (ds.category === cid && ds.categories[0]) ds.category = ds.categories[0].id;
+          ctx.showToast('Đã xóa phân loại.', 'info');
+          ctx.render();
+        } catch (err) {
+          ctx.showToast(err?.message || 'Không thể xóa phân loại.', 'error');
+        }
+      };
+    });
+
+    const filterCatEl = document.getElementById('pubdocs-filter-cat');
+    if (filterCatEl) {
+      filterCatEl.onchange = (ev) => {
+        ds.filterCat = ev.target.value || 'all';
+        ctx.render();
+      };
+    }
+
+    const searchEl = document.getElementById('pubdocs-search');
+    if (searchEl) {
+      searchEl.oninput = (ev) => {
+        ds.searchQuery = ev.target.value;
+        ctx.render();
+        setTimeout(() => {
+          const el = document.getElementById('pubdocs-search');
+          if (el) {
+            el.focus();
+            const len = el.value.length;
+            try { el.setSelectionRange(len, len); } catch (_) {}
+          }
+        }, 0);
+      };
+    }
+
+    document.querySelectorAll('[data-pubdocs-edit]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-pubdocs-edit');
+        const found = ds.items.find((it) => it.id === id);
+        if (!found) return;
+        ds.editingId = found.id;
+        ds.title = found.title || '';
+        ds.category = found.category || ds.categories[0]?.id || 'tai-lieu-hoc-tap';
+        ds.summary = found.summary || '';
+        ds.fileUrl = found.fileUrl || '';
+        ds.fileName = found.fileName || '';
+        ds.fileSize = found.fileSize || '';
+        ds.fileType = found.fileType || '';
+        ctx.render();
+        setTimeout(() => {
+          document.getElementById('pubdocs-editor-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 20);
+      };
+    });
+
+    document.querySelectorAll('[data-pubdocs-delete]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-pubdocs-delete');
+        const found = ds.items.find((it) => it.id === id);
+        if (!found) return;
+        if (!global.confirm(`Xóa tài liệu "${found.title}"?`)) return;
+        try {
+          const res = await ctx.apiFetch('/api/public-docs/delete', {
+            method: 'POST',
+            body: { id },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể xóa tài liệu.');
+          if (Array.isArray(res.categories)) ds.categories = res.categories;
+          if (Array.isArray(res.items)) ds.items = res.items;
+          if (ds.editingId === id) resetDocsDraft(ds);
+          ctx.showToast('Đã xóa tài liệu.', 'info');
+          ctx.render();
+        } catch (err) {
+          ctx.showToast(err?.message || 'Lỗi khi xóa tài liệu.', 'error');
+        }
+      };
+    });
   }
 
   global.MS_MAI_PUBLIC_HTML_STUDIO = {

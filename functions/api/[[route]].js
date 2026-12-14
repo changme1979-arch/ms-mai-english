@@ -190,14 +190,14 @@ const ANALYTICS_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const ANALYTICS_MAX_BODY_CHARS = 16384;
 const ANALYTICS_PAGE_LABELS = {
   '/': 'Trang chủ',
-  '/tai-lieu': 'Kho Tài liệu & Trò chơi',
-  '/tai-lieu.html': 'Kho Tài liệu & Trò chơi',
+  '/tai-lieu': 'Tự học · Kho Trò chơi',
+  '/tai-lieu.html': 'Tự học · Kho Trò chơi',
   '/lop-hoc': 'Cổng lớp học',
   '/lop-hoc/': 'Cổng lớp học',
   '/khoa-hoc': 'Khóa học',
   '/khoa-hoc.html': 'Khóa học',
-  '/tu-hoc': 'Tự học',
-  '/tu-hoc.html': 'Tự học',
+  '/tu-hoc': 'Tài liệu (PDF · Word · Ảnh)',
+  '/tu-hoc.html': 'Tài liệu (PDF · Word · Ảnh)',
   '/kham-pha': 'Khám phá',
   '/kham-pha.html': 'Khám phá',
   '/bo-suu-tap': 'Bộ sưu tập ưa thích',
@@ -1317,6 +1317,8 @@ function createDefaultDb() {
     publicHtmlCategories: createDefaultPublicHtmlCategories(),
     collectionItems: [],
     collectionCategories: createDefaultCollectionCategories(),
+    publicDocItems: [],
+    publicDocCategories: createDefaultPublicDocCategories(),
     exams: [],
     submissions: [],
   };
@@ -2724,6 +2726,114 @@ async function deleteHtmlAppBundleFromD1(env, appKey) {
     .run();
 }
 
+const DEFAULT_PUBLIC_DOC_CATEGORIES = [
+  { id: 'tai-lieu-hoc-tap', label: 'Tài liệu học tập' },
+  { id: 'de-on-tap', label: 'Đề ôn tập' },
+  { id: 'ngu-phap-tu-vung', label: 'Ngữ pháp & Từ vựng' },
+];
+const PUBLIC_DOC_UPLOAD_URL_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:pdf|docx?|pptx?|xlsx?|png|jpe?g|webp|gif)$/i;
+
+function createDefaultPublicDocCategories() {
+  return DEFAULT_PUBLIC_DOC_CATEGORIES.map((c) => ({ ...c }));
+}
+
+function normalizePublicDocCategories(rawList) {
+  return normalizeCollectionCategories(rawList);
+}
+
+function ensurePublicDocCategories(rawList) {
+  const normalized = normalizePublicDocCategories(rawList);
+  return normalized.length > 0 ? normalized : createDefaultPublicDocCategories();
+}
+
+function normalizePublicDocUrl(rawUrl) {
+  let clean = String(rawUrl || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('uploads/')) clean = `/${clean}`;
+  if (clean.includes('..') || clean.includes('\\')) return '';
+  return PUBLIC_DOC_UPLOAD_URL_RE.test(clean) ? clean : '';
+}
+
+function detectPublicDocFileKind(fileUrl, fileName = '') {
+  const probe = `${String(fileName || '')} ${String(fileUrl || '')}`.toLowerCase();
+  const extMatch = probe.match(/\.(pdf|docx|doc|pptx|ppt|xlsx|xls|png|jpeg|jpg|webp|gif)\b/);
+  const ext = extMatch ? `.${extMatch[1]}` : '';
+  if (ext === '.pdf') return { fileType: 'PDF', fileExt: '.pdf' };
+  if (ext === '.doc' || ext === '.docx') return { fileType: 'WORD', fileExt: ext };
+  if (['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext)) return { fileType: 'IMAGE', fileExt: ext };
+  return { fileType: 'OTHER', fileExt: ext || '.bin' };
+}
+
+function sanitizePublicDocItem(rawItem, categoryMap = null) {
+  if (!isPlainObject(rawItem)) return null;
+  const id = String(rawItem.id || '').trim();
+  const title = String(rawItem.title || '').trim().slice(0, 160);
+  const fileUrl = normalizePublicDocUrl(rawItem.fileUrl);
+  if (!id || !title || !fileUrl) return null;
+  const fileName =
+    String(rawItem.fileName || '').trim().slice(0, 160) ||
+    fileUrl.split('/').pop() ||
+    'tai-lieu';
+  const kind = detectPublicDocFileKind(fileUrl, fileName);
+  const category = normalizeCollectionCategoryId(rawItem.category) || 'tai-lieu-hoc-tap';
+  const mappedLabel = categoryMap instanceof Map ? categoryMap.get(category) : '';
+  const categoryLabel =
+    String(mappedLabel || rawItem.categoryLabel || '').trim().slice(0, 60) || 'Tài liệu học tập';
+  const createdAtMsRaw = Number(rawItem.createdAtMs);
+  const createdAtMs =
+    Number.isFinite(createdAtMsRaw) && createdAtMsRaw > 0 ? Math.trunc(createdAtMsRaw) : Date.now();
+  const updatedAtMsRaw = Number(rawItem.updatedAtMs);
+  const updatedAtMs =
+    Number.isFinite(updatedAtMsRaw) && updatedAtMsRaw > 0 ? Math.trunc(updatedAtMsRaw) : createdAtMs;
+  const createdAt =
+    String(rawItem.createdAt || '').trim().slice(0, 40) || formatPublicHtmlCreatedAtVN(createdAtMs);
+
+  return {
+    id: id.slice(0, 120),
+    title,
+    category,
+    categoryLabel,
+    summary: String(rawItem.summary || '').trim().slice(0, 320),
+    fileUrl,
+    fileName,
+    fileType: kind.fileType,
+    fileExt: kind.fileExt,
+    fileSize: String(rawItem.fileSize || '').trim().slice(0, 40),
+    createdAt,
+    createdAtMs,
+    updatedAtMs,
+  };
+}
+
+function sortPublicDocItemsDesc(items) {
+  return [...(Array.isArray(items) ? items : [])].sort((a, b) => {
+    const ma = Number(a?.createdAtMs) || 0;
+    const mb = Number(b?.createdAtMs) || 0;
+    if (mb !== ma) return mb - ma;
+    return String(b?.id || '').localeCompare(String(a?.id || ''));
+  });
+}
+
+function buildPublicDocCategoriesWithCounts(dbCategories, items) {
+  const base = ensurePublicDocCategories(dbCategories);
+  const counts = new Map();
+  const labelMap = new Map(base.map((c) => [c.id, c.label]));
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!isPlainObject(it)) continue;
+    const catId = normalizeCollectionCategoryId(it.category) || 'tai-lieu-hoc-tap';
+    counts.set(catId, (counts.get(catId) || 0) + 1);
+    if (!labelMap.has(catId)) {
+      labelMap.set(catId, String(it.categoryLabel || '').trim().slice(0, 60) || catId);
+    }
+  }
+  const out = [];
+  for (const [id, label] of labelMap.entries()) {
+    out.push({ id, label, count: counts.get(id) || 0 });
+  }
+  out.sort((a, b) => String(a.label || '').localeCompare(String(b.label || ''), 'vi', { sensitivity: 'base' }));
+  return out;
+}
+
 const DEFAULT_COLLECTION_CATEGORIES = [{ id: 'dong-ho-co', label: 'Đồng hồ cổ' }];
 const COLLECTION_CATEGORY_ID_RE = /^[a-z0-9-]{1,48}$/;
 const COLLECTION_RESERVED_CATEGORIES = new Set(['all', 'tat-ca', 'featured', 'noi-bat']);
@@ -3679,6 +3789,50 @@ export async function onRequest(context) {
         a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' })
       );
       return res.json(200, { ok: true, courses, classes });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (method === 'GET' && path === '/api/public/docs') {
+    try {
+      const db = await loadDb(env);
+      const baseCategories = ensurePublicDocCategories(db.publicDocCategories);
+      const catMap = new Map(baseCategories.map((c) => [c.id, c.label]));
+      const rawItems = Array.isArray(db.publicDocItems) ? db.publicDocItems : [];
+      const sanitizedItems = [];
+      for (const it of rawItems) {
+        const clean = sanitizePublicDocItem(it, catMap);
+        if (clean) sanitizedItems.push(clean);
+      }
+      const sortedItems = sortPublicDocItemsDesc(sanitizedItems);
+      const categories = buildPublicDocCategoriesWithCounts(baseCategories, sortedItems);
+      const itemIdSet = new Set(sortedItems.map((it) => it.id));
+      let reactions = {};
+      let myReactions = {};
+      try {
+        const clientReactorId = String(url.searchParams.get('reactorId') || '').trim();
+        const sessObj = await getSession(env, request).catch(() => null);
+        const hasSession = Boolean(sessObj && sessObj.user && sessObj.user.code);
+        const reactorHash =
+          hasSession || /^[a-zA-Z0-9_-]{8,64}$/.test(clientReactorId)
+            ? await computeReactorHash(env, request, clientReactorId)
+            : '';
+        const summary = await loadPublicReactionsSummary(env, reactorHash);
+        for (const [k, v] of Object.entries(summary.counts || {})) {
+          if (itemIdSet.has(k)) reactions[k] = v;
+        }
+        for (const [k, v] of Object.entries(summary.mine || {})) {
+          if (itemIdSet.has(k)) myReactions[k] = v;
+        }
+      } catch {}
+      return res.json(200, {
+        ok: true,
+        categories,
+        items: sortedItems,
+        reactions,
+        myReactions,
+      });
     } catch {
       return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
     }
@@ -6046,6 +6200,20 @@ export async function onRequest(context) {
               ? incomingColCategories
               : ensureCollectionCategories(existingDb.collectionCategories);
 
+          if (!hasOwn(rawState, 'publicDocItems') || !Array.isArray(state.publicDocItems)) {
+            state.publicDocItems = Array.isArray(existingDb.publicDocItems)
+              ? structuredClone(existingDb.publicDocItems)
+              : [];
+          }
+          const incomingDocCategories =
+            hasOwn(rawState, 'publicDocCategories') && Array.isArray(state.publicDocCategories)
+              ? normalizePublicDocCategories(state.publicDocCategories)
+              : [];
+          state.publicDocCategories =
+            incomingDocCategories.length > 0
+              ? incomingDocCategories
+              : ensurePublicDocCategories(existingDb.publicDocCategories);
+
           // Time-shortening guard on exams that already have >= 1 student submission
           const teacherCodeUpper = String(existingTeacher.code || 'COMAI').trim().toUpperCase();
           const examsWithStudentSubs = new Set();
@@ -7054,6 +7222,299 @@ export async function onRequest(context) {
       });
     } catch {
       return res.json(500, { ok: false, error: 'Lỗi máy chủ khi xóa chủ đề.' });
+    }
+  }
+
+  if (path === '/api/public-docs/save') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) return res.json(401, { ok: false, error: 'Unauthorized' });
+    if (sessObj.user.role !== 'teacher') return res.json(403, { ok: false, error: 'Forbidden' });
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    const payload = parsed.payload;
+
+    const title = typeof payload.title === 'string' ? payload.title.trim().slice(0, 160) : '';
+    if (!title) return res.json(400, { ok: false, error: 'Vui lòng nhập tên tài liệu.' });
+    const fileUrl = normalizePublicDocUrl(payload.fileUrl);
+    if (!fileUrl) {
+      return res.json(400, {
+        ok: false,
+        error: 'Vui lòng tải file PDF, Word (.doc/.docx) hoặc hình ảnh hợp lệ lên.',
+      });
+    }
+    const fileName =
+      String(payload.fileName || '').trim().slice(0, 160) || fileUrl.split('/').pop() || 'tai-lieu';
+    const fileSize = String(payload.fileSize || '').trim().slice(0, 40);
+    const kind = detectPublicDocFileKind(fileUrl, fileName);
+    const summary = String(payload.summary || '').trim().slice(0, 320);
+    const rawCat = payload.category;
+    const rawCatLabel = String(payload.categoryLabel || '').trim().slice(0, 60);
+    const reqId = String(payload.id || '').trim();
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const categories = ensurePublicDocCategories(db.publicDocCategories);
+          let catId = normalizeCollectionCategoryId(rawCat) || categories[0].id;
+          const foundCat = categories.find((c) => c.id === catId);
+          let catLabel = '';
+          if (foundCat) {
+            catLabel = foundCat.label;
+          } else if (rawCatLabel) {
+            catLabel = rawCatLabel;
+            if (!categories.some((c) => c.label.toLowerCase() === rawCatLabel.toLowerCase())) {
+              categories.push({ id: catId, label: rawCatLabel });
+            }
+          } else {
+            catId = categories[0].id;
+            catLabel = categories[0].label;
+          }
+
+          const items = Array.isArray(db.publicDocItems)
+            ? db.publicDocItems.filter((it) => isPlainObject(it)).map((it) => ({ ...it }))
+            : [];
+          const existingIdx = reqId ? items.findIndex((it) => String(it.id || '').trim() === reqId) : -1;
+          const nowMs = Date.now();
+          let itemId = `pdoc-${nowMs}-${randomHex(3)}`;
+          let createdAtMs = nowMs;
+          let createdAt = formatPublicHtmlCreatedAtVN(nowMs);
+          if (existingIdx >= 0) {
+            itemId = String(items[existingIdx].id || itemId).trim();
+            const rawMs = Number(items[existingIdx].createdAtMs);
+            createdAtMs = Number.isFinite(rawMs) && rawMs > 0 ? Math.trunc(rawMs) : nowMs;
+            createdAt =
+              String(items[existingIdx].createdAt || '').trim() || formatPublicHtmlCreatedAtVN(createdAtMs);
+          }
+
+          const savedItem = {
+            id: itemId,
+            title,
+            category: catId,
+            categoryLabel: catLabel,
+            summary,
+            fileUrl,
+            fileName,
+            fileType: kind.fileType,
+            fileExt: kind.fileExt,
+            fileSize,
+            createdAt,
+            createdAtMs,
+            updatedAtMs: nowMs,
+          };
+          if (existingIdx >= 0) {
+            items[existingIdx] = savedItem;
+          } else {
+            items.unshift(savedItem);
+          }
+          const sortedItems = sortPublicDocItemsDesc(items);
+          db.publicDocCategories = categories;
+          db.publicDocItems = sortedItems;
+          return {
+            savedItem,
+            categories: buildPublicDocCategoriesWithCounts(categories, sortedItems),
+            items: sortedItems,
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+      return res.json(200, {
+        ok: true,
+        item: cas.result.savedItem,
+        categories: cas.result.categories,
+        items: cas.result.items,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi lưu tài liệu.' });
+    }
+  }
+
+  if (path === '/api/public-docs/delete') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) return res.json(401, { ok: false, error: 'Unauthorized' });
+    if (sessObj.user.role !== 'teacher') return res.json(403, { ok: false, error: 'Forbidden' });
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    const targetId = String(parsed.payload.id || '').trim();
+    if (!targetId) return res.json(400, { ok: false, error: 'Thiếu mã tài liệu (id).' });
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const categories = ensurePublicDocCategories(db.publicDocCategories);
+          const items = Array.isArray(db.publicDocItems) ? db.publicDocItems : [];
+          let found = false;
+          const nextItems = [];
+          for (const it of items) {
+            if (!found && isPlainObject(it) && String(it.id || '').trim() === targetId) {
+              found = true;
+              continue;
+            }
+            if (isPlainObject(it)) nextItems.push({ ...it });
+          }
+          if (!found) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy tài liệu.' }) };
+          }
+          const sortedItems = sortPublicDocItemsDesc(nextItems);
+          db.publicDocCategories = categories;
+          db.publicDocItems = sortedItems;
+          return {
+            categories: buildPublicDocCategoriesWithCounts(categories, sortedItems),
+            items: sortedItems,
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+      try {
+        await ensurePublicItemReactionsTable(env);
+        await env.DB.prepare('DELETE FROM public_item_reactions WHERE item_id = ?').bind(targetId).run();
+      } catch {}
+      return res.json(200, {
+        ok: true,
+        deletedId: targetId,
+        categories: cas.result.categories,
+        items: cas.result.items,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi xóa tài liệu.' });
+    }
+  }
+
+  if (path === '/api/public-docs/categories/save') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) return res.json(401, { ok: false, error: 'Unauthorized' });
+    if (sessObj.user.role !== 'teacher') return res.json(403, { ok: false, error: 'Forbidden' });
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    const payload = parsed.payload;
+
+    const label = typeof payload.label === 'string' ? payload.label.trim().slice(0, 60) : '';
+    if (!label) return res.json(400, { ok: false, error: 'Tên phân loại tài liệu không được để trống.' });
+    const rawIdStr = payload.id !== undefined && payload.id !== null ? String(payload.id).trim() : '';
+    const reqId = rawIdStr ? normalizeCollectionCategoryId(rawIdStr) : '';
+    if (rawIdStr && !reqId) return res.json(400, { ok: false, error: 'Mã phân loại không hợp lệ.' });
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const categories = ensurePublicDocCategories(db.publicDocCategories);
+          const items = Array.isArray(db.publicDocItems)
+            ? db.publicDocItems.filter((it) => isPlainObject(it)).map((it) => ({ ...it }))
+            : [];
+          const labelLower = label.toLowerCase();
+          let savedCategory = null;
+
+          if (reqId) {
+            const idx = categories.findIndex((c) => c.id === reqId);
+            if (idx < 0) return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy phân loại.' }) };
+            if (categories.some((c, i) => i !== idx && c.label.trim().toLowerCase() === labelLower)) {
+              return { abortResponse: res.json(400, { ok: false, error: 'Tên phân loại đã tồn tại.' }) };
+            }
+            savedCategory = { id: reqId, label };
+            categories[idx] = savedCategory;
+            for (const it of items) {
+              if (normalizeCollectionCategoryId(it.category) === reqId) {
+                it.category = reqId;
+                it.categoryLabel = label;
+              }
+            }
+          } else {
+            if (categories.some((c) => c.label.trim().toLowerCase() === labelLower)) {
+              return { abortResponse: res.json(400, { ok: false, error: 'Tên phân loại đã tồn tại.' }) };
+            }
+            const usedIds = new Set(categories.map((c) => c.id));
+            for (const it of items) {
+              const cid = normalizeCollectionCategoryId(it.category);
+              if (cid) usedIds.add(cid);
+            }
+            savedCategory = { id: generateCollectionCategorySlug(label, usedIds), label };
+            categories.push(savedCategory);
+          }
+
+          const sortedItems = sortPublicDocItemsDesc(items);
+          db.publicDocCategories = categories;
+          db.publicDocItems = sortedItems;
+          return {
+            savedCategory,
+            categories: buildPublicDocCategoriesWithCounts(categories, sortedItems),
+            items: sortedItems,
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+      return res.json(200, {
+        ok: true,
+        category: cas.result.savedCategory,
+        categories: cas.result.categories,
+        items: cas.result.items,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi lưu phân loại.' });
+    }
+  }
+
+  if (path === '/api/public-docs/categories/delete') {
+    const sessObj = await getSession(env, request);
+    if (!sessObj) return res.json(401, { ok: false, error: 'Unauthorized' });
+    if (sessObj.user.role !== 'teacher') return res.json(403, { ok: false, error: 'Forbidden' });
+
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return res.json(400, { ok: false, error: 'Dữ liệu JSON không hợp lệ.' });
+    const targetId = normalizeCollectionCategoryId(parsed.payload.id);
+    if (!targetId) return res.json(400, { ok: false, error: 'Thiếu mã phân loại (id).' });
+
+    try {
+      const cas = await mutateDbWithCas(
+        env,
+        (db) => {
+          const categories = ensurePublicDocCategories(db.publicDocCategories);
+          if (!categories.some((c) => c.id === targetId)) {
+            return { abortResponse: res.json(404, { ok: false, error: 'Không tìm thấy phân loại.' }) };
+          }
+          if (categories.length <= 1) {
+            return { abortResponse: res.json(400, { ok: false, error: 'Cần giữ lại ít nhất 1 phân loại tài liệu.' }) };
+          }
+          const remaining = categories.filter((c) => c.id !== targetId);
+          const fallbackCat = remaining[0];
+          const items = Array.isArray(db.publicDocItems)
+            ? db.publicDocItems.filter((it) => isPlainObject(it)).map((it) => {
+                const copy = { ...it };
+                if (normalizeCollectionCategoryId(copy.category) === targetId) {
+                  copy.category = fallbackCat.id;
+                  copy.categoryLabel = fallbackCat.label;
+                }
+                return copy;
+              })
+            : [];
+          const sortedItems = sortPublicDocItemsDesc(items);
+          db.publicDocCategories = remaining;
+          db.publicDocItems = sortedItems;
+          return {
+            fallbackId: fallbackCat.id,
+            categories: buildPublicDocCategoriesWithCounts(remaining, sortedItems),
+            items: sortedItems,
+          };
+        },
+        res
+      );
+      if (cas.aborted) return cas.response;
+      return res.json(200, {
+        ok: true,
+        deletedId: targetId,
+        fallbackId: cas.result.fallbackId,
+        categories: cas.result.categories,
+        items: cas.result.items,
+      });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ khi xóa phân loại.' });
     }
   }
 

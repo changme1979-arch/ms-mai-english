@@ -54,14 +54,14 @@ ANALYTICS_MAX_BODY_BYTES = 16384
 ANALYTICS_VN_TZ = timezone(timedelta(hours=7))
 ANALYTICS_PAGE_LABELS = {
     "/": "Trang chủ",
-    "/tai-lieu": "Kho Tài liệu & Trò chơi",
-    "/tai-lieu.html": "Kho Tài liệu & Trò chơi",
+    "/tai-lieu": "Tự học · Kho Trò chơi",
+    "/tai-lieu.html": "Tự học · Kho Trò chơi",
     "/lop-hoc": "Cổng lớp học",
     "/lop-hoc/": "Cổng lớp học",
     "/khoa-hoc": "Khóa học",
     "/khoa-hoc.html": "Khóa học",
-    "/tu-hoc": "Tự học",
-    "/tu-hoc.html": "Tự học",
+    "/tu-hoc": "Tài liệu (PDF · Word · Ảnh)",
+    "/tu-hoc.html": "Tài liệu (PDF · Word · Ảnh)",
     "/kham-pha": "Khám phá",
     "/kham-pha.html": "Khám phá",
     "/bo-suu-tap": "Bộ sưu tập ưa thích",
@@ -801,6 +801,113 @@ def delete_html_app_bundle(app_key: str):
         shutil.rmtree(app_dir)
 
 
+DEFAULT_PUBLIC_DOC_CATEGORIES = [
+    {"id": "tai-lieu-hoc-tap", "label": "Tài liệu học tập"},
+    {"id": "de-on-tap", "label": "Đề ôn tập"},
+    {"id": "ngu-phap-tu-vung", "label": "Ngữ pháp & Từ vựng"},
+]
+PUBLIC_DOC_UPLOAD_URL_RE = re.compile(
+    r"^/uploads/[a-zA-Z0-9._-]+\.(?:pdf|docx?|pptx?|xlsx?|png|jpe?g|webp|gif)$", re.IGNORECASE
+)
+
+
+def create_default_public_doc_categories() -> list:
+    return [dict(c) for c in DEFAULT_PUBLIC_DOC_CATEGORIES]
+
+
+def normalize_public_doc_categories(raw_list) -> list:
+    return normalize_collection_categories(raw_list)
+
+
+def ensure_public_doc_categories(raw_list) -> list:
+    norm = normalize_public_doc_categories(raw_list)
+    return norm if norm else create_default_public_doc_categories()
+
+
+def normalize_public_doc_url(raw_url) -> str:
+    clean = str(raw_url or "").strip()
+    if not clean:
+        return ""
+    if clean.startswith("uploads/"):
+        clean = "/" + clean
+    if ".." in clean or "\\" in clean:
+        return ""
+    return clean if PUBLIC_DOC_UPLOAD_URL_RE.match(clean) else ""
+
+
+def detect_public_doc_file_kind(file_url: str, file_name: str = "") -> tuple:
+    probe = f"{file_name or ''} {file_url or ''}".lower()
+    m = re.search(r"\.(pdf|docx|doc|pptx|ppt|xlsx|xls|png|jpeg|jpg|webp|gif)\b", probe)
+    ext = f".{m.group(1)}" if m else ""
+    if ext == ".pdf":
+        return ("PDF", ".pdf")
+    if ext in (".doc", ".docx"):
+        return ("WORD", ext)
+    if ext in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+        return ("IMAGE", ext)
+    return ("OTHER", ext or ".bin")
+
+
+def sanitize_public_doc_item(raw_item, category_map=None):
+    if not isinstance(raw_item, dict):
+        return None
+    iid = str(raw_item.get("id") or "").strip()
+    title = str(raw_item.get("title") or "").strip()[:160]
+    file_url = normalize_public_doc_url(raw_item.get("fileUrl"))
+    if not iid or not title or not file_url:
+        return None
+    file_name = str(raw_item.get("fileName") or "").strip()[:160] or file_url.split("/")[-1] or "tai-lieu"
+    file_type, file_ext = detect_public_doc_file_kind(file_url, file_name)
+    cat_id = normalize_collection_category_id(raw_item.get("category")) or "tai-lieu-hoc-tap"
+    mapped = category_map.get(cat_id, "") if isinstance(category_map, dict) else ""
+    cat_label = str(mapped or raw_item.get("categoryLabel") or "").strip()[:60] or "Tài liệu học tập"
+    now_ms = int(time.time() * 1000)
+    raw_cms = raw_item.get("createdAtMs")
+    created_at_ms = int(raw_cms) if isinstance(raw_cms, (int, float)) and raw_cms > 0 else now_ms
+    raw_ums = raw_item.get("updatedAtMs")
+    updated_at_ms = int(raw_ums) if isinstance(raw_ums, (int, float)) and raw_ums > 0 else created_at_ms
+    created_at = str(raw_item.get("createdAt") or "").strip()[:40] or format_datetime_vn(created_at_ms / 1000.0)
+    return {
+        "id": iid[:120],
+        "title": title,
+        "category": cat_id,
+        "categoryLabel": cat_label,
+        "summary": str(raw_item.get("summary") or "").strip()[:320],
+        "fileUrl": file_url,
+        "fileName": file_name,
+        "fileType": file_type,
+        "fileExt": file_ext,
+        "fileSize": str(raw_item.get("fileSize") or "").strip()[:40],
+        "createdAt": created_at,
+        "createdAtMs": created_at_ms,
+        "updatedAtMs": updated_at_ms,
+    }
+
+
+def sort_public_doc_items_desc(items: list) -> list:
+    return sorted(
+        [it for it in (items or []) if isinstance(it, dict)],
+        key=lambda it: (int(it.get("createdAtMs") or 0), str(it.get("id") or "")),
+        reverse=True,
+    )
+
+
+def build_public_doc_categories_with_counts(db_categories, items: list) -> list:
+    base = ensure_public_doc_categories(db_categories)
+    counts = {}
+    label_map = {c["id"]: c["label"] for c in base}
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        cid = normalize_collection_category_id(it.get("category")) or "tai-lieu-hoc-tap"
+        counts[cid] = counts.get(cid, 0) + 1
+        if cid not in label_map:
+            label_map[cid] = str(it.get("categoryLabel") or "").strip()[:60] or cid
+    out = [{"id": cid, "label": lbl, "count": counts.get(cid, 0)} for cid, lbl in label_map.items()]
+    out.sort(key=lambda c: _col_vn_sort_key(c["label"]))
+    return out
+
+
 DEFAULT_COLLECTION_CATEGORIES = [{"id": "dong-ho-co", "label": "Đồng hồ cổ"}]
 COLLECTION_CATEGORY_ID_RE = re.compile(r"^[a-z0-9-]{1,48}$")
 COLLECTION_RESERVED_CATEGORIES = {"all", "tat-ca", "featured", "noi-bat"}
@@ -1469,6 +1576,8 @@ def create_default_db() -> dict:
         "publicHtmlCategories": create_default_public_html_categories(),
         "collectionItems": [],
         "collectionCategories": create_default_collection_categories(),
+        "publicDocItems": [],
+        "publicDocCategories": create_default_public_doc_categories(),
         "exams": [],
         "submissions": [],
     }
@@ -4209,6 +4318,53 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
 
+        if parsed.path == "/api/public/docs":
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    base_categories = ensure_public_doc_categories(db.get("publicDocCategories"))
+                    cat_map = {c["id"]: c["label"] for c in base_categories}
+                    raw_items = db.get("publicDocItems") if isinstance(db.get("publicDocItems"), list) else []
+                    sanitized_items = []
+                    for it in raw_items:
+                        clean = sanitize_public_doc_item(it, cat_map)
+                        if clean is not None:
+                            sanitized_items.append(clean)
+                    sorted_items = sort_public_doc_items_desc(sanitized_items)
+                    categories = build_public_doc_categories_with_counts(base_categories, sorted_items)
+                    item_id_set = {it["id"] for it in sorted_items}
+                    qs = parse_qs(parsed.query)
+                    cid = str((qs.get("reactorId") or [""])[0] or "").strip()
+                    sess = None
+                    try:
+                        sess = get_session_from_headers(self.headers)
+                    except Exception:
+                        sess = None
+                    client_ip = self.client_address[0] if self.client_address else "127.0.0.1"
+                    rhash = (
+                        compute_reactor_hash(self.headers, client_ip, cid)
+                        if (isinstance(sess, dict) and sess.get("code")) or _SAFE_REACTOR_CID_RE.match(cid)
+                        else ""
+                    )
+                    try:
+                        rsummary = load_public_reactions_summary(rhash)
+                    except Exception:
+                        rsummary = {"counts": {}, "mine": {}}
+                    reactions = {k: v for k, v in (rsummary.get("counts") or {}).items() if k in item_id_set}
+                    my_reactions = {k: v for k, v in (rsummary.get("mine") or {}).items() if k in item_id_set}
+                    return self.send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "categories": categories,
+                            "items": sorted_items,
+                            "reactions": reactions,
+                            "myReactions": my_reactions,
+                        },
+                    )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
+
         if parsed.path == "/api/state":
             session = get_session_from_headers(self.headers)
             if not session:
@@ -6376,6 +6532,22 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                         if incoming_col_cats
                         else ensure_collection_categories(existing_db.get("collectionCategories"))
                     )
+                    if "publicDocItems" not in raw_state or not isinstance(state.get("publicDocItems"), list):
+                        state["publicDocItems"] = copy.deepcopy(
+                            existing_db.get("publicDocItems")
+                            if isinstance(existing_db.get("publicDocItems"), list)
+                            else []
+                        )
+                    incoming_doc_cats = (
+                        normalize_public_doc_categories(state.get("publicDocCategories"))
+                        if "publicDocCategories" in raw_state and isinstance(state.get("publicDocCategories"), list)
+                        else []
+                    )
+                    state["publicDocCategories"] = (
+                        incoming_doc_cats
+                        if incoming_doc_cats
+                        else ensure_public_doc_categories(existing_db.get("publicDocCategories"))
+                    )
 
                     # Time-shortening guard on exams that already have >= 1 student submission
                     teacher_code_upper = str(existing_teacher.get("code") or "COMAI").strip().upper()
@@ -7228,6 +7400,275 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                     )
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ khi xóa chủ đề."})
+
+        if parsed.path == "/api/public-docs/save":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+            title = str(payload.get("title") or "").strip()[:160] if isinstance(payload.get("title"), str) else ""
+            if not title:
+                return self.send_json(400, {"ok": False, "error": "Vui lòng nhập tên tài liệu."})
+            file_url = normalize_public_doc_url(payload.get("fileUrl"))
+            if not file_url:
+                return self.send_json(
+                    400,
+                    {"ok": False, "error": "Vui lòng tải file PDF, Word (.doc/.docx) hoặc hình ảnh hợp lệ lên."},
+                )
+            file_name = str(payload.get("fileName") or "").strip()[:160] or file_url.split("/")[-1] or "tai-lieu"
+            file_size = str(payload.get("fileSize") or "").strip()[:40]
+            file_type, file_ext = detect_public_doc_file_kind(file_url, file_name)
+            summary = str(payload.get("summary") or "").strip()[:320]
+            raw_cat = payload.get("category")
+            raw_cat_label = str(payload.get("categoryLabel") or "").strip()[:60]
+            req_id = str(payload.get("id") or "").strip()
+
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    categories = ensure_public_doc_categories(db.get("publicDocCategories"))
+                    cat_id = normalize_collection_category_id(raw_cat) or categories[0]["id"]
+                    found_cat = next((c for c in categories if c["id"] == cat_id), None)
+                    if found_cat:
+                        cat_label = found_cat["label"]
+                    elif raw_cat_label:
+                        cat_label = raw_cat_label
+                        if not any(c["label"].lower() == raw_cat_label.lower() for c in categories):
+                            categories.append({"id": cat_id, "label": raw_cat_label})
+                    else:
+                        cat_id = categories[0]["id"]
+                        cat_label = categories[0]["label"]
+
+                    items = [
+                        dict(it)
+                        for it in (db.get("publicDocItems") if isinstance(db.get("publicDocItems"), list) else [])
+                        if isinstance(it, dict)
+                    ]
+                    existing_idx = next(
+                        (i for i, it in enumerate(items) if req_id and str(it.get("id") or "").strip() == req_id),
+                        -1,
+                    )
+                    now_ms = int(time.time() * 1000)
+                    item_id = f"pdoc-{now_ms}-{secrets.token_hex(3)}"
+                    created_at_ms = now_ms
+                    created_at = format_datetime_vn(now_ms / 1000.0)
+                    if existing_idx >= 0:
+                        item_id = str(items[existing_idx].get("id") or item_id).strip()
+                        raw_ms = items[existing_idx].get("createdAtMs")
+                        if isinstance(raw_ms, (int, float)) and raw_ms > 0:
+                            created_at_ms = int(raw_ms)
+                        created_at = str(items[existing_idx].get("createdAt") or "").strip() or format_datetime_vn(
+                            created_at_ms / 1000.0
+                        )
+
+                    saved_item = {
+                        "id": item_id,
+                        "title": title,
+                        "category": cat_id,
+                        "categoryLabel": cat_label,
+                        "summary": summary,
+                        "fileUrl": file_url,
+                        "fileName": file_name,
+                        "fileType": file_type,
+                        "fileExt": file_ext,
+                        "fileSize": file_size,
+                        "createdAt": created_at,
+                        "createdAtMs": created_at_ms,
+                        "updatedAtMs": now_ms,
+                    }
+                    if existing_idx >= 0:
+                        items[existing_idx] = saved_item
+                    else:
+                        items.insert(0, saved_item)
+                    sorted_items = sort_public_doc_items_desc(items)
+                    db["publicDocCategories"] = categories
+                    db["publicDocItems"] = sorted_items
+                    save_db(db)
+                    return self.send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "item": saved_item,
+                            "categories": build_public_doc_categories_with_counts(categories, sorted_items),
+                            "items": sorted_items,
+                        },
+                    )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ khi lưu tài liệu."})
+
+        if parsed.path == "/api/public-docs/delete":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+            target_id = str(payload.get("id") or "").strip()
+            if not target_id:
+                return self.send_json(400, {"ok": False, "error": "Thiếu mã tài liệu (id)."})
+
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    categories = ensure_public_doc_categories(db.get("publicDocCategories"))
+                    items = db.get("publicDocItems") if isinstance(db.get("publicDocItems"), list) else []
+                    found = False
+                    next_items = []
+                    for it in items:
+                        if not found and isinstance(it, dict) and str(it.get("id") or "").strip() == target_id:
+                            found = True
+                            continue
+                        if isinstance(it, dict):
+                            next_items.append(dict(it))
+                    if not found:
+                        return self.send_json(404, {"ok": False, "error": "Không tìm thấy tài liệu."})
+                    sorted_items = sort_public_doc_items_desc(next_items)
+                    db["publicDocCategories"] = categories
+                    db["publicDocItems"] = sorted_items
+                    save_db(db)
+                try:
+                    conn = open_visits_db()
+                    conn.execute("DELETE FROM public_item_reactions WHERE item_id = ?", (target_id,))
+                    conn.commit()
+                    conn.close()
+                except Exception:
+                    pass
+                return self.send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "deletedId": target_id,
+                        "categories": build_public_doc_categories_with_counts(categories, sorted_items),
+                        "items": sorted_items,
+                    },
+                )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ khi xóa tài liệu."})
+
+        if parsed.path == "/api/public-docs/categories/save":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+            label = str(payload.get("label") or "").strip()[:60] if isinstance(payload.get("label"), str) else ""
+            if not label:
+                return self.send_json(400, {"ok": False, "error": "Tên phân loại tài liệu không được để trống."})
+            raw_id_str = str(payload.get("id") or "").strip() if payload.get("id") is not None else ""
+            req_id = normalize_collection_category_id(raw_id_str) if raw_id_str else ""
+            if raw_id_str and not req_id:
+                return self.send_json(400, {"ok": False, "error": "Mã phân loại không hợp lệ."})
+
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    categories = ensure_public_doc_categories(db.get("publicDocCategories"))
+                    items = [
+                        dict(it)
+                        for it in (db.get("publicDocItems") if isinstance(db.get("publicDocItems"), list) else [])
+                        if isinstance(it, dict)
+                    ]
+                    label_lower = label.lower()
+                    if req_id:
+                        idx = next((i for i, c in enumerate(categories) if c["id"] == req_id), -1)
+                        if idx < 0:
+                            return self.send_json(404, {"ok": False, "error": "Không tìm thấy phân loại."})
+                        if any(i != idx and c["label"].strip().lower() == label_lower for i, c in enumerate(categories)):
+                            return self.send_json(400, {"ok": False, "error": "Tên phân loại đã tồn tại."})
+                        saved_cat = {"id": req_id, "label": label}
+                        categories[idx] = saved_cat
+                        for it in items:
+                            if normalize_collection_category_id(it.get("category")) == req_id:
+                                it["category"] = req_id
+                                it["categoryLabel"] = label
+                    else:
+                        if any(c["label"].strip().lower() == label_lower for c in categories):
+                            return self.send_json(400, {"ok": False, "error": "Tên phân loại đã tồn tại."})
+                        used_ids = {c["id"] for c in categories}
+                        for it in items:
+                            cid = normalize_collection_category_id(it.get("category"))
+                            if cid:
+                                used_ids.add(cid)
+                        saved_cat = {"id": generate_collection_category_slug(label, used_ids), "label": label}
+                        categories.append(saved_cat)
+
+                    sorted_items = sort_public_doc_items_desc(items)
+                    db["publicDocCategories"] = categories
+                    db["publicDocItems"] = sorted_items
+                    save_db(db)
+                    return self.send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "category": saved_cat,
+                            "categories": build_public_doc_categories_with_counts(categories, sorted_items),
+                            "items": sorted_items,
+                        },
+                    )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ khi lưu phân loại."})
+
+        if parsed.path == "/api/public-docs/categories/delete":
+            session = get_session_from_headers(self.headers)
+            if not session:
+                return self.send_json(401, {"ok": False, "error": "Unauthorized"})
+            if session.get("role") != "teacher":
+                return self.send_json(403, {"ok": False, "error": "Forbidden"})
+
+            payload, ok = parse_json_dict(raw_body)
+            if not ok:
+                return self.send_json(400, {"ok": False, "error": "Dữ liệu JSON không hợp lệ."})
+            target_id = normalize_collection_category_id(payload.get("id"))
+            if not target_id:
+                return self.send_json(400, {"ok": False, "error": "Thiếu mã phân loại (id)."})
+
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    categories = ensure_public_doc_categories(db.get("publicDocCategories"))
+                    if not any(c["id"] == target_id for c in categories):
+                        return self.send_json(404, {"ok": False, "error": "Không tìm thấy phân loại."})
+                    if len(categories) <= 1:
+                        return self.send_json(400, {"ok": False, "error": "Cần giữ lại ít nhất 1 phân loại tài liệu."})
+                    remaining = [c for c in categories if c["id"] != target_id]
+                    fallback_cat = remaining[0]
+                    items = []
+                    for it in (db.get("publicDocItems") if isinstance(db.get("publicDocItems"), list) else []):
+                        if not isinstance(it, dict):
+                            continue
+                        copy_it = dict(it)
+                        if normalize_collection_category_id(copy_it.get("category")) == target_id:
+                            copy_it["category"] = fallback_cat["id"]
+                            copy_it["categoryLabel"] = fallback_cat["label"]
+                        items.append(copy_it)
+                    sorted_items = sort_public_doc_items_desc(items)
+                    db["publicDocCategories"] = remaining
+                    db["publicDocItems"] = sorted_items
+                    save_db(db)
+                    return self.send_json(
+                        200,
+                        {
+                            "ok": True,
+                            "deletedId": target_id,
+                            "fallbackId": fallback_cat["id"],
+                            "categories": build_public_doc_categories_with_counts(remaining, sorted_items),
+                            "items": sorted_items,
+                        },
+                    )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ khi xóa phân loại."})
 
         return self.send_json(404, {"ok": False, "error": "Endpoint not found"})
 

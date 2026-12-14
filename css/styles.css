@@ -26371,3 +26371,104 @@ button.cstudio-class-pill {
     justify-content: flex-end;
   }
 }
+
+/* ==========================================================================
+   Admin Public Docs Switcher & Badges (.pubdocs-*)
+   ========================================================================== */
+.pubdocs-switcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pubdocs-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  min-height: 40px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-rule-strong, #cbd5e1);
+  background: var(--color-paper-2, #ffffff);
+  color: var(--color-ink, #0f172a);
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.pubdocs-switch-btn.is-active {
+  background: var(--color-primary, #155e94);
+  border-color: var(--color-primary, #155e94);
+  color: #ffffff;
+}
+
+.pubdocs-switch-cnt {
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.pubdocs-switch-btn.is-active .pubdocs-switch-cnt {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.pubdocs-badge,
+.pubdocs-item-type-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.pubdocs-badge {
+  padding: 6px 12px;
+}
+
+.pubdocs-item-type-box {
+  width: 72px;
+  height: 54px;
+  flex-shrink: 0;
+}
+
+.pubdocs-badge--pdf,
+.pubdocs-item-type-box.is-pdf {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pubdocs-badge--word,
+.pubdocs-item-type-box.is-word {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.pubdocs-badge--image,
+.pubdocs-item-type-box.is-image {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pubdocs-badge--other,
+.pubdocs-item-type-box.is-other {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+:root[data-color-mode="dark"] .pubdocs-switch-btn {
+  background: var(--dark-paper-3, #192841);
+  border-color: var(--dark-rule-strong, rgba(148, 163, 184, 0.28));
+  color: var(--dark-ink, #e8eff8);
+}
+
+:root[data-color-mode="dark"] .pubdocs-switch-btn.is-active {
+  background: var(--dark-primary, #2580c9);
+  border-color: var(--dark-primary, #2580c9);
+  color: #ffffff;
+}
