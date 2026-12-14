@@ -2342,20 +2342,20 @@
 
     return `
       <div class="pubdocs-wrap space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="coladmin-kpi">
-            <span class="coladmin-kpi-label">Tổng tài liệu PDF / Word / Ảnh</span>
-            <strong class="coladmin-kpi-value">${totalDocs}</strong>
+        <section class="mob-kpi-strip mob-kpi-3 pubhtml-kpi-strip grid grid-cols-3 gap-3" aria-label="Thống kê Tài liệu">
+          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
+            <div class="text-xs font-bold text-ink-muted truncate">Tổng file tài liệu</div>
+            <div class="text-lg sm:text-2xl font-black text-ink-navy font-display tabular-nums mt-1">${totalDocs}</div>
           </div>
-          <div class="coladmin-kpi">
-            <span class="coladmin-kpi-label">Phân loại tài liệu</span>
-            <strong class="coladmin-kpi-value">${totalCats}</strong>
+          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
+            <div class="text-xs font-bold text-ink-muted truncate">Phân loại tài liệu</div>
+            <div class="text-lg sm:text-2xl font-black text-brand-red font-display tabular-nums mt-1">${totalCats}</div>
           </div>
-          <div class="coladmin-kpi">
-            <span class="coladmin-kpi-label">Tổng lượt thả cảm xúc</span>
-            <strong class="coladmin-kpi-value">${totalReacts}</strong>
+          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
+            <div class="text-xs font-bold text-ink-muted truncate">Lượt thả cảm xúc</div>
+            <div class="text-lg sm:text-2xl font-black text-emerald-700 font-display tabular-nums mt-1">${totalReacts}</div>
           </div>
-        </div>
+        </section>
 
         <div id="pubdocs-editor-card" class="surface-panel p-5 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2406,7 +2406,7 @@
             }
           </label>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="coladmin-form-grid">
             <label class="space-y-1">
               <span class="text-xs font-bold text-ink-navy block">Tên tài liệu hiển thị *</span>
               <input id="pubdocs-title-input" type="text" value="${esc(ctx, ds.title)}" maxlength="160" placeholder="VD: Đề cương ôn tập Học kỳ 1 (PDF)" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />

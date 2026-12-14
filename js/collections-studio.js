@@ -225,7 +225,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+          <div class="coladmin-kpi-grid mt-4">
             <div class="coladmin-kpi">
               <span class="coladmin-kpi-label">Tổng hiện vật đã đăng</span>
               <strong class="coladmin-kpi-value">${totalItems}</strong>
@@ -313,7 +313,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="coladmin-form-grid">
             <label class="space-y-1">
               <span class="text-xs font-bold text-ink-navy block">Tên món đồ sưu tập *</span>
               <input id="col-title-input" type="text" value="${esc(ctx, st.titleDraft)}" maxlength="160" placeholder="VD: Đồng hồ quả lắc ODO 36/8 Pháp" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />

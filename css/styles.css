@@ -26133,24 +26133,51 @@ button.cstudio-class-pill {
 /* ==========================================================================
    Admin Collections Studio (.coladmin-*)
    ========================================================================== */
+.coladmin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.coladmin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 640px) {
+  .coladmin-kpi-grid {
+    gap: 6px;
+  }
+
+  .coladmin-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
 .coladmin-kpi {
-  padding: 14px 16px;
-  border-radius: 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
   border: 1px solid var(--color-rule, #e2e8f0);
   background: var(--color-paper-3, #f8fafc);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .coladmin-kpi-label {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--color-muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .coladmin-kpi-value {
-  font-size: 1.5rem;
+  font-size: 1.35rem;
   font-weight: 800;
   line-height: 1.2;
   color: var(--color-ink, #0f172a);
