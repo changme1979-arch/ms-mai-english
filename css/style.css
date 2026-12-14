@@ -5376,3 +5376,449 @@ html[data-motion="reduced"] *::after {
     grid-template-columns: 100px minmax(0, 1fr);
   }
 }
+
+/* ==========================================================================
+   Public Courses Catalog Page (.crs-*)
+   ========================================================================== */
+
+.crs-session-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(23, 120, 60, 0.25);
+  background: #ECFDF5;
+  color: #166534;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.crs-session-link {
+  color: #155E94;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.crs-session-link:hover {
+  text-decoration: underline;
+}
+
+.crs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 22px;
+}
+
+.crs-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(15, 39, 66, 0.10);
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 28px -18px rgba(15, 39, 66, 0.20);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.crs-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 36px -20px rgba(15, 39, 66, 0.28);
+}
+
+.crs-card-banner {
+  position: relative;
+  min-height: 176px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  color: #FFFFFF;
+}
+
+.crs-card-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.crs-card-banner-pattern {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at 85% 20%, rgba(255, 255, 255, 0.22) 0, transparent 48%);
+  pointer-events: none;
+}
+
+.crs-card-banner-overlay {
+  position: relative;
+  z-index: 1;
+  min-height: 176px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.22) 0%, rgba(15, 23, 42, 0.72) 100%);
+}
+
+.crs-card-top-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.crs-class-pill,
+.crs-sched-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.92);
+  color: #0F2742;
+}
+
+.crs-sched-pill {
+  background: rgba(15, 23, 42, 0.65);
+  color: #FFFFFF;
+}
+
+.crs-instructor-line {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  opacity: 0.92;
+  margin-bottom: 4px;
+}
+
+.crs-banner-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.32;
+  color: #FFFFFF;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.crs-card-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.crs-card-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #475569;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.crs-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crs-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #F1F5F9;
+  color: #1E293B;
+}
+
+.crs-units-preview {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
+.crs-units-preview-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #64748B;
+  margin-bottom: 6px;
+}
+
+.crs-units-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.crs-units-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  color: #1E293B;
+}
+
+.crs-unit-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #17783C;
+  flex-shrink: 0;
+}
+
+.crs-unit-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crs-unit-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.crs-units-more,
+.crs-units-empty {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.crs-card-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 39, 66, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.crs-enter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: #155E94;
+  color: #FFFFFF;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.crs-enter-btn:hover {
+  background: #0F4670;
+}
+
+/* Course Syllabus Modal */
+.crs-modal-meta-line {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: #475569;
+}
+
+.crs-modal-body-scroll {
+  padding: 20px 24px 26px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.crs-modal-subtitle {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.6;
+  color: #334155;
+}
+
+.crs-modal-section-title {
+  margin: 0 0 10px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--hd-navy);
+}
+
+.crs-sched-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.crs-sched-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  font-size: 0.82rem;
+}
+
+.crs-sched-day {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #DCEEFD;
+  color: #155E94;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.crs-sched-time {
+  font-weight: 800;
+  color: #0F2742;
+  flex-shrink: 0;
+}
+
+.crs-sched-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.crs-sched-copy small {
+  color: #64748B;
+}
+
+.crs-syllabus-units {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.crs-syllabus-unit {
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #FFFFFF;
+}
+
+.crs-syllabus-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  font-size: 0.9rem;
+  color: var(--hd-navy);
+}
+
+.crs-syllabus-unit-head span {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #64748B;
+}
+
+.crs-syllabus-items {
+  margin: 0;
+  padding: 8px 16px 12px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.crs-syllabus-items li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #1E293B;
+}
+
+.crs-item-type {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.crs-item-type.is-lecture { background: #E0F2FE; color: #0369A1; }
+.crs-item-type.is-document { background: #ECFDF5; color: #047857; }
+.crs-item-type.is-exam { background: #FEE2E2; color: #B91C1C; }
+.crs-item-type.is-link { background: #FEF3C7; color: #92400E; }
+
+.crs-item-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.crs-item-dur {
+  font-size: 0.75rem;
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.crs-syllabus-unit-empty {
+  padding: 12px 16px;
+  font-size: 0.82rem;
+  color: #64748B;
+}
+
+.crs-modal-cta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #1E3A8A;
+}
+
+@media (max-width: 1024px) {
+  .crs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .crs-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .crs-modal-body-scroll {
+    padding: 16px 16px 22px;
+  }
+}

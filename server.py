@@ -967,6 +967,128 @@ def build_collection_categories_with_counts(db_categories, items: list) -> list:
     return out
 
 
+def sanitize_course_for_public_catalog(course, now_ms=None):
+    if not isinstance(course, dict):
+        return None
+    if str(course.get("status") or "").strip().lower() == "draft":
+        return None
+    ps = course.get("publishSettings") if isinstance(course.get("publishSettings"), dict) else {}
+    if ps.get("showInCatalog") is False:
+        return None
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    if ps.get("mode") == "scheduled":
+        close_ms = parse_datetime_vn_ms(ps.get("closeAt"), "end")
+        if close_ms is not None and now_ms > close_ms:
+            return None
+    cid = str(course.get("id") or "").strip()
+    title = str(course.get("title") or "").strip()[:180]
+    if not cid or not title:
+        return None
+
+    raw_units = course.get("units") if isinstance(course.get("units"), list) else []
+    raw_lessons = course.get("lessons") if isinstance(course.get("lessons"), list) else []
+    item_counts = {"lecture": 0, "document": 0, "exam": 0, "link": 0}
+    units = []
+    lesson_count = 0
+
+    def norm_type(it):
+        t = str(it.get("type") or "").strip().lower()
+        if t == "material":
+            return "document"
+        if t in ("document", "lecture", "exam", "link"):
+            return t
+        if it.get("examId"):
+            return "exam"
+        if it.get("url"):
+            return "link"
+        return "lecture"
+
+    if raw_units:
+        for u_idx, u in enumerate(raw_units):
+            if not isinstance(u, dict) or u.get("visible") is False:
+                continue
+            vis_items = []
+            for it in (u.get("items") if isinstance(u.get("items"), list) else []):
+                if not isinstance(it, dict) or it.get("visible") is False:
+                    continue
+                t = norm_type(it)
+                item_counts[t] = item_counts.get(t, 0) + 1
+                lesson_count += 1
+                vis_items.append(
+                    {
+                        "id": str(it.get("id") or f"item-{lesson_count}")[:80],
+                        "title": str(it.get("title") or "Bài học").strip()[:160],
+                        "type": t,
+                        "duration": str(it.get("duration") or "").strip()[:40],
+                    }
+                )
+            units.append(
+                {
+                    "id": str(u.get("id") or f"unit-{u_idx + 1}")[:80],
+                    "title": str(u.get("title") or f"Chương {u_idx + 1}").strip()[:160],
+                    "items": vis_items,
+                }
+            )
+    elif raw_lessons:
+        vis_items = []
+        for les in raw_lessons:
+            if not isinstance(les, dict) or les.get("visible") is False:
+                continue
+            t = norm_type(les)
+            item_counts[t] = item_counts.get(t, 0) + 1
+            lesson_count += 1
+            vis_items.append(
+                {
+                    "id": str(les.get("id") or f"les-{lesson_count}")[:80],
+                    "title": str(les.get("title") or "Bài học").strip()[:160],
+                    "type": t,
+                    "duration": str(les.get("duration") or "").strip()[:40],
+                }
+            )
+        if vis_items:
+            units.append({"id": "unit-1", "title": "Nội dung khóa học", "items": vis_items})
+
+    cover_image = normalize_collection_image_path(course.get("coverImage") or "")
+    schedule = []
+    for s in (course.get("schedule") if isinstance(course.get("schedule"), list) else []):
+        if not isinstance(s, dict) or not str(s.get("title") or "").strip():
+            continue
+        schedule.append(
+            {
+                "dayLabel": str(s.get("dayLabel") or "").strip()[:40],
+                "dayNumber": str(s.get("dayNumber") or "").strip()[:20],
+                "time": str(s.get("time") or "").strip()[:30],
+                "title": str(s.get("title") or "").strip()[:120],
+                "subtitle": str(s.get("subtitle") or "").strip()[:160],
+            }
+        )
+        if len(schedule) >= 6:
+            break
+
+    raw_rc = course.get("ratingCount")
+    rating_count = int(raw_rc) if isinstance(raw_rc, (int, float)) and raw_rc >= 0 else 0
+
+    return {
+        "id": cid[:120],
+        "title": title,
+        "subtitle": str(course.get("subtitle") or "").strip()[:320],
+        "targetClass": str(course.get("targetClass") or "").strip()[:160] or "Tất cả lớp",
+        "coverImage": cover_image,
+        "gradient": str(course.get("gradient") or "from-emerald-600 to-teal-700").strip()[:80],
+        "instructorName": str(course.get("instructorName") or "Cô Mai Huỳnh").strip()[:80],
+        "weeklySchedule": str(course.get("weeklySchedule") or "").strip()[:120],
+        "weekLabel": str(course.get("weekLabel") or "").strip()[:80],
+        "rating": str(course.get("rating") or "4,9").strip()[:16],
+        "ratingCount": rating_count,
+        "unitCount": len(units),
+        "lessonCount": lesson_count,
+        "itemCounts": item_counts,
+        "units": units,
+        "schedule": schedule,
+    }
+
+
 def normalize_public_html_category_id(raw_cat) -> str:
     clean = str(raw_cat or "").strip().lower()
     if not clean or clean in PUBLIC_HTML_RESERVED_CATEGORIES:
@@ -4060,6 +4182,30 @@ class MsMaiHandler(SimpleHTTPRequestHandler):
                             "myReactions": my_reactions,
                         },
                     )
+            except Exception:
+                return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
+
+        if parsed.path == "/api/public/courses":
+            try:
+                with DB_LOCK:
+                    db = load_db()
+                    raw_courses = db.get("courses") if isinstance(db.get("courses"), list) else []
+                    now_ms = int(time.time() * 1000)
+                    courses = []
+                    class_set = set()
+                    for c in raw_courses:
+                        clean = sanitize_course_for_public_catalog(c, now_ms)
+                        if clean is None:
+                            continue
+                        courses.append(clean)
+                        tc = str(clean.get("targetClass") or "").strip()
+                        if tc and tc.lower() != "tất cả lớp" and tc.upper() != "ALL":
+                            for part in tc.split(","):
+                                p = part.strip()
+                                if p:
+                                    class_set.add(p)
+                    classes = sorted(class_set, key=_col_vn_sort_key)
+                    return self.send_json(200, {"ok": True, "courses": courses, "classes": classes})
             except Exception:
                 return self.send_json(500, {"ok": False, "error": "Lỗi máy chủ nội bộ. Vui lòng thử lại sau."})
 

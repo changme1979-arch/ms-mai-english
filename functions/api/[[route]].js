@@ -2894,6 +2894,110 @@ function buildCollectionCategoriesWithCounts(dbCategories, items) {
   return out;
 }
 
+function sanitizeCourseForPublicCatalog(course, nowMs = Date.now()) {
+  if (!isPlainObject(course)) return null;
+  if (String(course.status || '').trim().toLowerCase() === 'draft') return null;
+  const ps = isPlainObject(course.publishSettings) ? course.publishSettings : {};
+  if (ps.showInCatalog === false) return null;
+  if (ps.mode === 'scheduled') {
+    const closeMs = parseDateTimeVNMs(ps.closeAt, 'end');
+    if (closeMs !== null && nowMs > closeMs) return null;
+  }
+  const id = String(course.id || '').trim();
+  const title = String(course.title || '').trim().slice(0, 180);
+  if (!id || !title) return null;
+
+  const rawUnits = Array.isArray(course.units) ? course.units : [];
+  const rawLessons = Array.isArray(course.lessons) ? course.lessons : [];
+  const itemCounts = { lecture: 0, document: 0, exam: 0, link: 0 };
+  const units = [];
+  let lessonCount = 0;
+
+  const normalizeItemType = (it) => {
+    const t = String(it?.type || '').trim().toLowerCase();
+    if (t === 'material') return 'document';
+    if (t === 'document' || t === 'lecture' || t === 'exam' || t === 'link') return t;
+    if (it?.examId) return 'exam';
+    if (it?.url) return 'link';
+    return 'lecture';
+  };
+
+  if (rawUnits.length > 0) {
+    for (let uIdx = 0; uIdx < rawUnits.length; uIdx += 1) {
+      const u = rawUnits[uIdx];
+      if (!isPlainObject(u) || u.visible === false) continue;
+      const visibleItems = [];
+      for (const it of Array.isArray(u.items) ? u.items : []) {
+        if (!isPlainObject(it) || it.visible === false) continue;
+        const type = normalizeItemType(it);
+        itemCounts[type] = (itemCounts[type] || 0) + 1;
+        lessonCount += 1;
+        visibleItems.push({
+          id: String(it.id || `item-${lessonCount}`).slice(0, 80),
+          title: String(it.title || 'Bài học').trim().slice(0, 160),
+          type,
+          duration: String(it.duration || '').trim().slice(0, 40),
+        });
+      }
+      units.push({
+        id: String(u.id || `unit-${uIdx + 1}`).slice(0, 80),
+        title: String(u.title || `Chương ${uIdx + 1}`).trim().slice(0, 160),
+        items: visibleItems,
+      });
+    }
+  } else if (rawLessons.length > 0) {
+    const visibleItems = [];
+    for (const l of rawLessons) {
+      if (!isPlainObject(l) || l.visible === false) continue;
+      const type = normalizeItemType(l);
+      itemCounts[type] = (itemCounts[type] || 0) + 1;
+      lessonCount += 1;
+      visibleItems.push({
+        id: String(l.id || `les-${lessonCount}`).slice(0, 80),
+        title: String(l.title || 'Bài học').trim().slice(0, 160),
+        type,
+        duration: String(l.duration || '').trim().slice(0, 40),
+      });
+    }
+    if (visibleItems.length > 0) {
+      units.push({ id: 'unit-1', title: 'Nội dung khóa học', items: visibleItems });
+    }
+  }
+
+  const coverImage = normalizeCollectionImagePath(course.coverImage || '');
+  const schedule = Array.isArray(course.schedule)
+    ? course.schedule
+        .filter((s) => isPlainObject(s) && String(s.title || '').trim())
+        .slice(0, 6)
+        .map((s) => ({
+          dayLabel: String(s.dayLabel || '').trim().slice(0, 40),
+          dayNumber: String(s.dayNumber || '').trim().slice(0, 20),
+          time: String(s.time || '').trim().slice(0, 30),
+          title: String(s.title || '').trim().slice(0, 120),
+          subtitle: String(s.subtitle || '').trim().slice(0, 160),
+        }))
+    : [];
+
+  return {
+    id: id.slice(0, 120),
+    title,
+    subtitle: String(course.subtitle || '').trim().slice(0, 320),
+    targetClass: String(course.targetClass || '').trim().slice(0, 160) || 'Tất cả lớp',
+    coverImage,
+    gradient: String(course.gradient || 'from-emerald-600 to-teal-700').trim().slice(0, 80),
+    instructorName: String(course.instructorName || 'Cô Mai Huỳnh').trim().slice(0, 80),
+    weeklySchedule: String(course.weeklySchedule || '').trim().slice(0, 120),
+    weekLabel: String(course.weekLabel || '').trim().slice(0, 80),
+    rating: String(course.rating || '4,9').trim().slice(0, 16),
+    ratingCount: Number.isFinite(Number(course.ratingCount)) ? Math.max(0, Math.trunc(Number(course.ratingCount))) : 0,
+    unitCount: units.length,
+    lessonCount,
+    itemCounts,
+    units,
+    schedule,
+  };
+}
+
 function normalizePublicHtmlCategoryId(rawCat) {
   const clean = String(rawCat || '').trim().toLowerCase();
   if (!clean || PUBLIC_HTML_RESERVED_CATEGORIES.has(clean)) return '';
@@ -3547,6 +3651,34 @@ export async function onRequest(context) {
         reactions,
         myReactions,
       });
+    } catch {
+      return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
+    }
+  }
+
+  if (method === 'GET' && path === '/api/public/courses') {
+    try {
+      const db = await loadDb(env);
+      const rawCourses = Array.isArray(db.courses) ? db.courses : [];
+      const nowMs = Date.now();
+      const courses = [];
+      const classSet = new Set();
+      for (const c of rawCourses) {
+        const clean = sanitizeCourseForPublicCatalog(c, nowMs);
+        if (!clean) continue;
+        courses.push(clean);
+        const tc = String(clean.targetClass || '').trim();
+        if (tc && tc.toLowerCase() !== 'tất cả lớp' && tc.toUpperCase() !== 'ALL') {
+          for (const part of tc.split(',')) {
+            const p = part.trim();
+            if (p) classSet.add(p);
+          }
+        }
+      }
+      const classes = Array.from(classSet).sort((a, b) =>
+        a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' })
+      );
+      return res.json(200, { ok: true, courses, classes });
     } catch {
       return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
     }
