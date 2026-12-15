@@ -1,3 +1,10 @@
+import {
+  isS3Configured,
+  s3PutObject,
+  s3DeleteObject,
+  s3DeletePrefix,
+} from '../../lib/s3-storage.js';
+
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 const CLAIM_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const PENDING_CLAIM_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -2724,6 +2731,9 @@ async function deleteHtmlAppBundleFromD1(env, appKey) {
   )
     .bind(appPrefix, appUpper, appPrefix.length, appPrefix)
     .run();
+  if (isS3Configured(env)) {
+    await s3DeletePrefix(env, appPrefix);
+  }
 }
 
 const DEFAULT_PUBLIC_DOC_CATEGORIES = [
@@ -3415,6 +3425,9 @@ async function deleteUploadFromD1(env, storedName) {
   )
     .bind(storedName, chunkPrefix, chunkUpper, chunkPrefix.length, chunkPrefix)
     .run();
+  if (isS3Configured(env)) {
+    await s3DeleteObject(env, storedName);
+  }
 }
 
 async function flushByteBudgetedBatch(env, items) {
@@ -3493,6 +3506,19 @@ function appendUploadInsertOps(env, ops, storedName, resolvedType, storageB64, i
 }
 
 async function writeUploadToD1(env, storedName, resolvedType, cleanB64, byteLength, now) {
+  if (isS3Configured(env)) {
+    const rawBytes = base64ToBytes(cleanB64);
+    await s3PutObject(env, storedName, rawBytes, resolvedType);
+    // Remove any legacy D1 copy so readers never serve stale data
+    const chunkPrefix = `${storedName}#chunk_`;
+    const chunkUpper = prefixUpperBound(chunkPrefix);
+    await env.DB.prepare(
+      'DELETE FROM uploads WHERE name = ? OR (name >= ? AND name < ? AND substr(name, 1, ?) = ?)'
+    )
+      .bind(storedName, chunkPrefix, chunkUpper, chunkPrefix.length, chunkPrefix)
+      .run();
+    return;
+  }
   await deleteUploadFromD1(env, storedName);
   const { b64: storageB64, isGzip } = await maybeCompressBase64ForD1(resolvedType, cleanB64, byteLength);
   const ops = [];
@@ -6500,6 +6526,46 @@ export async function onRequest(context) {
     const appUpper = prefixUpperBound(appPrefix);
 
     try {
+      if (isS3Configured(env)) {
+        if (isReset) {
+          await s3DeletePrefix(env, appPrefix);
+          await env.DB.prepare(
+            'DELETE FROM uploads WHERE name >= ? AND name < ? AND substr(name, 1, ?) = ?'
+          )
+            .bind(appPrefix, appUpper, appPrefix.length, appPrefix)
+            .run();
+        }
+        const entries = Array.from(preparedMap.values());
+        for (let i = 0; i < entries.length; i += 6) {
+          await Promise.all(
+            entries.slice(i, i + 6).map(async (entry) => {
+              const rawBytes = base64ToBytes(entry.cleanB64);
+              await s3PutObject(env, entry.storedName, rawBytes, entry.resolvedType);
+            })
+          );
+        }
+        if (!isReset) {
+          const ops = [];
+          for (const entry of entries) {
+            const chunkPrefix = `${entry.storedName}#chunk_`;
+            const chunkUpper = prefixUpperBound(chunkPrefix);
+            ops.push({
+              stmt: env.DB.prepare(
+                'DELETE FROM uploads WHERE name = ? OR (name >= ? AND name < ? AND substr(name, 1, ?) = ?)'
+              ).bind(entry.storedName, chunkPrefix, chunkUpper, chunkPrefix.length, chunkPrefix),
+              estChars: 128,
+            });
+          }
+          await flushByteBudgetedBatch(env, ops);
+        }
+        return res.json(200, {
+          ok: true,
+          appKey,
+          savedCount: preparedMap.size,
+          baseUrl: `/html-apps/${appKey}/`,
+        });
+      }
+
       if (isReset) {
         await env.DB.prepare(
           'DELETE FROM uploads WHERE name >= ? AND name < ? AND substr(name, 1, ?) = ?'

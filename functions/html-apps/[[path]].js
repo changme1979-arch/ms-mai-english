@@ -1,3 +1,5 @@
+import { isS3Configured, s3GetObject, s3HeadObject } from '../../lib/s3-storage.js';
+
 const APP_KEY_RE = /^[a-zA-Z0-9_-]{4,100}$/;
 const SANDBOX_CSP =
   'sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-pointer-lock';
@@ -717,48 +719,64 @@ export async function onRequestGet(context) {
 
   try {
     const found = await lookupHtmlAppRow(env, parsed.appKey, parsed.candidates, true);
-    if (!found || typeof found.row.data_base64 !== 'string') {
-      return notFoundResponse();
+    if (found && typeof found.row.data_base64 === 'string') {
+      const { row, matchedRelPath, matchedDbName } = found;
+      let base64Parts = null;
+      let isGzipped = false;
+      if (row.data_base64.startsWith('__CHUNKED_GZIP__:')) {
+        const countRaw = row.data_base64.slice('__CHUNKED_GZIP__:'.length).trim();
+        const count = /^\d+$/.test(countRaw) ? parseInt(countRaw, 10) : 0;
+        base64Parts = await fetchChunkedBase64Parts(env, matchedDbName, count);
+        isGzipped = true;
+      } else if (row.data_base64.startsWith('__GZIP__:')) {
+        base64Parts = [row.data_base64.slice('__GZIP__:'.length)];
+        isGzipped = true;
+      } else if (row.data_base64.startsWith('__CHUNKED__:')) {
+        const countRaw = row.data_base64.slice('__CHUNKED__:'.length).trim();
+        const count = /^\d+$/.test(countRaw) ? parseInt(countRaw, 10) : 0;
+        base64Parts = await fetchChunkedBase64Parts(env, matchedDbName, count);
+      } else {
+        base64Parts = [row.data_base64];
+      }
+
+      if (base64Parts) {
+        let bodyBytes = decodeBase64Chunks(base64Parts);
+        if (isGzipped) {
+          bodyBytes = await gunzipBytes(bodyBytes);
+        }
+        const resolvedType = guessContentType(matchedRelPath);
+        const isHtml = /\.html?$/i.test(matchedRelPath);
+
+        if (isHtml) {
+          const htmlText = decodeHtmlBytes(bodyBytes);
+          const injected = injectHtmlAppBridge(htmlText);
+          bodyBytes = new TextEncoder().encode(injected);
+        }
+
+        const headers = buildHtmlAppHeaders(matchedRelPath, resolvedType, bodyBytes.byteLength);
+        return new Response(bodyBytes, { status: 200, headers });
+      }
     }
 
-    const { row, matchedRelPath, matchedDbName } = found;
-    let base64Parts = null;
-    let isGzipped = false;
-    if (row.data_base64.startsWith('__CHUNKED_GZIP__:')) {
-      const countRaw = row.data_base64.slice('__CHUNKED_GZIP__:'.length).trim();
-      const count = /^\d+$/.test(countRaw) ? parseInt(countRaw, 10) : 0;
-      base64Parts = await fetchChunkedBase64Parts(env, matchedDbName, count);
-      isGzipped = true;
-    } else if (row.data_base64.startsWith('__GZIP__:')) {
-      base64Parts = [row.data_base64.slice('__GZIP__:'.length)];
-      isGzipped = true;
-    } else if (row.data_base64.startsWith('__CHUNKED__:')) {
-      const countRaw = row.data_base64.slice('__CHUNKED__:'.length).trim();
-      const count = /^\d+$/.test(countRaw) ? parseInt(countRaw, 10) : 0;
-      base64Parts = await fetchChunkedBase64Parts(env, matchedDbName, count);
-    } else {
-      base64Parts = [row.data_base64];
+    if (isS3Configured(env)) {
+      const appPrefix = `app/${parsed.appKey}/`;
+      for (const candidate of parsed.candidates) {
+        const s3Res = await s3GetObject(env, `${appPrefix}${candidate}`);
+        if (s3Res.ok) {
+          let bodyBytes = s3Res.bytes;
+          const resolvedType = guessContentType(candidate);
+          const isHtml = /\.html?$/i.test(candidate);
+          if (isHtml) {
+            const htmlText = decodeHtmlBytes(bodyBytes);
+            bodyBytes = new TextEncoder().encode(injectHtmlAppBridge(htmlText));
+          }
+          const headers = buildHtmlAppHeaders(candidate, resolvedType, bodyBytes.byteLength);
+          return new Response(bodyBytes, { status: 200, headers });
+        }
+      }
     }
 
-    if (!base64Parts) {
-      return notFoundResponse();
-    }
-
-    let bodyBytes = decodeBase64Chunks(base64Parts);
-    if (isGzipped) {
-      bodyBytes = await gunzipBytes(bodyBytes);
-    }
-    const resolvedType = guessContentType(matchedRelPath);
-    const isHtml = /\.html?$/i.test(matchedRelPath);
-
-    if (isHtml) {
-      const htmlText = decodeHtmlBytes(bodyBytes);
-      const injected = injectHtmlAppBridge(htmlText);
-      bodyBytes = new TextEncoder().encode(injected);
-    }
-
-    const headers = buildHtmlAppHeaders(matchedRelPath, resolvedType, bodyBytes.byteLength);
-    return new Response(bodyBytes, { status: 200, headers });
+    return notFoundResponse();
   } catch {
     return notFoundResponse();
   }
@@ -791,15 +809,28 @@ export async function onRequestHead(context) {
 
   try {
     const found = await lookupHtmlAppRow(env, parsed.appKey, parsed.candidates, false);
-    if (!found) {
-      return new Response(null, { status: 404, headers: notFoundResponse().headers });
+    if (found) {
+      const { row, matchedRelPath } = found;
+      const resolvedType = guessContentType(matchedRelPath);
+      const isHtml = /\.html?$/i.test(matchedRelPath);
+      const contentLength = !isHtml && typeof row.size === 'number' ? row.size : null;
+      const headers = buildHtmlAppHeaders(matchedRelPath, resolvedType, contentLength);
+      return new Response(null, { status: 200, headers });
     }
-    const { row, matchedRelPath } = found;
-    const resolvedType = guessContentType(matchedRelPath);
-    const isHtml = /\.html?$/i.test(matchedRelPath);
-    const contentLength = !isHtml && typeof row.size === 'number' ? row.size : null;
-    const headers = buildHtmlAppHeaders(matchedRelPath, resolvedType, contentLength);
-    return new Response(null, { status: 200, headers });
+    if (isS3Configured(env)) {
+      const appPrefix = `app/${parsed.appKey}/`;
+      for (const candidate of parsed.candidates) {
+        const s3Res = await s3HeadObject(env, `${appPrefix}${candidate}`);
+        if (s3Res.ok) {
+          const resolvedType = guessContentType(candidate);
+          const isHtml = /\.html?$/i.test(candidate);
+          const contentLength = !isHtml && typeof s3Res.contentLength === 'number' ? s3Res.contentLength : null;
+          const headers = buildHtmlAppHeaders(candidate, resolvedType, contentLength);
+          return new Response(null, { status: 200, headers });
+        }
+      }
+    }
+    return new Response(null, { status: 404, headers: notFoundResponse().headers });
   } catch {
     return new Response(null, { status: 404, headers: notFoundResponse().headers });
   }
