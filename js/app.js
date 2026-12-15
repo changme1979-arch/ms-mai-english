@@ -4,7 +4,7 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COURSE_PROGRESS_CACHE_KEY = 'ms_mai_course_progress_v1';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
-  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261214c');
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261215a');
   const ASSET_QS = `?v=${encodeURIComponent(ASSET_VERSION)}`;
 
   if (typeof global.addEventListener === 'function') {
@@ -436,6 +436,9 @@
     teacherRosterPage: 1,
     teacherCodesPage: 1,
     teacherGradeExamFilter: 'all', // 'all' | examId
+    teacherGradeClassFilter: 'all', // 'all' | className
+    teacherGradeSearch: '',
+    teacherGradeLimit: 50,
     examLobbyId: null, // examId when viewing pre-exam lobby in Student Exams tab
     examLobbyView: 'info', // 'info' | 'history' | 'leaderboard'
     examShowQMap: false,
@@ -613,6 +616,7 @@
     bus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v9.25A2.25 2.25 0 0 1 17.75 18H6.25A2.25 2.25 0 0 1 4 15.75V6.5ZM4 11h16M7.5 18v1.5M16.5 18v1.5M7.5 14.5h.01M16.5 14.5h.01"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-5 h-5 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418"/></svg>`,
     chartBar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-5 h-5 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/></svg>`,
+    moreDots: `<svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20" class="w-5 h-5 shrink-0" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>`,
   };
 
   function escapeHtml(str) {
@@ -782,8 +786,23 @@
     }
   }
 
+  const GRADE_PAGE_SIZE = 50;
+
+  function getScoreToneClass(score) {
+    const num = Number(score);
+    if (!Number.isFinite(num)) return 'score-low';
+    if (num >= 8) return 'score-good';
+    if (num >= 5) return 'score-pass';
+    return 'score-low';
+  }
+
+  function formatScoreVi(val) {
+    const num = Number(val);
+    return (Number.isFinite(num) ? num : 0).toFixed(1).replace('.', ',');
+  }
+
   function formatScore(val) {
-    return Number(val || 0).toFixed(1).replace('.', ',');
+    return formatScoreVi(val);
   }
 
   function getToastDedupeKey(message, type) {
@@ -3485,6 +3504,9 @@
     appState.teacherRosterPage = 1;
     appState.teacherCodesPage = 1;
     appState.teacherGradeExamFilter = 'all';
+    appState.teacherGradeClassFilter = 'all';
+    appState.teacherGradeSearch = '';
+    appState.teacherGradeLimit = GRADE_PAGE_SIZE;
     appState.teacherExamSubTab = 'word';
     appState.parsedPreview = null;
     appState.examStudio = global.MS_MAI_EXAM_STUDIO ? global.MS_MAI_EXAM_STUDIO.createInitialState() : null;
@@ -7929,13 +7951,50 @@
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  function formatShortVnDateTimeDisplay(raw) {
-    const clean = String(raw || '').trim();
+  function formatShortVnDateTimeDisplay(tsOrStr) {
+    if (tsOrStr === null || tsOrStr === undefined || tsOrStr === '') return '';
+    if (typeof tsOrStr === 'number' || tsOrStr instanceof Date) {
+      const ms = tsOrStr instanceof Date ? tsOrStr.getTime() : tsOrStr;
+      if (!Number.isFinite(ms)) return '';
+      const vn = new Date(ms + 7 * 3600 * 1000);
+      const dd = String(vn.getUTCDate()).padStart(2, '0');
+      const mo = String(vn.getUTCMonth() + 1).padStart(2, '0');
+      const yyyy = vn.getUTCFullYear();
+      const hh = String(vn.getUTCHours()).padStart(2, '0');
+      const mi = String(vn.getUTCMinutes()).padStart(2, '0');
+      return `${dd}/${mo}/${yyyy} ${hh}:${mi}`;
+    }
+    const clean = String(tsOrStr).trim();
     if (!clean) return '';
-    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    if (/^\d{10,13}$/.test(clean)) {
+      const num = Number(clean);
+      return formatShortVnDateTimeDisplay(clean.length === 10 ? num * 1000 : num);
+    }
+    if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(clean)) {
+      const parsed = Date.parse(clean);
+      if (Number.isFinite(parsed)) {
+        return formatShortVnDateTimeDisplay(parsed);
+      }
+    }
+    const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::\d{2})?)?$/);
     if (m) {
-      const timePart = m[4] && m[5] ? ` ${m[4]}:${m[5]}` : '';
-      return `${m[3]}/${m[2]}/${m[1]}${timePart}`;
+      const dd = String(m[3]).padStart(2, '0');
+      const mo = String(m[2]).padStart(2, '0');
+      const timePart =
+        m[4] !== undefined && m[5] !== undefined
+          ? ` ${String(m[4]).padStart(2, '0')}:${m[5]}`
+          : '';
+      return `${dd}/${mo}/${m[1]}${timePart}`;
+    }
+    const vnM = clean.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[T ](\d{1,2}):(\d{2})(?::\d{2})?)?$/);
+    if (vnM) {
+      const dd = String(vnM[1]).padStart(2, '0');
+      const mo = String(vnM[2]).padStart(2, '0');
+      const timePart =
+        vnM[4] !== undefined && vnM[5] !== undefined
+          ? ` ${String(vnM[4]).padStart(2, '0')}:${vnM[5]}`
+          : '';
+      return `${dd}/${mo}/${vnM[3]}${timePart}`;
     }
     return clean;
   }
@@ -7984,6 +8043,72 @@
     if (mode === 'after_close') return isExamClosedNow(exam, nowMs);
     if (mode === 'immediate') return true;
     return Boolean(exam?.revealAnswers);
+  }
+
+  function sortExamsByDeadline(exams = [], studentSubmissions = []) {
+    const doneIds = new Set(
+      (Array.isArray(studentSubmissions) ? studentSubmissions : [])
+        .map((s) => String(s?.examId || '').trim())
+        .filter(Boolean)
+    );
+    const nowMs = Date.now();
+    return exams
+      .map((ex, origIdx) => {
+        const exId = String(ex?.id || '').trim();
+        const entryInfo = getExamEntryStatus(ex, studentSubmissions);
+        const hasAttempted = Boolean(exId && doneIds.has(exId));
+        const openMs = parseExamDateTimeVNMs(ex?.openAt, 'start');
+        const closeMs = parseExamDateTimeVNMs(ex?.closeAt, 'end');
+        let tier = 0; // 0: Cần làm, 1: Chưa mở, 2: Đã làm, 3: Đã đóng
+        if (entryInfo.notOpenedYet && !entryInfo.isClosed) {
+          tier = 1;
+        } else if (!entryInfo.isClosed && !hasAttempted) {
+          tier = 0;
+        } else if (hasAttempted) {
+          tier = 2;
+        } else {
+          tier = 3;
+        }
+        return { ex, origIdx, tier, openMs, closeMs, nowMs };
+      })
+      .sort((a, b) => {
+        if (a.tier !== b.tier) return a.tier - b.tier;
+        if (a.tier === 0) {
+          const ca = a.closeMs !== null ? a.closeMs : Number.MAX_SAFE_INTEGER;
+          const cb = b.closeMs !== null ? b.closeMs : Number.MAX_SAFE_INTEGER;
+          if (ca !== cb) return ca - cb;
+        } else if (a.tier === 1) {
+          const oa = a.openMs !== null ? a.openMs : Number.MAX_SAFE_INTEGER;
+          const ob = b.openMs !== null ? b.openMs : Number.MAX_SAFE_INTEGER;
+          if (oa !== ob) return oa - ob;
+        }
+        return a.origIdx - b.origIdx;
+      })
+      .map((item) => item.ex);
+  }
+
+  function isWideExamLayout() {
+    return typeof global.innerWidth === 'number' && global.innerWidth >= 1200;
+  }
+
+  const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  function formatExamReviewChoiceText(val, qObj) {
+    const clean = String(val ?? '').trim();
+    if (!clean) return '';
+    const qType = String(qObj?.type || 'mcq').trim().toLowerCase();
+    if ((qType === 'mcq' || qType === 'tf') && Array.isArray(qObj?.options)) {
+      const upper = clean.toUpperCase();
+      const optIdx = OPTION_LETTERS.indexOf(upper);
+      if (optIdx >= 0 && optIdx < qObj.options.length) {
+        const rawOpt = String(qObj.options[optIdx] ?? '').trim();
+        const optText = rawOpt.replace(/^[A-F][.)]\s*/i, '').trim();
+        if (optText) {
+          return `${upper}. ${optText}`;
+        }
+      }
+    }
+    return clean;
   }
 
   function getExamEntryStatus(exam, studentSubmissions = []) {
@@ -8129,6 +8254,9 @@
     appState.screen = 'teacher';
     appState.teacherTab = 'grades';
     appState.teacherGradeExamFilter = examId || 'all';
+    appState.teacherGradeClassFilter = 'all';
+    appState.teacherGradeSearch = '';
+    appState.teacherGradeLimit = GRADE_PAGE_SIZE;
     persistSession();
     render();
     scrollTopInstant();
@@ -8404,6 +8532,7 @@
           class="glogin-code-cell${hasCodeErr ? ' is-error' : ''}"
           value="${escapeHtml(chars[idx] || '')}"
           aria-label="Ký tự mã lớp thứ ${idx + 1}"
+          ${hasCodeErr ? 'aria-describedby="glogin-code-error"' : ''}
           ${sf.loading ? 'disabled' : ''}
         />
       `;
@@ -8434,6 +8563,11 @@
               <span class="glogin-code-dash" aria-hidden="true">-</span>
               ${[4, 5, 6, 7, 8, 9].map(renderCodeBox).join('')}
             </div>
+            ${
+              hasCodeErr
+                ? `<div id="glogin-code-error" class="glogin-error-inline" role="alert">${escapeHtml(sf.error)}</div>`
+                : ''
+            }
           </div>
 
           <div class="glogin-step-block">
@@ -8456,7 +8590,7 @@
         </div>
 
         ${
-          sf.error
+          sf.error && !hasCodeErr
             ? `<div id="login-error-box" class="glogin-error-msg">${escapeHtml(sf.error)}</div>`
             : ''
         }
@@ -8549,6 +8683,7 @@
         ${ICONS.googleLogo}
         <span>${appState.loginSubmitting ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span>
       </button>
+      <p class="glogin-newcomer-hint">Học sinh mới có mã lớp? Cứ đăng nhập Google, bước sau sẽ cho nhập mã.</p>
 
       ${
         appState.loginError
@@ -8620,12 +8755,111 @@
   }
 
   let pendingMobileDockSpec = null;
+  let mobileDockEventsBound = false;
+
+  function closeMobileDockMore({ restoreFocus = false } = {}) {
+    if (typeof document === 'undefined') return;
+    const menu = document.getElementById('mobile-dock-more');
+    const moreBtn = document.getElementById('btn-dock-more');
+    if (menu) menu.hidden = true;
+    if (moreBtn) {
+      moreBtn.setAttribute('aria-expanded', 'false');
+      if (restoreFocus && typeof moreBtn.focus === 'function') {
+        moreBtn.focus();
+      }
+    }
+  }
+
+  function openMobileDockMore() {
+    if (typeof document === 'undefined') return;
+    const menu = document.getElementById('mobile-dock-more');
+    const moreBtn = document.getElementById('btn-dock-more');
+    if (!menu || !moreBtn) return;
+    menu.hidden = false;
+    moreBtn.setAttribute('aria-expanded', 'true');
+    const firstItem = menu.querySelector('[role="menuitem"]');
+    if (firstItem && typeof firstItem.focus === 'function') {
+      firstItem.focus();
+    }
+  }
+
+  let examLayoutResizeBound = false;
+  let lastWideExamLayout = isWideExamLayout();
+
+  function bindExamLayoutResizeOnce() {
+    if (examLayoutResizeBound || typeof global.addEventListener !== 'function') return;
+    examLayoutResizeBound = true;
+    lastWideExamLayout = isWideExamLayout();
+    global.addEventListener('resize', () => {
+      const wideNow = isWideExamLayout();
+      if (wideNow === lastWideExamLayout) return;
+      lastWideExamLayout = wideNow;
+      if (appState.screen === 'exam' && appState.activeExam && !appState.activeExam.result) {
+        appState.examShowQMap = wideNow;
+        render();
+      }
+    });
+  }
+
+  function bindMobileDockEventsOnce() {
+    if (mobileDockEventsBound || typeof document === 'undefined') return;
+    mobileDockEventsBound = true;
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const moreBtn = target.closest('#btn-dock-more');
+      if (moreBtn) {
+        const menu = document.getElementById('mobile-dock-more');
+        if (menu && menu.hidden) {
+          openMobileDockMore();
+        } else {
+          closeMobileDockMore({ restoreFocus: true });
+        }
+        return;
+      }
+      const menuItem = target.closest('#mobile-dock-more [role="menuitem"]');
+      if (menuItem) {
+        const teacherTab = menuItem.getAttribute('data-teacher-tab');
+        const navTab = menuItem.getAttribute('data-nav-tab');
+        closeMobileDockMore({ restoreFocus: false });
+        if (teacherTab) {
+          pendingExplicitTabLoader = true;
+          pendingHtmlBundle = null;
+          pendingHtmlUnpackPromise = null;
+          appState.teacherTab = teacherTab;
+          appState.courseJourneyCourseId = null;
+          appState.courseJourneyPreviewMode = false;
+          persistSession();
+          render();
+        } else if (navTab) {
+          switchStudentTab(navTab);
+        }
+        return;
+      }
+      const menu = document.getElementById('mobile-dock-more');
+      if (menu && !menu.hidden && !target.closest('#mobile-dock-more')) {
+        closeMobileDockMore({ restoreFocus: false });
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const menu = document.getElementById('mobile-dock-more');
+      if (!menu || menu.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMobileDockMore({ restoreFocus: true });
+      }
+    });
+  }
 
   function syncPersistentMobileDock(spec) {
     if (typeof document === 'undefined' || !document.body) return;
+    bindMobileDockEventsOnce();
     let dock = document.getElementById('mobile-dock-persistent');
+    let moreMenu = document.getElementById('mobile-dock-more');
     if (!spec || !Array.isArray(spec.navItems) || spec.navItems.length === 0) {
       document.body.classList.remove('has-mobile-dock');
+      closeMobileDockMore({ restoreFocus: false });
       if (dock) {
         dock.hidden = true;
       }
@@ -8640,10 +8874,37 @@
       dock.setAttribute('translate', 'no');
       document.body.appendChild(dock);
     }
-    const signature = `${spec.role}|${spec.navAttr}|${spec.navItems.map((i) => i.key).join(',')}`;
+
+    const useOverflow = spec.navItems.length > 6;
+    const dockMainItems = useOverflow ? spec.navItems.filter((i) => i.dockMain) : spec.navItems;
+    const primaryItems = useOverflow
+      ? (dockMainItems.length > 0 ? dockMainItems.slice(0, 4) : spec.navItems.slice(0, 4))
+      : spec.navItems;
+    const primaryKeys = new Set(primaryItems.map((i) => i.key));
+    const overflowItems = useOverflow ? spec.navItems.filter((i) => !primaryKeys.has(i.key)) : [];
+    const overflowActive = overflowItems.some((i) => i.key === spec.activeKey);
+
+    if (useOverflow) {
+      if (!moreMenu) {
+        moreMenu = document.createElement('div');
+        moreMenu.id = 'mobile-dock-more';
+        moreMenu.className = 'mobile-dock-more-popover';
+        moreMenu.setAttribute('role', 'menu');
+        moreMenu.setAttribute('aria-label', 'Chuyên mục khác');
+        moreMenu.setAttribute('translate', 'no');
+        moreMenu.hidden = true;
+        document.body.appendChild(moreMenu);
+      }
+    } else if (moreMenu) {
+      closeMobileDockMore({ restoreFocus: false });
+    }
+
+    const signature = `${spec.role}|${spec.navAttr}|${useOverflow ? 'more' : 'all'}|${spec.navItems
+      .map((i) => `${i.key}:${i.dockMain ? '1' : '0'}`)
+      .join(',')}`;
     if (dock.dataset.dockSignature !== signature) {
       dock.dataset.dockSignature = signature;
-      dock.innerHTML = spec.navItems
+      const primaryHtml = primaryItems
         .map(
           (item) => `
         <button type="button" ${spec.navAttr}="${item.key}" title="${escapeHtml(item.label)}" aria-label="${escapeHtml(item.label)}" class="dock-item-btn ${
@@ -8655,12 +8916,55 @@
       `
         )
         .join('');
+      const moreBtnHtml = useOverflow
+        ? `
+        <button type="button" id="btn-dock-more" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm mục điều hướng" title="Thêm" class="dock-item-btn ${
+          overflowActive ? 'active is-active' : ''
+        }">
+          <span>${ICONS.moreDots}</span>
+          <span class="truncate max-w-full px-1">Thêm</span>
+        </button>
+      `
+        : '';
+      dock.innerHTML = primaryHtml + moreBtnHtml;
     } else {
       const btns = dock.querySelectorAll('.dock-item-btn');
       btns.forEach((btn) => {
+        if (btn.id === 'btn-dock-more') {
+          btn.classList.toggle('active', overflowActive);
+          btn.classList.toggle('is-active', overflowActive);
+          return;
+        }
         const key = btn.getAttribute(spec.navAttr);
         btn.classList.toggle('active', key === spec.activeKey);
       });
+    }
+
+    if (useOverflow && moreMenu) {
+      const menuSig = `${spec.role}|${spec.navAttr}|${overflowItems.map((i) => i.key).join(',')}`;
+      if (moreMenu.dataset.menuSignature !== menuSig) {
+        moreMenu.dataset.menuSignature = menuSig;
+        moreMenu.innerHTML = overflowItems
+          .map(
+            (item) => `
+          <button type="button" role="menuitem" ${spec.navAttr}="${item.key}" class="dock-more-item ${
+              spec.activeKey === item.key ? 'active is-active' : ''
+            }">
+            <span class="dock-more-icon" aria-hidden="true">${item.icon}</span>
+            <span class="dock-more-label">${escapeHtml(item.label)}</span>
+          </button>
+        `
+          )
+          .join('');
+      } else {
+        moreMenu.querySelectorAll('.dock-more-item').forEach((btn) => {
+          const key = btn.getAttribute(spec.navAttr);
+          const isAct = key === spec.activeKey;
+          btn.classList.toggle('active', isAct);
+          btn.classList.toggle('is-active', isAct);
+        });
+      }
+      closeMobileDockMore({ restoreFocus: false });
     }
     dock.hidden = false;
   }
@@ -8709,19 +9013,27 @@
             </div>
 
             <nav class="rail-nav-list" aria-label="Điều hướng chính">
-              ${navItems
-                .map(
-                  (item) => `
+              ${(() => {
+                let lastGroup = '';
+                return navItems
+                  .map((item) => {
+                    const groupHtml =
+                      item.groupLabel && item.groupLabel !== lastGroup
+                        ? `<div class="rail-group-label">${escapeHtml(item.groupLabel)}</div>`
+                        : '';
+                    if (item.groupLabel) lastGroup = item.groupLabel;
+                    return `${groupHtml}
                 <button type="button" ${navAttr}="${item.key}" title="${escapeHtml(item.label)}" aria-label="${escapeHtml(item.label)}" class="rail-nav-btn ${
-                    activeKey === item.key ? 'active' : ''
-                  }">
+                      activeKey === item.key ? 'active' : ''
+                    }">
                   <span class="shrink-0">${item.icon}</span>
                   <span class="rail-label">${escapeHtml(item.label)}</span>
                   <span class="rail-tooltip">${escapeHtml(item.label)}</span>
                 </button>
-              `
-                )
-                .join('')}
+              `;
+                  })
+                  .join('');
+              })()}
             </nav>
           </div>
 
@@ -8745,7 +9057,7 @@
               </div>
               ${
                 topBadge
-                  ? `<span class="hidden sm:inline-flex meta-pill text-xs font-bold shrink-0">${escapeHtml(topBadge)}</span>`
+                  ? `<span class="hidden md:inline-flex meta-pill topbar-summary-pill text-xs font-bold shrink-0">${escapeHtml(topBadge)}</span>`
                   : ''
               }
             </div>
@@ -9856,9 +10168,49 @@
       const timeGreeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
 
       const allExams = Array.isArray(appState.data?.exams) ? appState.data.exams : [];
-      const doneExamIds = new Set((stats?.submissions || []).map((s) => String(s?.examId || '').trim()).filter(Boolean));
-      const pendingExams = allExams.filter((ex) => ex && !doneExamIds.has(String(ex.id || '').trim()));
-      const nextExamTitle = pendingExams[0]?.title || allExams[0]?.title || 'Chưa có đề mới';
+      const studentSubs = stats?.submissions || [];
+      const doneExamIds = new Set(studentSubs.map((s) => String(s?.examId || '').trim()).filter(Boolean));
+      const openPendingExams = allExams
+        .filter((ex) => {
+          if (!ex) return false;
+          const exId = String(ex.id || '').trim();
+          if (doneExamIds.has(exId)) return false;
+          const st = getExamEntryStatus(ex, studentSubs);
+          return !st.isDraft && !st.notOpenedYet && !st.isClosed && !st.outOfAttempts;
+        })
+        .sort((a, b) => {
+          const ca = parseExamDateTimeVNMs(a?.closeAt, 'end') ?? Number.MAX_SAFE_INTEGER;
+          const cb = parseExamDateTimeVNMs(b?.closeAt, 'end') ?? Number.MAX_SAFE_INTEGER;
+          return ca - cb;
+        });
+      const upcomingExams = allExams
+        .filter((ex) => {
+          if (!ex) return false;
+          const st = getExamEntryStatus(ex, studentSubs);
+          return !st.isDraft && st.notOpenedYet && !st.isClosed;
+        })
+        .sort((a, b) => {
+          const oa = parseExamDateTimeVNMs(a?.openAt, 'start') ?? Number.MAX_SAFE_INTEGER;
+          const ob = parseExamDateTimeVNMs(b?.openAt, 'start') ?? Number.MAX_SAFE_INTEGER;
+          return oa - ob;
+        });
+
+      const hasPendingOpen = openPendingExams.length > 0;
+      let examSummaryMetric = 'Không còn đề nào cần làm';
+      let examSummaryMeta = allExams.length > 0 ? 'Đã hoàn thành tất cả đề hiện có' : 'Chưa có đề thi mới';
+      if (hasPendingOpen) {
+        examSummaryMetric = `${openPendingExams.length} đề cần làm`;
+        const firstOpen = openPendingExams[0];
+        examSummaryMeta = firstOpen?.closeAt
+          ? `${firstOpen.title} · Hạn ${formatShortVnDateTimeDisplay(firstOpen.closeAt)}`
+          : firstOpen?.title || 'Nhấn để vào làm bài';
+      } else if (upcomingExams.length > 0) {
+        const nextUp = upcomingExams[0];
+        const openStr = formatShortVnDateTimeDisplay(nextUp?.openAt);
+        examSummaryMeta = openStr
+          ? `Sắp mở: ${nextUp.title}, mở từ ${openStr}`
+          : `Sắp mở: ${nextUp.title}`;
+      }
 
       const allCourses = Array.isArray(appState.data?.courses) ? appState.data.courses : [];
       let totalCourseItems = 0;
@@ -9878,41 +10230,27 @@
       return `
         <section class="shome-stage" data-shome-theme="${escapeHtml(activeTheme)}" aria-label="Trang chủ chào mừng">
           <div class="shome-copy-wrap">
-            <div class="shome-brand-lockup">
-              <img src="/assets/logo-mai.png" alt="Ms. Mai Huynh English" class="shome-brand-logo" />
-              <div class="shome-brand-text">
-                <span class="shome-brand-title">Ms. Mai Huynh</span>
-                <span class="shome-brand-sub">English</span>
-              </div>
-            </div>
-
-            <div class="shome-eyebrow-row">
-              <span class="shome-eyebrow-line" aria-hidden="true"></span>
-              <span class="shome-eyebrow-text">WEBSITE HỌC TẬP TIẾNG ANH</span>
-              <span class="shome-eyebrow-line" aria-hidden="true"></span>
-            </div>
-
             <h1 class="shome-greeting-title">${timeGreeting}, ${escapeHtml(displayName)}!</h1>
             <p class="shome-greeting-desc mob-hide">
-              Chào mừng em đến với lớp học của cô Mai.<br class="hidden sm:inline" /> Tài liệu, Phòng luyện đề và khóa học đều ở đây, em chọn mục bên dưới để bắt đầu nhé.
+              Chào mừng em đến với lớp học của cô Mai. Tài liệu, Phòng luyện đề và khóa học đều ở đây, em chọn mục bên dưới để bắt đầu nhé.
             </p>
           </div>
 
           <div class="shome-summary-grid" aria-label="Tóm tắt học tập hôm nay">
-            <button type="button" data-shome-goto="exams" class="shome-summary-card cursor-pointer">
-              <span class="shome-summary-kicker">Bài sắp tới · Phòng luyện đề</span>
-              <strong class="shome-summary-metric">${pendingExams.length > 0 ? `${pendingExams.length} đề cần làm` : `${allExams.length} đề sẵn có`}</strong>
-              <span class="shome-summary-meta">${escapeHtml(nextExamTitle)}</span>
+            <button type="button" data-shome-goto="exams" class="shome-summary-card${hasPendingOpen ? ' is-priority' : ''} cursor-pointer">
+              <span class="shome-summary-kicker">Phòng luyện đề</span>
+              <strong class="shome-summary-metric">${escapeHtml(examSummaryMetric)}</strong>
+              <span class="shome-summary-meta">${escapeHtml(examSummaryMeta)}</span>
             </button>
 
             <button type="button" data-shome-goto="results" class="shome-summary-card cursor-pointer">
-              <span class="shome-summary-kicker">Tiến độ · Kết quả học tập</span>
+              <span class="shome-summary-kicker">Kết quả học tập</span>
               <strong class="shome-summary-metric">${stats?.examCount || 0} bài đã nộp · ĐTB ${escapeHtml(stats?.avgDisplay || '0,0')}</strong>
               <span class="shome-summary-meta">${allCourses.length > 0 ? `Hoàn thành ${coursePct}% lộ trình (${doneCourseItems}/${totalCourseItems} mục)` : 'Chưa có khóa học được giao'}</span>
             </button>
 
             <button type="button" data-shome-goto="materials" class="shome-summary-card cursor-pointer">
-              <span class="shome-summary-kicker">Tài liệu mới · Kho tài liệu</span>
+              <span class="shome-summary-kicker">Kho tài liệu</span>
               <strong class="shome-summary-metric">${allMaterials.length} tài liệu lớp học</strong>
               <span class="shome-summary-meta">${latestMatCat ? `${escapeHtml(latestMatCat)}: ` : ''}${escapeHtml(latestMatTitle)}</span>
             </button>
@@ -10011,16 +10349,43 @@
             </div>`
           : '';
 
+      const sortedAllExams = sortExamsByDeadline(allExams, stats.submissions);
+      const doneExamIdSet = new Set(
+        (stats.submissions || []).map((s) => String(s?.examId || '').trim()).filter(Boolean)
+      );
+      let todoCount = 0;
+      let doneCount = 0;
+      let pdfCount = 0;
+      let listeningCount = 0;
+      sortedAllExams.forEach((ex) => {
+        const entryInfo = getExamEntryStatus(ex, stats.submissions);
+        const hasAttempted = doneExamIdSet.has(String(ex?.id || '').trim());
+        if (!entryInfo.notOpenedYet && !entryInfo.isClosed && !hasAttempted) todoCount += 1;
+        if (hasAttempted) doneCount += 1;
+        if (ex?.mode === 'pdf_sheet') pdfCount += 1;
+        if (ex?.audioUrl || ex?.ttsAudioScript) listeningCount += 1;
+      });
+
       const examFilters = [
-        { key: 'all', label: 'Tất cả' },
-        { key: 'standard', label: 'Trắc nghiệm Online' },
-        { key: 'pdf_sheet', label: 'Đề PDF + Phiếu tô' },
-        { key: 'listening', label: 'Listening' },
+        { key: 'all', label: `Tất cả (${sortedAllExams.length})` },
+        { key: 'todo', label: `Cần làm (${todoCount})` },
+        { key: 'done', label: `Đã làm (${doneCount})` },
       ];
-      const filteredExams = allExams.filter((ex) => {
-        if (appState.examFilter === 'standard') return ex.mode !== 'pdf_sheet' && !ex.audioUrl && !ex.ttsAudioScript;
-        if (appState.examFilter === 'pdf_sheet') return ex.mode === 'pdf_sheet';
-        if (appState.examFilter === 'listening') return Boolean(ex.audioUrl || ex.ttsAudioScript);
+      if (pdfCount > 0) examFilters.push({ key: 'pdf_sheet', label: `Đề PDF + Phiếu tô (${pdfCount})` });
+      if (listeningCount > 0) examFilters.push({ key: 'listening', label: `Listening (${listeningCount})` });
+
+      const activeExamFilter = examFilters.some((f) => f.key === appState.examFilter) ? appState.examFilter : 'all';
+      const filteredExams = sortedAllExams.filter((ex) => {
+        if (activeExamFilter === 'todo') {
+          const entryInfo = getExamEntryStatus(ex, stats.submissions);
+          const hasAttempted = doneExamIdSet.has(String(ex?.id || '').trim());
+          return !entryInfo.notOpenedYet && !entryInfo.isClosed && !hasAttempted;
+        }
+        if (activeExamFilter === 'done') {
+          return doneExamIdSet.has(String(ex?.id || '').trim());
+        }
+        if (activeExamFilter === 'pdf_sheet') return ex.mode === 'pdf_sheet';
+        if (activeExamFilter === 'listening') return Boolean(ex.audioUrl || ex.ttsAudioScript);
         return true;
       });
       const stripColors = ['bg-sky-600', 'bg-orange-500', 'bg-violet-600', 'bg-emerald-600'];
@@ -10039,7 +10404,7 @@
               .map(
                 (f) => `
               <button type="button" data-exam-filter="${f.key}" class="chip-tab px-4 py-2 min-h-[38px] rounded-full text-xs font-bold inline-flex items-center justify-center cursor-pointer ${
-                  appState.examFilter === f.key ? 'active' : ''
+                  activeExamFilter === f.key ? 'active' : ''
                 }">
                 ${escapeHtml(f.label)}
               </button>
@@ -10052,16 +10417,16 @@
             ${
               filteredExams.length === 0
                 ? `<div class="surface-panel p-8 text-center text-sm text-ink-muted lg:col-span-2">${
-                    allExams.length === 0
+                    sortedAllExams.length === 0
                       ? 'Cô Mai chưa giao đề thi nào.'
                       : 'Chưa có đề thi nào trong mục này.'
                   }</div>`
                 : filteredExams
                     .map((ex, idx) => {
                       const lastSub = stats.submissions.filter((s) => s.examId === ex.id).slice(-1)[0];
+                      const hasAttempted = Boolean(lastSub);
                       const attemptsCount = Number((appState.data?.examAttemptCounts || {})[ex.id] || 0);
                       const entryInfo = getExamEntryStatus(ex, stats.submissions);
-                      const answersRevealed = canRevealExamAnswersNow(ex);
                       const stripCls = stripColors[idx % stripColors.length];
                       const isListening = Boolean(ex.audioUrl || ex.ttsAudioScript);
                       const modePillCls = isListening
@@ -10074,20 +10439,30 @@
                         : ex.mode === 'pdf_sheet'
                         ? 'PDF PHIẾU TÔ'
                         : 'ONLINE';
-                      const topRightPill = entryInfo.notOpenedYet
-                        ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap bg-amber-50 text-amber-800">Chưa mở</span>`
-                        : entryInfo.isClosed
-                        ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap bg-rose-50 text-rose-700">Đã đóng</span>`
-                        : `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap ${
-                            answersRevealed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
-                          }">${answersRevealed ? 'Đã mở đáp án' : 'Đang khóa đáp án'}</span>`;
+                      let topRightPill = '';
+                      if (entryInfo.notOpenedYet) {
+                        topRightPill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap bg-amber-50 text-amber-800">Chưa mở</span>`;
+                      } else if (hasAttempted) {
+                        topRightPill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap bg-emerald-50 text-emerald-700">Đã làm</span>`;
+                      } else if (entryInfo.isClosed) {
+                        topRightPill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap bg-rose-50 text-rose-700">Đã đóng</span>`;
+                      } else {
+                        topRightPill = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap bg-sky-50 text-sky-700">Cần làm</span>`;
+                      }
+                      const whenText = entryInfo.notOpenedYet && ex.openAt
+                        ? `Mở từ ${formatShortVnDateTimeDisplay(ex.openAt)}`
+                        : ex.closeAt
+                        ? `Hạn nộp ${formatShortVnDateTimeDisplay(ex.closeAt)}`
+                        : ex.openAt
+                        ? `Mở từ ${formatShortVnDateTimeDisplay(ex.openAt)}`
+                        : '';
                       const lastSubHidden = Boolean(
                         lastSub && (lastSub.scoreHidden || lastSub.score === null || lastSub.score === undefined)
                       );
                       const cardFooterLabel = lastSub
                         ? lastSubHidden
                           ? `<span class="text-xs font-bold text-amber-700">Đã nộp · Chờ công bố điểm</span>`
-                          : `<span class="text-xs font-extrabold text-emerald-700 tabular-nums">Điểm gần nhất: ${Number(lastSub.score).toFixed(1).replace('.', ',')}/10</span>`
+                          : `<span class="score-badge ${getScoreToneClass(lastSub.score)} tabular-nums">Điểm gần nhất: ${escapeHtml(formatScoreVi(lastSub.score))}</span>`
                         : `<span class="text-xs text-ink-muted font-medium">Chưa làm đề này</span>`;
                       const enterBtnLabel = !entryInfo.canEnter
                         ? lastSub
@@ -10098,19 +10473,23 @@
                         : 'Vào phòng thi';
 
                       return `
-                        <div class="course-row-card overflow-hidden flex flex-col justify-between min-w-0">
+                        <div class="course-row-card${entryInfo.isClosed ? ' is-exam-closed' : ''} overflow-hidden flex flex-col justify-between min-w-0">
                           <div class="min-w-0">
                             <div class="h-2 ${stripCls}"></div>
                             <div class="p-4 sm:p-5 min-w-0">
                               <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                  <span class="exam-pill-thpt px-2.5 py-0.5 text-xs font-extrabold tracking-wide">THPT</span>
                                   <span class="${modePillCls} px-2.5 py-0.5 text-xs font-extrabold tracking-wide">${modePillText}</span>
                                 </div>
                                 ${topRightPill}
                               </div>
                               <h2 class="text-base sm:text-lg font-extrabold text-ink-navy font-display break-words">${escapeHtml(ex.title)}</h2>
                               <p class="text-xs sm:text-sm text-ink-muted mt-1 leading-relaxed break-words">${escapeHtml(ex.description || '')}</p>
+                              ${
+                                whenText
+                                  ? `<div class="exam-card-when">${ICONS.calendar}<span>${escapeHtml(whenText)}</span></div>`
+                                  : ''
+                              }
                               <div class="mt-3.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted font-semibold tabular-nums">
                                 <span class="meta-pill inline-flex items-center gap-1">${ICONS.clock} ${
                                   Number(ex.durationMinutes) > 0 ? `${ex.durationMinutes} phút` : 'Không giới hạn'
@@ -10632,7 +11011,7 @@
     const remainingSec = unlimitedTime ? null : (Number.isFinite(durMin) && durMin > 0 ? durMin : 15) * 60;
 
     appState.screen = 'exam';
-    appState.examShowQMap = false;
+    appState.examShowQMap = isWideExamLayout();
     appState.activeExam = {
       examId: exam.id,
       answers: {},
@@ -10835,6 +11214,7 @@
         }
       }
       render();
+      scrollTopInstant();
       startLabAutoLogoutCountdown();
       showToast(
         auto
@@ -10957,7 +11337,7 @@
               <span id="exam-countdown">${countdownLabel}</span>
             </div>
             <button type="button" id="btn-toggle-qmap" class="px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl border text-xs font-bold tabular-nums inline-flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
-              appState.examShowQMap
+              !isWideExamLayout() && appState.examShowQMap
                 ? 'bg-sky-50 border-sky-400 text-brand-red'
                 : 'bg-white border-slate-200 text-ink-navy hover:border-sky-300'
             }">
@@ -11118,9 +11498,16 @@
                             `;
                           }
 
+                          const qObj =
+                            questions.find(
+                              (q, qIdx) =>
+                                q && d.id !== undefined && q.id !== undefined ? String(q.id) === String(d.id) : qIdx === i
+                            ) || questions[i];
                           const chosen = String(d.chosen ?? d.picked ?? '').trim();
                           const isUnanswered = !chosen;
                           const correctAns = String(d.correct ?? '').trim();
+                          const chosenDisplay = formatExamReviewChoiceText(chosen, qObj);
+                          const correctDisplay = formatExamReviewChoiceText(correctAns, qObj);
                           const badgeCls = isRight
                             ? 'is-correct'
                             : isUnanswered
@@ -11132,10 +11519,10 @@
                             ? statusIconMinus
                             : statusIconCross;
                           const choiceHtml = isRight
-                            ? `Em chọn <strong class="eresult-ans-correct">${escapeHtml(chosen)}</strong>`
+                            ? `Em chọn: <strong class="eresult-ans-correct">${escapeHtml(chosenDisplay)}</strong>`
                             : isUnanswered
-                            ? `Em chưa trả lời · Đáp án đúng <strong class="eresult-ans-correct">${escapeHtml(correctAns)}</strong>`
-                            : `Em chọn <strong class="eresult-ans-wrong">${escapeHtml(chosen)}</strong> · Đáp án đúng <strong class="eresult-ans-correct">${escapeHtml(correctAns)}</strong>`;
+                            ? `Em chưa trả lời · Đáp án đúng: <strong class="eresult-ans-correct">${escapeHtml(correctDisplay)}</strong>`
+                            : `Em chọn: <strong class="eresult-ans-wrong">${escapeHtml(chosenDisplay)}</strong> · Đáp án đúng: <strong class="eresult-ans-correct">${escapeHtml(correctDisplay)}</strong>`;
                           return `
                             <article class="eresult-q-card">
                               <span class="eresult-status-icon ${badgeCls}" aria-label="${
@@ -11255,44 +11642,54 @@
     const passages = Array.isArray(exam.passages) ? exam.passages : [];
     const passageMap = new Map(passages.filter((p) => p && p.id).map((p) => [String(p.id), p]));
 
-    const qMapDrawer = appState.examShowQMap
-      ? `
-        <div class="qmap-sheet-wrap">
-          <div id="exam-qmap-backdrop" class="qmap-backdrop"></div>
-          <div id="exam-qmap-panel" class="${exam.mode === 'pdf_sheet' ? 'max-w-6xl' : 'max-w-3xl'} mx-auto mb-4 surface-panel p-4 sm:p-5">
-            <div class="flex items-start justify-between gap-2 mb-3">
-              <div class="flex flex-wrap items-center justify-between gap-2 flex-1 min-w-0">
-                <div class="text-sm font-extrabold text-ink-navy font-display">Bảng theo dõi câu hỏi (<span id="qmap-answered-count">${answeredCount}</span>/${total})</div>
-                <div class="flex items-center gap-3 text-xs text-ink-muted tabular-nums">
-                  <span><span class="inline-block w-2.5 h-2.5 rounded bg-brand-red align-middle mr-1"></span>Đã làm</span>
-                  <span><span class="inline-block w-2.5 h-2.5 rounded bg-amber-300 align-middle mr-1"></span>Đánh dấu</span>
-                  <span><span class="inline-block w-2.5 h-2.5 rounded border border-slate-300 bg-white align-middle mr-1"></span>Chưa làm</span>
-                </div>
-              </div>
-              <button type="button" id="btn-close-qmap" class="md:hidden w-9 h-9 min-h-[36px] rounded-full bg-slate-100 text-ink-navy font-bold inline-flex items-center justify-center shrink-0 cursor-pointer" aria-label="Đóng bảng câu hỏi">✕</button>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              ${questionOrder
-                .map((origIdx, dispIdx) => {
-                  const qObj = questions[origIdx];
-                  let cls = '';
-                  if (state.flagged?.[origIdx]) {
-                    cls = 'flagged';
-                  } else if (String(qObj?.type || 'mcq').toLowerCase() === 'tf_group') {
-                    const prog = getTfGroupAnswerProgress(qObj, state.answers?.[origIdx]);
-                    cls = prog.complete ? 'answered' : prog.partial ? 'is-partial' : '';
-                  } else {
-                    const hasAns = String(state.answers?.[origIdx] ?? '').trim() !== '';
-                    cls = hasAns ? 'answered' : '';
-                  }
-                  return `<button type="button" data-jump-q="${dispIdx}" data-qmap-orig="${origIdx}" class="palette-btn ${cls}">${dispIdx + 1}</button>`;
-                })
-                .join('')}
+    const wideExam = isWideExamLayout();
+    const useStickyAside = wideExam && exam.mode !== 'pdf_sheet';
+    const qMapPanelHtml = `
+      <div id="exam-qmap-panel" class="${exam.mode === 'pdf_sheet' ? 'max-w-6xl mx-auto mb-4' : useStickyAside ? '' : 'max-w-3xl mx-auto mb-4'} surface-panel p-4 sm:p-5">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 flex-1 min-w-0">
+            <div class="text-sm font-extrabold text-ink-navy font-display">Bảng câu hỏi (<span id="qmap-answered-count">${answeredCount}</span>/${total})</div>
+            <div class="exam-qmap-legend flex flex-wrap items-center gap-3 text-xs text-ink-muted tabular-nums">
+              <span class="whitespace-nowrap"><span class="inline-block w-2.5 h-2.5 rounded bg-brand-red align-middle mr-1"></span>Đã làm</span>
+              <span class="whitespace-nowrap"><span class="inline-block w-2.5 h-2.5 rounded bg-amber-300 align-middle mr-1"></span>Đánh dấu</span>
+              <span class="whitespace-nowrap"><span class="inline-block w-2.5 h-2.5 rounded border border-slate-300 bg-white align-middle mr-1"></span>Chưa làm</span>
             </div>
           </div>
+          ${
+            useStickyAside
+              ? ''
+              : '<button type="button" id="btn-close-qmap" class="md:hidden w-9 h-9 min-h-[36px] rounded-full bg-slate-100 text-ink-navy font-bold inline-flex items-center justify-center shrink-0 cursor-pointer" aria-label="Đóng bảng câu hỏi">✕</button>'
+          }
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${questionOrder
+            .map((origIdx, dispIdx) => {
+              const qObj = questions[origIdx];
+              let cls = '';
+              if (state.flagged?.[origIdx]) {
+                cls = 'flagged';
+              } else if (String(qObj?.type || 'mcq').toLowerCase() === 'tf_group') {
+                const prog = getTfGroupAnswerProgress(qObj, state.answers?.[origIdx]);
+                cls = prog.complete ? 'answered' : prog.partial ? 'is-partial' : '';
+              } else {
+                const hasAns = String(state.answers?.[origIdx] ?? '').trim() !== '';
+                cls = hasAns ? 'answered' : '';
+              }
+              return `<button type="button" data-jump-q="${dispIdx}" data-qmap-orig="${origIdx}" class="palette-btn ${cls}">${dispIdx + 1}</button>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+    const qMapDrawer =
+      !useStickyAside && appState.examShowQMap
+        ? `
+        <div class="qmap-sheet-wrap">
+          <div id="exam-qmap-backdrop" class="qmap-backdrop"></div>
+          ${qMapPanelHtml}
         </div>
       `
-      : '';
+        : '';
 
     const audioInlineBar =
       exam.audioUrl || exam.ttsAudioScript
@@ -11332,7 +11729,6 @@
       </div>
     `;
 
-    const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
     let lastPassageId = '';
     const questionCards = questionOrder
       .map((origIdx, dispIdx) => {
@@ -11483,7 +11879,7 @@
                   return `
                     <button type="button" data-pick-q="${origIdx}" data-pick-opt="${letter}" data-display-idx="${dispIdx}" class="exam-sheet-option ${active ? 'is-selected' : ''}">
                       <span class="exam-option-badge">${letter}</span>
-                      <span class="text-sm leading-snug min-w-0 flex-1 break-words">${formatExamQuestionHtml(text)}</span>
+                      <span class="exam-option-text text-[15px] sm:text-base leading-snug min-w-0 flex-1 break-words">${formatExamQuestionHtml(text)}</span>
                     </button>
                   `;
                 })
@@ -11514,7 +11910,7 @@
                   return `
                     <button type="button" data-pick-q="${origIdx}" data-pick-opt="${origLetter}" data-display-idx="${dispIdx}" class="exam-sheet-option ${active ? 'is-selected' : ''}">
                       <span class="exam-option-badge">${displayLetter}</span>
-                      <span class="text-sm leading-snug min-w-0 flex-1 break-words">${formatExamQuestionHtml(cleanOptStr)}</span>
+                      <span class="exam-option-text text-[15px] sm:text-base leading-snug min-w-0 flex-1 break-words">${formatExamQuestionHtml(cleanOptStr)}</span>
                     </button>
                   `;
                 })
@@ -11538,7 +11934,7 @@
                 <span>${isFlagged ? 'Đã đánh dấu' : 'Đánh dấu'}</span>
               </button>
             </div>
-            <div class="mt-2.5 text-sm sm:text-[15px] font-bold text-ink-navy leading-relaxed break-words min-w-0">${formatExamQuestionHtml(q.question)}</div>
+            <div class="exam-q-stem mt-2.5 text-base sm:text-[17px] font-bold text-ink-navy leading-relaxed break-words min-w-0">${formatExamQuestionHtml(q.question)}</div>
             ${mediaHtml}
             ${controlHtml}
           </div>
@@ -11577,9 +11973,16 @@
           </div>
         `
             : `
-          <div class="max-w-3xl mx-auto space-y-4">
-            ${sectionBanner}
-            ${questionCards}
+          <div class="exam-room-shell is-standard">
+            <div class="exam-room-main space-y-4">
+              ${sectionBanner}
+              ${questionCards}
+            </div>
+            ${
+              useStickyAside
+                ? `<aside class="exam-qmap-aside" aria-label="Bảng câu hỏi">${qMapPanelHtml}</aside>`
+                : ''
+            }
           </div>
         `
         }
@@ -11717,25 +12120,16 @@
 
   function renderTeacherPortal() {
     const navItems = [
-      { key: 'students', label: '1. Quản lý tài khoản', shortLabel: 'Tài khoản', icon: ICONS.users },
-      { key: 'materials', label: '2. Tải Tài liệu lên', shortLabel: 'Tài liệu', icon: ICONS.folder },
-      { key: 'exams', label: '3. Tải Đề thi & Đáp án', shortLabel: 'Đề thi', icon: ICONS.exam },
-      { key: 'courses', label: '4. Khóa học', shortLabel: 'Khóa học', icon: ICONS.gradCap },
-      { key: 'grades', label: '5. Bảng điểm', shortLabel: 'Bảng điểm', icon: ICONS.clipboard },
-      { key: 'publicHtml', label: '6. Thư viện mở', shortLabel: 'Thư viện', icon: ICONS.globe },
-      { key: 'analytics', label: '7. Lượt truy cập', shortLabel: 'Thống kê', icon: ICONS.chartBar },
-      { key: 'collections', label: '8. Bộ sưu tập', shortLabel: 'Sưu tập', icon: ICONS.sparkles },
+      { key: 'students', label: 'Quản lý tài khoản', shortLabel: 'Tài khoản', icon: ICONS.users, groupLabel: 'Lớp học', dockMain: true },
+      { key: 'materials', label: 'Kho tài liệu', shortLabel: 'Tài liệu', icon: ICONS.folder, groupLabel: 'Lớp học', dockMain: true },
+      { key: 'exams', label: 'Đề thi & Đáp án', shortLabel: 'Đề thi', icon: ICONS.exam, groupLabel: 'Lớp học', dockMain: true },
+      { key: 'courses', label: 'Khóa học', shortLabel: 'Khóa học', icon: ICONS.gradCap, groupLabel: 'Lớp học' },
+      { key: 'grades', label: 'Bảng điểm', shortLabel: 'Bảng điểm', icon: ICONS.clipboard, groupLabel: 'Lớp học', dockMain: true },
+      { key: 'publicHtml', label: 'Thư viện mở', shortLabel: 'Thư viện', icon: ICONS.globe, groupLabel: 'Trang công khai' },
+      { key: 'collections', label: 'Bộ sưu tập', shortLabel: 'Sưu tập', icon: ICONS.sparkles, groupLabel: 'Trang công khai' },
+      { key: 'analytics', label: 'Lượt truy cập', shortLabel: 'Thống kê', icon: ICONS.chartBar, groupLabel: 'Trang công khai' },
     ];
-    const titleMap = {
-      students: 'Quản lý tài khoản',
-      materials: 'Quản lý Kho Tài liệu',
-      exams: 'Tải Đề thi & Đáp án',
-      courses: 'Quản lý Khóa học',
-      grades: 'Bảng điểm & Lọc bài thi',
-      publicHtml: 'Thư viện HTML Trang chủ',
-      analytics: 'Thống kê lượt truy cập',
-      collections: 'Bộ sưu tập ưa thích',
-    };
+    const activeNavItem = navItems.find((item) => item.key === appState.teacherTab);
 
     const totalStudents = (appState.data.students || []).length;
     const totalExams = (appState.data.exams || []).length;
@@ -11748,8 +12142,8 @@
       navAttr: 'data-teacher-tab',
       navItems,
       activeKey: appState.teacherTab,
-      topTitle: titleMap[appState.teacherTab] || 'Cổng Quản Lý Giáo Viên',
-      topBadge: `${totalStudents} HS · ${totalExams} Đề · ${totalSubs} Nộp`,
+      topTitle: activeNavItem ? activeNavItem.label : 'Cổng Quản Lý Giáo Viên',
+      topBadge: `${totalStudents} học sinh · ${totalExams} đề · ${totalSubs} bài nộp`,
       userLabel: 'Giáo viên · COMAI',
       contentHtml: teacherContent,
     });
@@ -13741,143 +14135,343 @@
     }
 
     // Tab 5: Gradebook (Bảng điểm theo từng bài ôn thi, bài thi)
-    const allExams = appState.data.exams || [];
-    const rawFilter = appState.teacherGradeExamFilter || 'all';
-    const currentExamFilter =
-      rawFilter !== 'all' && !allExams.some((ex) => ex.id === rawFilter) ? 'all' : rawFilter;
+    return renderTeacherGradesTab();
+  }
 
-    const allSubs = [...(appState.data.submissions || [])].reverse();
-    const filteredSubs = currentExamFilter === 'all'
-      ? allSubs
-      : allSubs.filter((s) => s.examId === currentExamFilter);
+  function getGradebookView() {
+    const allExams = Array.isArray(appState.data?.exams) ? appState.data.exams : [];
+    const allStudents = Array.isArray(appState.data?.students) ? appState.data.students : [];
+    const examById = new Map();
+    allExams.forEach((ex) => {
+      if (ex && ex.id) examById.set(ex.id, ex);
+    });
+    const studentByCode = new Map();
+    const classSet = new Set(getManagedClasses());
+    allStudents.forEach((st) => {
+      if (!st) return;
+      const codeKey = String(st.code || '').trim().toUpperCase();
+      if (codeKey) studentByCode.set(codeKey, st);
+      const cls = String(st.className || '').trim();
+      if (cls) classSet.add(cls);
+    });
 
-    // Calculate exam stats for the selected exam or overall
-    const avgScore = filteredSubs.length
-      ? (filteredSubs.reduce((acc, cur) => acc + (Number(cur.score) || 0), 0) / filteredSubs.length).toFixed(1)
-      : '0.0';
-    const passCount = filteredSubs.filter((s) => Number(s.score) >= 5).length;
-    const goodCount = filteredSubs.filter((s) => Number(s.score) >= 8).length;
+    const allSubs = [...(appState.data?.submissions || [])].reverse();
+    const examCounts = new Map();
+    const enrichedSubs = allSubs.map((s) => {
+      const exId = String(s?.examId || '').trim();
+      if (exId) examCounts.set(exId, (examCounts.get(exId) || 0) + 1);
+      const codeKey = String(s?.studentCode || '').trim().toUpperCase();
+      const stu = studentByCode.get(codeKey);
+      const studentName = String(stu?.name || s?.studentName || 'Học sinh').trim();
+      const studentCode = String(s?.studentCode || '').trim();
+      const studentClass = String(stu?.className || s?.className || '').trim();
+      if (studentClass) classSet.add(studentClass);
+      const exObj = examById.get(exId);
+      const examTitle = String(s?.examTitle || exObj?.title || '').trim();
+      const totalQuestions =
+        Number.isFinite(Number(s?.total)) && Number(s.total) > 0
+          ? Number(s.total)
+          : Array.isArray(exObj?.questions)
+          ? exObj.questions.length
+          : 0;
+      const correctCount =
+        s?.correctCount !== null && s?.correctCount !== undefined && Number.isFinite(Number(s.correctCount))
+          ? Number(s.correctCount)
+          : null;
+      const scoreNum =
+        s?.score !== null && s?.score !== undefined && Number.isFinite(Number(s.score))
+          ? Number(s.score)
+          : null;
+      return {
+        sub: s,
+        examId: exId,
+        studentName,
+        studentCode,
+        studentClass,
+        examTitle,
+        totalQuestions,
+        correctCount,
+        scoreNum,
+        submittedDisplay: formatShortVnDateTimeDisplay(s?.submittedAt),
+      };
+    });
+
+    const classOptions = Array.from(classSet).filter(Boolean).sort((a, b) => a.localeCompare(b, 'vi'));
+    const rawExamFilter = appState.teacherGradeExamFilter || 'all';
+    const currentExamFilter = rawExamFilter !== 'all' && !examById.has(rawExamFilter) ? 'all' : rawExamFilter;
+    const rawClassFilter = appState.teacherGradeClassFilter || 'all';
+    const currentClassFilter =
+      rawClassFilter !== 'all' && !classOptions.some((c) => c.toLowerCase() === rawClassFilter.toLowerCase())
+        ? 'all'
+        : rawClassFilter;
+    const searchQuery = String(appState.teacherGradeSearch || '');
+    const searchLower = searchQuery.trim().toLowerCase();
+
+    const filteredRows = enrichedSubs.filter((row) => {
+      if (currentExamFilter !== 'all' && row.examId !== currentExamFilter) return false;
+      if (currentClassFilter !== 'all' && row.studentClass.toLowerCase() !== currentClassFilter.toLowerCase()) {
+        return false;
+      }
+      if (
+        searchLower &&
+        !row.studentName.toLowerCase().includes(searchLower) &&
+        !row.studentCode.toLowerCase().includes(searchLower)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const scoredRows = filteredRows.filter((r) => r.scoreNum !== null);
+    const avgScore = scoredRows.length
+      ? scoredRows.reduce((acc, r) => acc + r.scoreNum, 0) / scoredRows.length
+      : null;
+    const goodCount = scoredRows.filter((r) => r.scoreNum >= 8).length;
+    const lowCount = scoredRows.filter((r) => r.scoreNum < 5).length;
+    const goodPct = scoredRows.length ? Math.round((goodCount / scoredRows.length) * 100) : 0;
+    const lowPct = scoredRows.length ? Math.round((lowCount / scoredRows.length) * 100) : 0;
+
+    const limit = Math.max(GRADE_PAGE_SIZE, Number(appState.teacherGradeLimit) || GRADE_PAGE_SIZE);
+    const visibleRows = filteredRows.slice(0, limit);
+    const hasMore = visibleRows.length < filteredRows.length;
+
+    return {
+      allExams,
+      examById,
+      examCounts,
+      allSubsCount: enrichedSubs.length,
+      classOptions,
+      currentExamFilter,
+      currentClassFilter,
+      searchQuery,
+      filteredRows,
+      visibleRows,
+      totalCount: filteredRows.length,
+      visibleCount: visibleRows.length,
+      hasMore,
+      avgScore,
+      goodCount,
+      goodPct,
+      lowCount,
+      lowPct,
+    };
+  }
+
+  function renderGradeResultsHtml(view = getGradebookView()) {
+    const selectedExamTitle =
+      view.currentExamFilter !== 'all' ? view.examById.get(view.currentExamFilter)?.title || '' : '';
+    const avgDisplay = view.avgScore !== null ? formatScoreVi(view.avgScore) : '–';
+    const avgToneCls = view.avgScore !== null ? getScoreToneClass(view.avgScore) : 'text-ink-navy';
 
     return `
+      <div class="mob-kpi-strip gradebook-kpi-grid grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 sm:mb-5">
+        <div class="gradebook-kpi-card p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+          <div class="text-xs font-medium text-ink-muted">Lượt nộp</div>
+          <div class="gradebook-kpi-val text-lg font-black text-ink-navy tabular-nums mt-0.5">${view.totalCount}</div>
+        </div>
+        <div class="gradebook-kpi-card p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+          <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Điểm trung bình</span><span class="mob-only">Điểm TB</span></div>
+          <div class="gradebook-kpi-val text-lg font-black tabular-nums mt-0.5 ${avgToneCls}">${escapeHtml(avgDisplay)}</div>
+        </div>
+        <div class="gradebook-kpi-card p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+          <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Giỏi (từ 8)</span><span class="mob-only">Giỏi ≥8</span></div>
+          <div class="gradebook-kpi-val text-lg font-black tabular-nums mt-0.5 score-good">${view.goodCount}</div>
+          <div class="gradebook-kpi-sub">${view.goodPct}% bài nộp</div>
+        </div>
+        <div class="gradebook-kpi-card p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+          <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Chưa đạt (dưới 5)</span><span class="mob-only">Dưới 5</span></div>
+          <div class="gradebook-kpi-val text-lg font-black tabular-nums mt-0.5 score-low">${view.lowCount}</div>
+          <div class="gradebook-kpi-sub">${view.lowPct}% bài nộp</div>
+        </div>
+      </div>
+
+      <div class="surface-panel p-4 sm:p-5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
+          <h3 class="text-sm font-extrabold text-ink-navy font-display min-w-0 flex-1 break-words">
+            Chi tiết bảng điểm ${selectedExamTitle ? `· ${escapeHtml(selectedExamTitle)}` : 'toàn bộ đề thi'}
+          </h3>
+          <span class="text-xs text-ink-muted tabular-nums shrink-0">Đang hiện ${view.visibleCount}/${view.totalCount}</span>
+        </div>
+
+        ${
+          view.totalCount === 0
+            ? `<div class="py-12 text-center text-ink-muted text-sm">
+                ${
+                  view.allSubsCount === 0
+                    ? 'Chưa có học sinh nào nộp bài trong hệ thống.'
+                    : 'Không tìm thấy bài nộp phù hợp với bộ lọc hiện tại.'
+                }
+              </div>`
+            : `
+              <div class="mob-grade-list sm:hidden">
+                ${view.visibleRows
+                  .map((row) => {
+                    const scoreBadgeHtml =
+                      row.scoreNum !== null
+                        ? `<span class="score-badge ${getScoreToneClass(row.scoreNum)} tabular-nums shrink-0">${escapeHtml(
+                            formatScoreVi(row.scoreNum)
+                          )}</span>`
+                        : `<span class="text-xs text-ink-muted shrink-0">—</span>`;
+                    return `
+                      <article class="mob-grade-card">
+                        <div class="mob-grade-row1">
+                          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                            <span class="mob-grade-title">${escapeHtml(row.studentName)}</span>
+                            ${
+                              row.studentClass
+                                ? `<span class="meta-pill text-xs font-bold shrink-0">${escapeHtml(row.studentClass)}</span>`
+                                : ''
+                            }
+                          </div>
+                          ${scoreBadgeHtml}
+                        </div>
+                        <div class="mob-grade-row2">
+                          <span class="mob-grade-title">${escapeHtml(row.examTitle)}</span>
+                          <span class="text-xs text-ink-muted tabular-nums shrink-0">${escapeHtml(row.submittedDisplay)}</span>
+                        </div>
+                      </article>
+                    `;
+                  })
+                  .join('')}
+              </div>
+
+              <div class="hidden sm:block overflow-x-auto">
+                <table class="grades-table-mobile w-full min-w-[640px] text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-ink-muted">
+                      <th class="py-2.5 px-3 whitespace-nowrap">Học sinh</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Lớp</th>
+                      <th class="py-2.5 px-3 min-w-[170px]">Đề thi</th>
+                      <th class="py-2.5 px-3 text-center whitespace-nowrap">Câu đúng</th>
+                      <th class="py-2.5 px-3 text-center whitespace-nowrap">Điểm</th>
+                      <th class="py-2.5 px-3 whitespace-nowrap">Nộp lúc</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${view.visibleRows
+                      .map((row) => {
+                        const correctDisplay =
+                          row.correctCount !== null && row.totalQuestions > 0
+                            ? `${row.correctCount}/${row.totalQuestions}`
+                            : row.correctCount !== null
+                            ? `${row.correctCount}`
+                            : '—';
+                        const scoreCellHtml =
+                          row.scoreNum !== null
+                            ? `<span class="score-badge ${getScoreToneClass(row.scoreNum)} tabular-nums">${escapeHtml(
+                                formatScoreVi(row.scoreNum)
+                              )}</span>`
+                            : '—';
+                        return `
+                          <tr class="hover:bg-slate-50/50 transition-colors">
+                            <td class="py-2.5 px-3 min-w-[160px]">
+                              <div class="gradebook-stu-name">${escapeHtml(row.studentName)}</div>
+                              <span class="gradebook-stu-code tabular-nums">${escapeHtml(row.studentCode)}</span>
+                            </td>
+                            <td class="py-2.5 px-3 whitespace-nowrap">
+                              ${
+                                row.studentClass
+                                  ? `<span class="gradebook-class-pill">${escapeHtml(row.studentClass)}</span>`
+                                  : '<span class="text-xs text-ink-muted">—</span>'
+                              }
+                            </td>
+                            <td class="py-2.5 px-3 text-ink-navy font-medium min-w-[170px]">${escapeHtml(row.examTitle)}</td>
+                            <td class="py-2.5 px-3 text-center text-ink-navy font-semibold tabular-nums whitespace-nowrap">${escapeHtml(correctDisplay)}</td>
+                            <td class="py-2.5 px-3 text-center whitespace-nowrap">${scoreCellHtml}</td>
+                            <td class="py-2.5 px-3 text-xs text-ink-muted tabular-nums whitespace-nowrap">${escapeHtml(row.submittedDisplay)}</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="gradebook-pagination">
+                <span class="gradebook-pagination-info">Đang hiện ${view.visibleCount}/${view.totalCount}</span>
+                ${
+                  view.hasMore
+                    ? `<button type="button" id="btn-gradebook-load-more">Xem thêm</button>`
+                    : ''
+                }
+              </div>
+            `
+        }
+      </div>
+    `;
+  }
+
+  function bindGradebookResultEvents() {
+    const loadMoreBtn = document.getElementById('btn-gradebook-load-more');
+    if (loadMoreBtn) {
+      loadMoreBtn.onclick = () => {
+        appState.teacherGradeLimit = (Number(appState.teacherGradeLimit) || GRADE_PAGE_SIZE) + GRADE_PAGE_SIZE;
+        const container = document.getElementById('gradebook-results');
+        if (container) {
+          container.innerHTML = renderGradeResultsHtml(getGradebookView());
+          bindGradebookResultEvents();
+        }
+      };
+    }
+  }
+
+  // Tab 5: Gradebook (Bảng điểm theo từng bài ôn thi, bài thi)
+  function renderTeacherGradesTab() {
+    const view = getGradebookView();
+    return `
       <div class="space-y-4 sm:space-y-6 teacher-grades-shell">
-        <!-- Exam Filter Toolbar -->
         <div class="surface-panel p-4 sm:p-5 min-w-0">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0">
-            <div class="min-w-0 mob-hide">
-              <h2 class="text-base font-extrabold text-ink-navy font-display">Bảng Điểm Theo Từng Bài Ôn Thi & Đề Thi</h2>
-              <p class="text-xs text-ink-muted mt-1">Lọc xem kết quả điểm số và thời gian nộp bài của học sinh theo từng đề thi riêng biệt.</p>
-            </div>
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 min-w-0 w-full sm:w-auto">
-              <label for="grade-exam-select" class="mob-hide text-xs font-bold text-ink-muted whitespace-nowrap">Chọn bài thi:</label>
-              <select id="grade-exam-select" class="w-full sm:w-80 max-w-full min-w-0 truncate px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 text-sm font-semibold bg-white text-ink-navy focus:outline-none focus:ring-2 focus:ring-sky-500">
-                <option value="all" ${currentExamFilter === 'all' ? 'selected' : ''}>-- Tất cả các bài thi (${allSubs.length} bài nộp) --</option>
-                ${allExams.map((ex) => {
-                  const subCount = allSubs.filter((s) => s.examId === ex.id).length;
-                  return `<option value="${escapeHtml(ex.id)}" ${currentExamFilter === ex.id ? 'selected' : ''}>${escapeHtml(ex.title)} (${subCount} lượt nộp)</option>`;
-                }).join('')}
+          <div class="mb-3 mob-hide">
+            <h2 class="text-base font-extrabold text-ink-navy font-display">Bảng điểm học sinh</h2>
+            <p class="text-xs text-ink-muted mt-1">Lọc theo đề thi, lớp hoặc tìm kiếm theo tên và mã học sinh.</p>
+          </div>
+          <div class="gradebook-filter-bar">
+            <div class="gradebook-filter-field">
+              <label for="grade-exam-select" class="gradebook-filter-label">Đề thi</label>
+              <select id="grade-exam-select" class="truncate">
+                <option value="all" ${view.currentExamFilter === 'all' ? 'selected' : ''}>Tất cả các đề (${view.allSubsCount})</option>
+                ${view.allExams
+                  .map((ex) => {
+                    const subCount = view.examCounts.get(ex.id) || 0;
+                    return `<option value="${escapeHtml(ex.id)}" ${view.currentExamFilter === ex.id ? 'selected' : ''}>${escapeHtml(
+                      ex.title
+                    )} (${subCount})</option>`;
+                  })
+                  .join('')}
               </select>
             </div>
-          </div>
-
-          <!-- Quick Stats for the selected exam -->
-          <div class="mob-kpi-strip grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-              <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Số lượt nộp</span><span class="mob-only">Lượt nộp</span></div>
-              <div class="text-lg font-black text-ink-navy tabular-nums mt-0.5">${filteredSubs.length}</div>
+            <div class="gradebook-filter-field">
+              <label for="grade-class-select" class="gradebook-filter-label">Lớp</label>
+              <select id="grade-class-select" class="truncate">
+                <option value="all" ${view.currentClassFilter === 'all' ? 'selected' : ''}>Tất cả lớp</option>
+                ${view.classOptions
+                  .map(
+                    (cls) =>
+                      `<option value="${escapeHtml(cls)}" ${
+                        view.currentClassFilter.toLowerCase() === cls.toLowerCase() ? 'selected' : ''
+                      }>Lớp ${escapeHtml(cls)}</option>`
+                  )
+                  .join('')}
+              </select>
             </div>
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-              <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Điểm trung bình</span><span class="mob-only">Điểm TB</span></div>
-              <div class="text-lg font-black text-brand-red tabular-nums mt-0.5">${avgScore} <span class="mob-hide">/ 10</span></div>
-            </div>
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-              <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Đạt yêu cầu (≥ 5.0)</span><span class="mob-only">Đạt ≥5</span></div>
-              <div class="text-lg font-black text-emerald-700 tabular-nums mt-0.5">${passCount}</div>
-            </div>
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
-              <div class="text-xs font-medium text-ink-muted"><span class="mob-hide">Điểm giỏi (≥ 8.0)</span><span class="mob-only">Giỏi ≥8</span></div>
-              <div class="text-lg font-black text-indigo-700 tabular-nums mt-0.5">${goodCount}</div>
+            <div class="gradebook-filter-field">
+              <label for="grade-search-input" class="gradebook-filter-label">Tìm học sinh</label>
+              <div class="gradebook-search-wrap">
+                ${ICONS.search}
+                <input
+                  id="grade-search-input"
+                  type="search"
+                  value="${escapeHtml(view.searchQuery)}"
+                  placeholder="Tìm tên hoặc mã học sinh..."
+                  autocomplete="off"
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Gradebook Table -->
-        <div class="surface-panel p-4 sm:p-5 min-w-0">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
-            <h3 class="text-sm font-extrabold text-ink-navy font-display min-w-0 flex-1 break-words">
-              Chi tiết bảng điểm ${currentExamFilter !== 'all' ? `· ${escapeHtml(allExams.find(e => e.id === currentExamFilter)?.title || '')}` : 'toàn bộ đề thi'}
-            </h3>
-            <span class="text-xs text-ink-muted shrink-0">Hiển thị ${filteredSubs.length} kết quả</span>
-          </div>
-
-          ${filteredSubs.length === 0 ? `
-            <div class="py-12 text-center text-ink-muted text-sm">
-              ${allSubs.length === 0 ? 'Chưa có học sinh nào nộp bài trong hệ thống.' : 'Chưa có học sinh nào nộp bài cho đề thi này.'}
-            </div>
-          ` : `
-            <div class="mob-grade-list sm:hidden">
-              ${filteredSubs
-                .map((s, index) => {
-                  const stu = (appState.data.students || []).find(st => st.code === s.studentCode);
-                  const stuName = stu?.name || s.studentName || 'Học sinh';
-                  const scoreNum = Number(s.score);
-                  const scoreCls = scoreNum >= 8 ? 'bg-emerald-50 text-emerald-700' : scoreNum >= 5 ? 'bg-sky-50 text-sky-700' : 'bg-amber-50 text-amber-800';
-                  return `
-                    <article class="mob-grade-card">
-                      <div class="mob-grade-row1">
-                        <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span class="text-xs font-bold text-ink-muted tabular-nums shrink-0">#${index + 1}</span>
-                          <span class="font-bold text-sm text-ink-navy truncate">${escapeHtml(stuName)}</span>
-                          <span class="meta-pill text-xs font-bold tabular-nums shrink-0">${escapeHtml(s.studentCode)}</span>
-                        </div>
-                        <span class="px-2 py-0.5 rounded-full text-xs font-extrabold tabular-nums shrink-0 ${scoreCls}">
-                          ${scoreNum.toFixed(1)}đ
-                        </span>
-                      </div>
-                      <div class="mob-grade-row2">
-                        <span class="mob-grade-title text-xs font-medium text-ink-navy truncate" style="flex:1; min-width:0;">${escapeHtml(s.examTitle)}</span>
-                        <span class="text-xs text-ink-muted tabular-nums shrink-0">${escapeHtml(s.submittedAt)}</span>
-                      </div>
-                    </article>
-                  `;
-                })
-                .join('')}
-            </div>
-            <div class="hidden sm:block overflow-x-auto">
-            <table class="grades-table-mobile w-full min-w-[580px] text-left border-collapse text-sm">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-ink-muted">
-                  <th class="py-2.5 px-3 whitespace-nowrap">STT</th>
-                  <th class="py-2.5 px-3 whitespace-nowrap">Mã HS</th>
-                  <th class="py-2.5 px-3 whitespace-nowrap">Họ & Tên</th>
-                  <th class="py-2.5 px-3 min-w-[160px]">Tên Bài thi</th>
-                  <th class="py-2.5 px-3 text-center whitespace-nowrap">Điểm số</th>
-                  <th class="py-2.5 px-3 whitespace-nowrap">Thời gian nộp</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${filteredSubs
-                  .map(
-                    (s, index) => {
-                      const stu = (appState.data.students || []).find(st => st.code === s.studentCode);
-                      return `
-                        <tr class="hover:bg-slate-50/50 transition-colors">
-                          <td class="py-2.5 px-3 text-xs text-ink-muted tabular-nums whitespace-nowrap">${index + 1}</td>
-                          <td class="py-2.5 px-3 font-bold text-brand-red tabular-nums whitespace-nowrap">${escapeHtml(s.studentCode)}</td>
-                          <td class="py-2.5 px-3 font-semibold text-ink-navy whitespace-nowrap">${escapeHtml(stu?.name || s.studentName || 'Học sinh')}</td>
-                          <td class="py-2.5 px-3 text-ink-navy font-medium min-w-[160px]">${escapeHtml(s.examTitle)}</td>
-                          <td class="py-2.5 px-3 text-center font-extrabold tabular-nums whitespace-nowrap ${s.score >= 8 ? 'text-emerald-700' : s.score >= 5 ? 'text-sky-700' : 'text-amber-700'}">
-                            ${Number(s.score).toFixed(1)}
-                          </td>
-                          <td class="py-2.5 px-3 text-xs text-ink-muted tabular-nums whitespace-nowrap">${escapeHtml(s.submittedAt)}</td>
-                        </tr>
-                      `;
-                    }
-                  )
-                  .join('')}
-              </tbody>
-            </table>
-            </div>
-          `}
+        <div id="gradebook-results">
+          ${renderGradeResultsHtml(view)}
         </div>
       </div>
     `;
@@ -14448,6 +15042,8 @@
         );
         if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
         if (
+          btn.id === 'btn-dock-more' ||
+          btn.id === 'btn-gradebook-load-more' ||
           btn.hasAttribute('data-pick-q') ||
           btn.hasAttribute('data-pick-opt') ||
           btn.hasAttribute('data-flag-q') ||
@@ -14787,6 +15383,7 @@
     root.innerHTML = html;
     syncPersistentMobileDock(pendingMobileDockSpec);
     bindGlobalButtonLoaderOnce();
+    bindExamLayoutResizeOnce();
     ensureGlobalDotsLoader();
     bindEvents();
     if (
@@ -14940,7 +15537,12 @@
         appState.socialFlow.errorField = '';
         const errBox = document.getElementById('login-error-box');
         if (errBox) errBox.remove();
-        codeCells.forEach((c) => c.classList.remove('is-error'));
+        const inlineCodeErr = document.getElementById('glogin-code-error');
+        if (inlineCodeErr) inlineCodeErr.remove();
+        codeCells.forEach((c) => {
+          c.classList.remove('is-error');
+          c.removeAttribute('aria-describedby');
+        });
         const nameEl = document.getElementById('glogin-student-name');
         if (fillFrom + cleaned.length >= codeCells.length && nameEl && !String(nameEl.value || '').trim()) {
           nameEl.focus();
@@ -14973,7 +15575,12 @@
           }
           const errBox = document.getElementById('login-error-box');
           if (errBox) errBox.remove();
-          codeCells.forEach((c) => c.classList.remove('is-error'));
+          const inlineCodeErr = document.getElementById('glogin-code-error');
+          if (inlineCodeErr) inlineCodeErr.remove();
+          codeCells.forEach((c) => {
+            c.classList.remove('is-error');
+            c.removeAttribute('aria-describedby');
+          });
           if (ch && idx < codeCells.length - 1) {
             codeCells[idx + 1].focus();
           } else if (ch && idx === codeCells.length - 1) {
@@ -15066,6 +15673,7 @@
 
     // Student Top Nav & Dashboard Card Links
     document.querySelectorAll('[data-nav-tab]').forEach((el) => {
+      if (el.closest('#mobile-dock-more')) return;
       el.onclick = () => switchStudentTab(el.getAttribute('data-nav-tab'));
     });
 
@@ -15382,6 +15990,12 @@
     const toggleQMapBtn = document.getElementById('btn-toggle-qmap');
     if (toggleQMapBtn) {
       toggleQMapBtn.onclick = () => {
+        const curExam = (appState.data?.exams || []).find((e) => e.id === appState.activeExam?.examId);
+        if (isWideExamLayout() && curExam?.mode !== 'pdf_sheet') {
+          const panel = document.getElementById('exam-qmap-panel');
+          if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          return;
+        }
         appState.examShowQMap = !appState.examShowQMap;
         render();
       };
@@ -15506,6 +16120,9 @@
         appState.screen = 'teacher';
         appState.teacherTab = 'grades';
         appState.teacherGradeExamFilter = exId || 'all';
+        appState.teacherGradeClassFilter = 'all';
+        appState.teacherGradeSearch = '';
+        appState.teacherGradeLimit = GRADE_PAGE_SIZE;
         persistSession();
         render();
         return;
@@ -15604,6 +16221,7 @@
 
     // --- Teacher Portal Events ---
     document.querySelectorAll('[data-teacher-tab]').forEach((btn) => {
+      if (btn.closest('#mobile-dock-more')) return;
       btn.onclick = () => {
         pendingExplicitTabLoader = true;
         pendingHtmlBundle = null;
@@ -17636,14 +18254,39 @@
       };
     }
 
-    // Teacher Gradebook Exam Filter Dropdown
+    // Teacher Gradebook Filters & Search (update #gradebook-results in place)
+    const updateGradebookResultsOnly = () => {
+      const container = document.getElementById('gradebook-results');
+      if (container) {
+        container.innerHTML = renderGradeResultsHtml(getGradebookView());
+        bindGradebookResultEvents();
+      }
+    };
     const gradeExamSelect = document.getElementById('grade-exam-select');
     if (gradeExamSelect) {
       gradeExamSelect.onchange = (e) => {
-        appState.teacherGradeExamFilter = e.target.value;
-        render();
+        appState.teacherGradeExamFilter = e.target.value || 'all';
+        appState.teacherGradeLimit = GRADE_PAGE_SIZE;
+        updateGradebookResultsOnly();
       };
     }
+    const gradeClassSelect = document.getElementById('grade-class-select');
+    if (gradeClassSelect) {
+      gradeClassSelect.onchange = (e) => {
+        appState.teacherGradeClassFilter = e.target.value || 'all';
+        appState.teacherGradeLimit = GRADE_PAGE_SIZE;
+        updateGradebookResultsOnly();
+      };
+    }
+    const gradeSearchInput = document.getElementById('grade-search-input');
+    if (gradeSearchInput) {
+      gradeSearchInput.oninput = (e) => {
+        appState.teacherGradeSearch = e.target.value;
+        appState.teacherGradeLimit = GRADE_PAGE_SIZE;
+        updateGradebookResultsOnly();
+      };
+    }
+    bindGradebookResultEvents();
   }
 
   // --- Anti-Translate & DOM Integrity Guard ---
@@ -17962,6 +18605,7 @@
             submitting: false,
           };
           appState.screen = 'exam';
+          appState.examShowQMap = isWideExamLayout();
           render();
           if (!appState.activeExam.result) {
             if (!appState.activeExam.unlimitedTime && appState.activeExam.remainingSec <= 0) {
@@ -18057,10 +18701,10 @@
       banner.setAttribute('aria-label', 'Thông báo Cookie');
       banner.innerHTML = `
         <p class="cookie-consent-text">
-          Website sử dụng bộ nhớ trình duyệt để lưu tùy chọn giao diện (Sáng/Tối, gam màu, cỡ chữ) và phiên học. Nếu chọn <b>Từ chối</b>, tùy chọn giao diện chỉ giữ tạm thời trong phiên này và không lưu vào <code>localStorage</code>. Xem
+          Trang web ghi nhớ giao diện em chọn và phiên học trên máy này. Chọn Từ chối thì chỉ giữ đến khi đóng trang.
           <button type="button" data-legal-doc="privacy" class="legal-footer-link">Chính sách bảo mật</button>
-          và
-          <button type="button" data-legal-doc="terms" class="legal-footer-link">Điều khoản sử dụng</button>.
+          ·
+          <button type="button" data-legal-doc="terms" class="legal-footer-link">Điều khoản sử dụng</button>
         </p>
         <div class="cookie-consent-actions">
           <button type="button" id="btn-cookie-decline" class="cookie-consent-btn-decline">Từ chối</button>

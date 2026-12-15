@@ -72,8 +72,11 @@
   }
 
   function fmtScore(ctx, val) {
-    if (ctx && typeof ctx.formatScore === 'function') return ctx.formatScore(val);
-    return Number(val || 0).toFixed(1).replace('.', ',');
+    if (ctx && typeof ctx.formatScore === 'function') {
+      return String(ctx.formatScore(val)).replace('.', ',');
+    }
+    const num = Number(val);
+    return (Number.isFinite(num) ? num : 0).toFixed(1).replace('.', ',');
   }
 
   function round2(n) {
@@ -167,20 +170,75 @@
     return val;
   }
 
+  function parseExamTimestampMs(raw, edge = 'start') {
+    const val = String(raw || '').trim();
+    if (!val) return null;
+    if (/(Z|[+-]\d{2}:?\d{2})$/i.test(val)) {
+      const parsedTz = Date.parse(val);
+      return Number.isFinite(parsedTz) ? parsedTz : null;
+    }
+    const isoNaive = val.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (isoNaive) {
+      const y = Number(isoNaive[1]);
+      const mo = Number(isoNaive[2]) - 1;
+      const d = Number(isoNaive[3]);
+      const hh = Number(isoNaive[4]);
+      const mi = Number(isoNaive[5]);
+      const ss = isoNaive[6] !== undefined ? Number(isoNaive[6]) : edge === 'end' ? 59 : 0;
+      const utcMs = Date.UTC(y, mo, d, hh, mi, ss, edge === 'end' ? 999 : 0) - 7 * 3600 * 1000;
+      return Number.isFinite(utcMs) ? utcMs : null;
+    }
+    const isoDate = val.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoDate) {
+      const y = Number(isoDate[1]);
+      const mo = Number(isoDate[2]) - 1;
+      const d = Number(isoDate[3]);
+      const hh = edge === 'end' ? 23 : 0;
+      const mi = edge === 'end' ? 59 : 0;
+      const ss = edge === 'end' ? 59 : 0;
+      const utcMs = Date.UTC(y, mo, d, hh, mi, ss, edge === 'end' ? 999 : 0) - 7 * 3600 * 1000;
+      return Number.isFinite(utcMs) ? utcMs : null;
+    }
+    const vn = val.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[^\d]+(\d{1,2}):(\d{2}))?/);
+    if (vn) {
+      const d = Number(vn[1]);
+      const mo = Number(vn[2]) - 1;
+      const y = Number(vn[3]);
+      const hh = vn[4] !== undefined ? Number(vn[4]) : edge === 'end' ? 23 : 0;
+      const mi = vn[5] !== undefined ? Number(vn[5]) : edge === 'end' ? 59 : 0;
+      const ss = edge === 'end' ? 59 : 0;
+      const utcMs = Date.UTC(y, mo, d, hh, mi, ss, edge === 'end' ? 999 : 0) - 7 * 3600 * 1000;
+      return Number.isFinite(utcMs) ? utcMs : null;
+    }
+    return parseLocalDateTimeMs(val);
+  }
+
   function getExamStatus(ex) {
     const s = String(ex?.status || '').toLowerCase();
     if (s === 'draft' || s === 'closed' || s === 'published') return s;
     return 'published';
   }
 
+  function getExamListStatus(exam, nowMs = Date.now()) {
+    const raw = getExamStatus(exam);
+    if (raw === 'draft') return 'draft';
+    if (raw === 'closed' || exam?.isClosed === true) return 'closed';
+    const closeMs = parseExamTimestampMs(exam?.closeAt || exam?.endAt || exam?.deadline, 'end');
+    if (closeMs !== null && nowMs > closeMs) return 'expired';
+    const openMs = parseExamTimestampMs(exam?.openAt || exam?.startAt, 'start');
+    if (openMs !== null && nowMs < openMs) return 'upcoming';
+    return 'published';
+  }
+
+  function getExamFilterBucket(exam, nowMs = Date.now()) {
+    const listStatus = getExamListStatus(exam, nowMs);
+    if (listStatus === 'draft') return 'draft';
+    if (listStatus === 'closed' || listStatus === 'expired') return 'closed';
+    return 'published';
+  }
+
   function isExamOpenNow(ex) {
-    if (getExamStatus(ex) !== 'published') return false;
-    const now = Date.now();
-    const openMs = parseLocalDateTimeMs(ex?.openAt);
-    if (openMs !== null && now < openMs) return false;
-    const closeMs = parseLocalDateTimeMs(ex?.closeAt);
-    if (closeMs !== null && now > closeMs) return false;
-    return true;
+    return getExamListStatus(ex) === 'published';
   }
 
   function getTodayVnDateStr() {
@@ -1107,8 +1165,9 @@
   // RENDERERS
   // =========================================================================
 
-  function renderExamRowHtml(ctx, st, ex, managedClasses, allSubs, allStudents) {
+  function renderExamRowHtml(ctx, st, ex, managedClasses, allSubs, allStudents, nowMs = Date.now()) {
     const status = getExamStatus(ex);
+    const listStatus = getExamListStatus(ex, nowMs);
     const hasAudio = Boolean(ex.audioUrl || ex.ttsAudioScript);
     const qCount = Array.isArray(ex.questions) ? ex.questions.length : 0;
     const duration = Number(ex.durationMinutes || 0);
@@ -1124,15 +1183,19 @@
       exSubs.length > 0 ? exSubs.reduce((acc, s) => acc + (Number(s.score) || 0), 0) / exSubs.length : 0;
 
     const statusPillHtml =
-      status === 'published'
-        ? `<span class="eadmin-status-pill is-published">Đã xuất bản</span>`
-        : status === 'draft'
+      listStatus === 'upcoming'
+        ? `<span class="eadmin-status-pill is-upcoming">Sắp mở</span>`
+        : listStatus === 'expired'
+        ? `<span class="eadmin-status-pill is-closed is-expired">Hết hạn</span>`
+        : listStatus === 'draft'
         ? `<span class="eadmin-status-pill is-draft">Bản nháp</span>`
-        : `<span class="eadmin-status-pill is-closed">Đã đóng</span>`;
+        : listStatus === 'closed'
+        ? `<span class="eadmin-status-pill is-closed">Đã đóng</span>`
+        : `<span class="eadmin-status-pill is-published">Đã xuất bản</span>`;
 
     const audioPillHtml = hasAudio ? `<span class="eadmin-status-pill is-audio">Audio</span>` : '';
 
-    const isUnassignedDraft = status === 'draft' && exSubs.length === 0;
+    const isUnassignedDraft = listStatus === 'draft' && exSubs.length === 0;
     const statsHtml = isUnassignedDraft
       ? `<div class="eadmin-row-stats">
            <div class="eadmin-row-stat-main">Chưa giao</div>
@@ -1215,9 +1278,10 @@
     const q = String(st.search || '').trim().toLowerCase();
     const statusFilter = st.statusFilter || 'all';
     const classFilter = st.classFilter || 'ALL';
+    const nowMs = Date.now();
 
     const filtered = exams.filter((ex) => {
-      if (statusFilter !== 'all' && getExamStatus(ex) !== statusFilter) return false;
+      if (statusFilter !== 'all' && getExamFilterBucket(ex, nowMs) !== statusFilter) return false;
       if (classFilter !== 'ALL') {
         const clsList = getExamAccessClasses(ex, managedClasses);
         if (ex.accessMode === 'students') return false;
@@ -1246,7 +1310,7 @@
       `;
     }
 
-    return filtered.map((ex) => renderExamRowHtml(ctx, st, ex, managedClasses, allSubs, allStudents)).join('');
+    return filtered.map((ex) => renderExamRowHtml(ctx, st, ex, managedClasses, allSubs, allStudents, nowMs)).join('');
   }
 
   function renderExamHub(ctx, st) {
@@ -1255,16 +1319,17 @@
     const subs = Array.isArray(data.submissions) ? data.submissions : [];
     const managedClasses = getManagedClasses(data);
 
+    const nowMs = Date.now();
     const totalExams = exams.length;
-    const openExams = exams.filter(isExamOpenNow).length;
+    const openExams = exams.filter((e) => getExamListStatus(e, nowMs) === 'published').length;
     const todayIso = getTodayVnDateStr();
     const todaySubs = subs.filter((s) => isSubmissionToday(s, todayIso)).length;
     const avgAll = subs.length > 0 ? subs.reduce((acc, s) => acc + (Number(s.score) || 0), 0) / subs.length : 0;
 
     const countAll = exams.length;
-    const countPub = exams.filter((e) => getExamStatus(e) === 'published').length;
-    const countDraft = exams.filter((e) => getExamStatus(e) === 'draft').length;
-    const countClosed = exams.filter((e) => getExamStatus(e) === 'closed').length;
+    const countPub = exams.filter((e) => getExamFilterBucket(e, nowMs) === 'published').length;
+    const countDraft = exams.filter((e) => getExamFilterBucket(e, nowMs) === 'draft').length;
+    const countClosed = exams.filter((e) => getExamFilterBucket(e, nowMs) === 'closed').length;
 
     const statusTabs = [
       { key: 'all', label: 'Tất cả', count: countAll },

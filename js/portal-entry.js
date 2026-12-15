@@ -6,7 +6,7 @@
   const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
   const COOKIE_CONSENT_KEY = 'ms_mai_cookie_consent';
   const GOOGLE_CLIENT_ID = '1077738374736-g5n01kbo8b7jdkgfbu1mp4fjv41sks9f.apps.googleusercontent.com';
-  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261214c');
+  const ASSET_VERSION = String(global.__MS_MAI_ASSET_V || '20261215a');
   const TTS_RATE_CHOICES = [0.6, 0.8, 1.0, 1.3, 1.6];
 
   const DEFAULT_USER_SETTINGS = {
@@ -973,7 +973,7 @@
       const chars = Array.isArray(sf.codeChars) && sf.codeChars.length === 10 ? sf.codeChars : Array(10).fill('');
       const hasCodeErr = Boolean(sf.error && sf.errorField === 'code');
       const hasNameErr = Boolean(sf.error && sf.errorField === 'name');
-      const box = (idx) => `<input id="glogin-code-${idx}" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" data-glogin-cell="${idx}" class="glogin-code-cell${hasCodeErr ? ' is-error' : ''}" value="${escapeHtml(chars[idx] || '')}" aria-label="Ký tự mã lớp thứ ${idx + 1}" ${sf.loading ? 'disabled' : ''} />`;
+      const box = (idx) => `<input id="glogin-code-${idx}" type="text" inputmode="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" data-glogin-cell="${idx}" class="glogin-code-cell${hasCodeErr ? ' is-error' : ''}" value="${escapeHtml(chars[idx] || '')}" aria-label="Ký tự mã lớp thứ ${idx + 1}"${hasCodeErr ? ' aria-describedby="glogin-code-error"' : ''} ${sf.loading ? 'disabled' : ''} />`;
       return `
         <img src="/assets/logo-mai-160.webp" alt="Ms. Mai Huynh English" class="glogin-logo is-compact" />
         <h1 class="glogin-title">Tham gia lớp học cô Mai</h1>
@@ -985,7 +985,8 @@
         <div class="glogin-join-steps">
           <div class="glogin-step-block">
             <label for="glogin-code-0" class="glogin-step-head"><span class="glogin-step-num" aria-hidden="true">1</span><span>Mã tham gia lớp cô Mai đã gửi</span></label>
-            <div class="glogin-code-grid">${[0, 1, 2, 3].map(box).join('')}<span class="glogin-code-dash">-</span>${[4, 5, 6, 7, 8, 9].map(box).join('')}</div>
+            <div class="glogin-code-grid" id="glogin-code-grid">${[0, 1, 2, 3].map(box).join('')}<span class="glogin-code-dash" aria-hidden="true">-</span>${[4, 5, 6, 7, 8, 9].map(box).join('')}</div>
+            ${hasCodeErr ? `<div id="glogin-code-error" class="glogin-error-inline">${escapeHtml(sf.error)}</div>` : ''}
           </div>
           <div class="glogin-step-block">
             <label for="glogin-student-name" class="glogin-step-head"><span class="glogin-step-num" aria-hidden="true">2</span><span>Họ và tên của em</span></label>
@@ -993,7 +994,7 @@
             <p class="glogin-field-hint">Điền đúng họ tên thật để cô Mai biết em là ai khi duyệt vào lớp.</p>
           </div>
         </div>
-        ${sf.error ? `<div id="login-error-box" class="glogin-error-msg">${escapeHtml(sf.error)}</div>` : ''}
+        ${sf.error && !hasCodeErr ? `<div id="login-error-box" class="glogin-error-msg">${escapeHtml(sf.error)}</div>` : ''}
         <button type="button" id="btn-glogin-submit-join" class="glogin-primary-btn cursor-pointer" ${sf.loading ? 'disabled' : ''}>${sf.loading ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu vào lớp'}</button>
       `;
     }
@@ -1024,6 +1025,7 @@
       <h1 class="glogin-title">Đăng nhập lớp học</h1>
       <p class="glogin-sub">Dùng tài khoản Google mà cô Mai đã đăng ký cho&nbsp;em.</p>
       <button type="button" id="btn-login-google" class="glogin-google-btn cursor-pointer" ${state.loginSubmitting ? 'disabled' : ''}>${ICONS.googleLogo}<span>${state.loginSubmitting ? 'Đang kết nối Google...' : 'Đăng nhập bằng Google'}</span></button>
+      <p class="glogin-newcomer-hint">Học sinh mới có mã lớp? Cứ đăng nhập Google, bước sau sẽ cho nhập mã.</p>
       ${state.loginError ? `<div id="login-error-box" class="glogin-error-msg">${escapeHtml(state.loginError)}</div>` : ''}
       <div class="glogin-trust-row"><span class="glogin-trust-pill">${ICONS.check}<span>Không cần nhớ mật khẩu</span></span><span class="glogin-trust-pill">${ICONS.shield}<span>An toàn hơn</span></span></div>
       <button type="button" id="btn-register-help" data-open-login-help="1" class="glogin-help-link cursor-pointer">Chưa vào được? Xem hướng dẫn</button>
@@ -1083,6 +1085,18 @@
 
     const codeCells = Array.from(document.querySelectorAll('.glogin-code-cell'));
     if (codeCells.length === 10 && state.socialFlow?.step === 'not_enrolled') {
+      const clearCodeErrorUi = () => {
+        if (state.socialFlow?.errorField === 'code') {
+          state.socialFlow.error = '';
+          state.socialFlow.errorField = '';
+        }
+        document.getElementById('glogin-code-error')?.remove();
+        document.getElementById('login-error-box')?.remove();
+        codeCells.forEach((c) => {
+          c.classList.remove('is-error');
+          c.removeAttribute('aria-describedby');
+        });
+      };
       const applyPaste = (raw, startIdx) => {
         const cleaned = String(raw || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         if (!cleaned) return;
@@ -1091,18 +1105,48 @@
           state.socialFlow.codeChars[fillFrom + k] = cleaned[k];
           codeCells[fillFrom + k].value = cleaned[k];
         }
+        clearCodeErrorUi();
         const nameEl = document.getElementById('glogin-student-name');
         if (fillFrom + cleaned.length >= 10 && nameEl && !nameEl.value.trim()) nameEl.focus();
       };
       codeCells.forEach((cell, idx) => {
+        cell.onfocus = () => {
+          try {
+            cell.select();
+          } catch {}
+        };
         cell.oninput = (e) => {
           const cleaned = String(e.target.value || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
           if (cleaned.length > 1) return applyPaste(cleaned, idx);
           const ch = cleaned.slice(0, 1);
           e.target.value = ch;
           state.socialFlow.codeChars[idx] = ch;
+          clearCodeErrorUi();
           if (ch && idx < 9) codeCells[idx + 1].focus();
           else if (ch && idx === 9) document.getElementById('glogin-student-name')?.focus();
+        };
+        cell.onkeydown = (e) => {
+          if (e.key === 'Backspace') {
+            if (cell.value) {
+              cell.value = '';
+              state.socialFlow.codeChars[idx] = '';
+              e.preventDefault();
+            } else if (idx > 0) {
+              codeCells[idx - 1].value = '';
+              state.socialFlow.codeChars[idx - 1] = '';
+              codeCells[idx - 1].focus();
+              e.preventDefault();
+            }
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            e.preventDefault();
+            codeCells[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < codeCells.length - 1) {
+            e.preventDefault();
+            codeCells[idx + 1].focus();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            submitJoinCodeRequest();
+          }
         };
         cell.onpaste = (e) => {
           e.preventDefault();
@@ -1114,7 +1158,18 @@
     if (nameEl && state.socialFlow) {
       nameEl.oninput = (e) => {
         state.socialFlow.studentFullName = String(e.target.value || '');
+        if (state.socialFlow.errorField === 'name') {
+          state.socialFlow.error = '';
+          state.socialFlow.errorField = '';
+          document.getElementById('login-error-box')?.remove();
+        }
         nameEl.classList.remove('is-error');
+      };
+      nameEl.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitJoinCodeRequest();
+        }
       };
     }
   }
@@ -1137,7 +1192,7 @@
       banner.setAttribute('aria-label', 'Thông báo Cookie');
       banner.innerHTML = `
         <p class="cookie-consent-text">
-          Website sử dụng bộ nhớ trình duyệt để lưu tùy chọn giao diện (Sáng/Tối, gam màu, cỡ chữ) và phiên học. Nếu chọn <b>Từ chối</b>, tùy chọn giao diện chỉ giữ tạm thời trong phiên này và không lưu vào <code>localStorage</code>. Xem
+          Trang web ghi nhớ giao diện em chọn và phiên học trên máy này. Chọn Từ chối thì chỉ giữ đến khi đóng trang. Xem
           <button type="button" data-legal-doc="privacy" class="legal-footer-link">Chính sách bảo mật</button>
           và
           <button type="button" data-legal-doc="terms" class="legal-footer-link">Điều khoản sử dụng</button>.
