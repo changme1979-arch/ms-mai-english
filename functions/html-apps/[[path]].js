@@ -471,6 +471,13 @@ function decodeBase64Chunks(parts) {
   return output;
 }
 
+async function gunzipBytes(bytes) {
+  const ds = new DecompressionStream('gzip');
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  const buf = await new Response(stream).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
 function decodeHtmlBytes(bytes) {
   if (bytes.byteLength >= 2) {
     if (bytes[0] === 0xff && bytes[1] === 0xfe) {
@@ -716,7 +723,16 @@ export async function onRequestGet(context) {
 
     const { row, matchedRelPath, matchedDbName } = found;
     let base64Parts = null;
-    if (row.data_base64.startsWith('__CHUNKED__:')) {
+    let isGzipped = false;
+    if (row.data_base64.startsWith('__CHUNKED_GZIP__:')) {
+      const countRaw = row.data_base64.slice('__CHUNKED_GZIP__:'.length).trim();
+      const count = /^\d+$/.test(countRaw) ? parseInt(countRaw, 10) : 0;
+      base64Parts = await fetchChunkedBase64Parts(env, matchedDbName, count);
+      isGzipped = true;
+    } else if (row.data_base64.startsWith('__GZIP__:')) {
+      base64Parts = [row.data_base64.slice('__GZIP__:'.length)];
+      isGzipped = true;
+    } else if (row.data_base64.startsWith('__CHUNKED__:')) {
       const countRaw = row.data_base64.slice('__CHUNKED__:'.length).trim();
       const count = /^\d+$/.test(countRaw) ? parseInt(countRaw, 10) : 0;
       base64Parts = await fetchChunkedBase64Parts(env, matchedDbName, count);
@@ -729,6 +745,9 @@ export async function onRequestGet(context) {
     }
 
     let bodyBytes = decodeBase64Chunks(base64Parts);
+    if (isGzipped) {
+      bodyBytes = await gunzipBytes(bodyBytes);
+    }
     const resolvedType = guessContentType(matchedRelPath);
     const isHtml = /\.html?$/i.test(matchedRelPath);
 

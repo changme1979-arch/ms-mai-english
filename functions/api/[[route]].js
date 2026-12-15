@@ -3435,21 +3435,44 @@ async function flushByteBudgetedBatch(env, items) {
   }
 }
 
-async function writeUploadToD1(env, storedName, resolvedType, cleanB64, byteLength, now) {
-  await deleteUploadFromD1(env, storedName);
-  if (cleanB64.length <= CHUNK_SIZE) {
-    await env.DB.prepare(
-      'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
-    )
-      .bind(storedName, resolvedType, cleanB64, byteLength, now)
-      .run();
+async function maybeCompressBase64ForD1(resolvedType, cleanB64, byteLength) {
+  if (
+    byteLength < 4096 ||
+    typeof CompressionStream !== 'function' ||
+    !/^(text\/|application\/(javascript|json|xml)|image\/svg\+xml)/i.test(String(resolvedType || ''))
+  ) {
+    return { b64: cleanB64, isGzip: false };
+  }
+  try {
+    const rawBytes = base64ToBytes(cleanB64);
+    const cs = new CompressionStream('gzip');
+    const stream = new Blob([rawBytes]).stream().pipeThrough(cs);
+    const gzBuf = await new Response(stream).arrayBuffer();
+    const gzB64 = arrayBufferToBase64(gzBuf);
+    if (gzB64 && gzB64.length < cleanB64.length * 0.9) {
+      return { b64: gzB64, isGzip: true };
+    }
+  } catch {
+    // Fall back to uncompressed storage if CompressionStream fails
+  }
+  return { b64: cleanB64, isGzip: false };
+}
+
+function appendUploadInsertOps(env, ops, storedName, resolvedType, storageB64, isGzip, byteLength, now) {
+  const singlePayload = isGzip ? `__GZIP__:${storageB64}` : storageB64;
+  if (singlePayload.length <= CHUNK_SIZE) {
+    ops.push({
+      stmt: env.DB.prepare(
+        'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).bind(storedName, resolvedType, singlePayload, byteLength, now),
+      estChars: singlePayload.length,
+    });
     return;
   }
 
-  const totalChunks = Math.ceil(cleanB64.length / CHUNK_SIZE);
-  const ops = [];
+  const totalChunks = Math.ceil(storageB64.length / CHUNK_SIZE);
   for (let i = 0; i < totalChunks; i += 1) {
-    const chunkB64 = cleanB64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    const chunkB64 = storageB64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
     const chunkPad = chunkB64.endsWith('==') ? 2 : chunkB64.endsWith('=') ? 1 : 0;
     const chunkBytes = Math.max(0, Math.floor((chunkB64.length * 3) / 4) - chunkPad);
     ops.push({
@@ -3459,13 +3482,25 @@ async function writeUploadToD1(env, storedName, resolvedType, cleanB64, byteLeng
       estChars: chunkB64.length,
     });
   }
-  // Insert header row LAST so readers never observe __CHUNKED__:N before all chunks exist
+  // Insert header row LAST so readers never observe chunked marker before all chunks exist
+  const marker = isGzip ? `__CHUNKED_GZIP__:${totalChunks}` : `__CHUNKED__:${totalChunks}`;
   ops.push({
     stmt: env.DB.prepare(
       'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).bind(storedName, resolvedType, `__CHUNKED__:${totalChunks}`, byteLength, now),
+    ).bind(storedName, resolvedType, marker, byteLength, now),
     estChars: 64,
   });
+}
+
+async function writeUploadToD1(env, storedName, resolvedType, cleanB64, byteLength, now) {
+  await deleteUploadFromD1(env, storedName);
+  const { b64: storageB64, isGzip } = await maybeCompressBase64ForD1(resolvedType, cleanB64, byteLength);
+  const ops = [];
+  appendUploadInsertOps(env, ops, storedName, resolvedType, storageB64, isGzip, byteLength, now);
+  if (ops.length === 1) {
+    await ops[0].stmt.run();
+    return;
+  }
   await flushByteBudgetedBatch(env, ops);
 }
 
@@ -3966,23 +4001,32 @@ export async function onRequest(context) {
 
       // 1. Admin / Teacher Match
       if (isTeacherEmail(db, socialEmail)) {
-        const cas = await mutateDbWithCas(
-          env,
-          (mutDb) => {
-            if (!isPlainObject(mutDb.teacherAccount)) {
-              mutDb.teacherAccount = createDefaultDb().teacherAccount;
-            }
-            mutDb.teacherAccount.email = socialEmail;
-            if (!String(mutDb.teacherAccount.avatarUrl || '').trim() && avatarUrl) {
-              mutDb.teacherAccount.avatarUrl = avatarUrl;
-            }
-            return { teacher: structuredClone(mutDb.teacherAccount) };
-          },
-          res
-        );
-        if (cas.aborted) return cas.response;
-
-        const teacher = cas.result.teacher;
+        const existingTeacher = isPlainObject(db.teacherAccount) ? db.teacherAccount : null;
+        const needsTeacherUpdate =
+          !existingTeacher ||
+          String(existingTeacher.email || '').trim().toLowerCase() !== socialEmail ||
+          (!String(existingTeacher.avatarUrl || '').trim() && Boolean(avatarUrl));
+        let teacher = existingTeacher
+          ? structuredClone(existingTeacher)
+          : createDefaultDb().teacherAccount;
+        if (needsTeacherUpdate) {
+          const cas = await mutateDbWithCas(
+            env,
+            (mutDb) => {
+              if (!isPlainObject(mutDb.teacherAccount)) {
+                mutDb.teacherAccount = createDefaultDb().teacherAccount;
+              }
+              mutDb.teacherAccount.email = socialEmail;
+              if (!String(mutDb.teacherAccount.avatarUrl || '').trim() && avatarUrl) {
+                mutDb.teacherAccount.avatarUrl = avatarUrl;
+              }
+              return { teacher: structuredClone(mutDb.teacherAccount) };
+            },
+            res
+          );
+          if (cas.aborted) return cas.response;
+          teacher = cas.result.teacher;
+        }
         await pruneExpiredSessions(env);
         const token = generateToken();
         const userSession = {
@@ -4093,7 +4137,15 @@ export async function onRequest(context) {
         displayName,
         avatarUrl,
       });
-    } catch {
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      console.error('[social/auth]', msg);
+      if (/SQLITE_FULL|database or disk is full|maximum database size|exceeded/i.test(msg)) {
+        return res.json(507, {
+          ok: false,
+          error: 'Bộ nhớ cơ sở dữ liệu đã đầy. Vui lòng liên hệ quản trị để giải phóng dung lượng.',
+        });
+      }
       return res.json(500, { ok: false, error: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.' });
     }
   }
@@ -6470,34 +6522,8 @@ export async function onRequest(context) {
           });
         }
 
-        if (cleanB64.length <= CHUNK_SIZE) {
-          ops.push({
-            stmt: env.DB.prepare(
-              'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
-            ).bind(storedName, resolvedType, cleanB64, byteLength, now),
-            estChars: cleanB64.length,
-          });
-        } else {
-          const totalChunks = Math.ceil(cleanB64.length / CHUNK_SIZE);
-          for (let i = 0; i < totalChunks; i += 1) {
-            const chunkB64 = cleanB64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-            const chunkPad = chunkB64.endsWith('==') ? 2 : chunkB64.endsWith('=') ? 1 : 0;
-            const chunkBytes = Math.max(0, Math.floor((chunkB64.length * 3) / 4) - chunkPad);
-            ops.push({
-              stmt: env.DB.prepare(
-                'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
-              ).bind(`${storedName}#chunk_${i}`, resolvedType, chunkB64, chunkBytes, now),
-              estChars: chunkB64.length,
-            });
-          }
-          // Header row written LAST after all chunks
-          ops.push({
-            stmt: env.DB.prepare(
-              'INSERT INTO uploads (name, content_type, data_base64, size, created_at) VALUES (?, ?, ?, ?, ?)'
-            ).bind(storedName, resolvedType, `__CHUNKED__:${totalChunks}`, byteLength, now),
-            estChars: 64,
-          });
-        }
+        const { b64: storageB64, isGzip } = await maybeCompressBase64ForD1(resolvedType, cleanB64, byteLength);
+        appendUploadInsertOps(env, ops, storedName, resolvedType, storageB64, isGzip, byteLength, now);
       }
 
       await flushByteBudgetedBatch(env, ops);
