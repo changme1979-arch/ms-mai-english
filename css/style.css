@@ -4100,15 +4100,16 @@ dialog#panel .close-form button:hover {
   }
 
   main:has([data-hub-mode="full"]) > #kho-html .hd-section-title {
-    font-size: clamp(1.75rem, 8.2vw, 2.25rem);
+    font-size: clamp(1.9rem, 8.6vw, 2.25rem);
     line-height: 1.08;
     margin-bottom: 0;
+    text-wrap: balance;
   }
 
   main:has([data-hub-mode="full"]) > #kho-html .hd-lead {
     margin-top: 8px;
-    font-size: 0.88rem;
-    line-height: 1.42;
+    font-size: 0.85rem;
+    line-height: 1.4;
   }
 
   [data-html-hub] .hd-hub-toolbar-top {
@@ -4123,12 +4124,12 @@ dialog#panel .close-form button:hover {
 
   [data-html-hub] .hd-hub-search input {
     height: 44px;
-    padding: 0 108px 0 40px;
-    font-size: 0.86rem;
+    padding: 0 102px 0 36px;
+    font-size: 0.84rem;
   }
 
   [data-html-hub] .hd-hub-search-icon {
-    left: 14px;
+    left: 12px;
   }
 
   [data-html-hub] .hd-hub-search-btn {
