@@ -2,15 +2,23 @@
   'use strict';
 
   const DEFAULT_CATEGORIES = [{ id: 'dong-ho-co', label: 'Đồng hồ cổ', count: 0 }];
-  const REACTION_EMOJI = [
-    ['like', '/assets/reactions/thich.svg', 'Thích'],
-    ['love', '/assets/reactions/yeu-thich.svg', 'Yêu thích'],
-    ['haha', '/assets/reactions/haha.svg', 'Haha'],
-    ['wow', '/assets/reactions/wow.svg', 'Wow'],
-    ['sad', '/assets/reactions/buon.svg', 'Buồn'],
-    ['angry', '/assets/reactions/phan-no.svg', 'Phẫn nộ'],
-    ['dislike', '/assets/reactions/khong-thich.svg', 'Không thích'],
-  ];
+
+  const COLSTU_ICONS = {
+    clock:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="32" height="32" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="4"/><circle cx="12" cy="9.5" r="3.2"/><path d="M12 8v1.6l1.1.8"/><path d="M12 12.7v4.3"/><circle cx="12" cy="17.8" r="1.2"/></svg>',
+    search:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    edit:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    trash:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+    upload:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"/></svg>',
+    close:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+    plus:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+  };
 
   let fetchSeq = 0;
 
@@ -25,6 +33,7 @@
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
       items: [],
       reactions: {},
+      drawerOpen: false,
       editingId: '',
       titleDraft: '',
       categoryDraft: 'dong-ho-co',
@@ -55,6 +64,7 @@
     if (!Array.isArray(st.items)) st.items = [];
     if (!Array.isArray(st.imagesDraft)) st.imagesDraft = [];
     if (!st.reactions || typeof st.reactions !== 'object') st.reactions = {};
+    st.drawerOpen = Boolean(st.drawerOpen);
     if (!st.categoryDraft && st.categories.length > 0) {
       st.categoryDraft = st.categories[0].id;
     }
@@ -171,18 +181,232 @@
     ctx.render();
   }
 
-  function renderReactionChips(reactionsObj) {
-    if (!reactionsObj || typeof reactionsObj !== 'object' || !reactionsObj.total) {
-      return '<span class="coladmin-react-muted">Chưa có cảm xúc</span>';
+  function renderGalleryCardsHtml(ctx, st) {
+    const totalItems = st.items.length;
+    const filterQuery = normSearch(st.searchQuery);
+    const filteredItems = st.items.filter((it) => {
+      if (st.filterCategory !== 'all' && it.category !== st.filterCategory) return false;
+      if (!filterQuery) return true;
+      const hay = normSearch([it.title, it.categoryLabel, it.origin, it.era, it.material, it.summary, it.story].join(' '));
+      return hay.includes(filterQuery);
+    });
+
+    if (totalItems === 0) {
+      return `
+        <div class="colstu-empty">
+          <div class="colstu-empty-ic">${COLSTU_ICONS.clock}</div>
+          <strong>Chưa có hiện vật nào</strong>
+          <span>Bấm <b>+ Đăng hiện vật</b> ở góc trên phải để thêm món đồ sưu tập đầu tiên nhé!</span>
+        </div>
+      `;
     }
-    const parts = [];
-    for (const [key, icon, label] of REACTION_EMOJI) {
-      const count = Number(reactionsObj[key] || 0);
-      if (count > 0) {
-        parts.push(`<span class="coladmin-react-chip" title="${label}"><img class="hd-react-icon" src="${icon}" alt="${label}" width="15" height="15" /> ${count}</span>`);
+    if (filteredItems.length === 0) {
+      return `
+        <div class="colstu-empty">
+          <strong>Không tìm thấy hiện vật phù hợp</strong>
+          <span>Thử đổi từ khóa tìm kiếm hoặc chọn lại chủ đề.</span>
+        </div>
+      `;
+    }
+
+    return filteredItems
+      .map((it) => {
+        const cover = it.cover || (Array.isArray(it.images) && it.images[0]) || '';
+        const imgCount = Array.isArray(it.images) && it.images.length > 0 ? it.images.length : cover ? 1 : 0;
+        const metaLine = [it.origin, it.era].filter(Boolean).join(' · ') || it.categoryLabel || 'Bộ sưu tập';
+        return `
+          <article class="colstu-card">
+            <div class="colstu-card-media">
+              ${
+                cover
+                  ? `<img src="${esc(ctx, cover)}" alt="${esc(ctx, it.title)}" class="colstu-card-img" loading="lazy" />`
+                  : `<div class="colstu-card-ph">${COLSTU_ICONS.clock}</div>`
+              }
+              ${it.featured ? '<span class="colstu-badge-featured">★ Nổi bật</span>' : ''}
+              ${imgCount > 0 ? `<span class="colstu-badge-count">${imgCount} ảnh</span>` : ''}
+            </div>
+            <div class="colstu-card-body">
+              <h3 class="colstu-card-title" title="${esc(ctx, it.title)}">${esc(ctx, it.title)}</h3>
+              <p class="colstu-card-meta" title="${esc(ctx, metaLine)}">${esc(ctx, metaLine)}</p>
+              <div class="colstu-card-actions">
+                <button type="button" data-col-edit-item="${esc(ctx, it.id)}" class="colstu-btn-card-edit">Sửa</button>
+                <button type="button" data-col-delete-item="${esc(ctx, it.id)}" class="colstu-btn-card-del" aria-label="Xóa ${esc(ctx, it.title)}" title="Xóa">${COLSTU_ICONS.trash}</button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  function renderPhotoSlotsHtml(ctx, st) {
+    const slots = [];
+    for (let i = 0; i < 6; i += 1) {
+      const url = st.imagesDraft[i];
+      if (url) {
+        slots.push(`
+          <div class="colstu-slot is-filled${i === 0 ? ' is-cover' : ''}">
+            <img src="${esc(ctx, url)}" alt="" class="colstu-slot-img" />
+            ${i === 0 ? '<span class="colstu-slot-tag">Ảnh bìa</span>' : ''}
+            <div class="colstu-slot-actions">
+              ${i > 0 ? `<button type="button" data-col-set-cover="${i}" class="colstu-slot-btn" title="Đặt làm ảnh bìa">Bìa</button>` : ''}
+              <button type="button" data-col-remove-img="${i}" class="colstu-slot-btn is-del" title="Xóa ảnh">✕</button>
+            </div>
+          </div>
+        `);
+      } else if (i === st.imagesDraft.length) {
+        slots.push(`
+          <button type="button" class="colstu-slot is-empty is-next" data-col-pick-slot="1" ${st.uploadingPhotos ? 'disabled' : ''} aria-label="Tải ảnh lên">
+            <span class="colstu-slot-up">${COLSTU_ICONS.upload}</span>
+            <span class="colstu-slot-lbl">${i === 0 ? 'Ảnh bìa' : 'Thêm ảnh'}</span>
+          </button>
+        `);
+      } else {
+        slots.push(`
+          <button type="button" class="colstu-slot is-empty" data-col-pick-slot="1" ${st.uploadingPhotos ? 'disabled' : ''} aria-label="Tải thêm ảnh">
+            <span class="colstu-slot-plus">+</span>
+          </button>
+        `);
       }
     }
-    return parts.join('');
+    return slots.join('');
+  }
+
+  function renderDrawerHtml(ctx, st) {
+    if (!st.drawerOpen) return '';
+    const isEditing = Boolean(st.editingId);
+    const activeCatObj = st.categories.find((c) => c.id === st.categoryDraft) || st.categories[0];
+    const prevCover = st.imagesDraft[0] || '';
+    const prevTitle = String(st.titleDraft || '').trim() || 'Tên món đồ';
+    const prevMeta = [String(st.originDraft || '').trim() || 'Xuất xứ', String(st.eraDraft || '').trim() || 'Niên đại'].join(' · ');
+    const prevSummary = String(st.summaryDraft || '').trim() || 'Lời giới thiệu ngắn sẽ hiện ở đây.';
+
+    return `
+      <div id="colstu-drawer-backdrop" class="colstu-backdrop">
+        <div id="colstu-drawer" class="colstu-drawer" role="dialog" aria-modal="true" aria-labelledby="colstu-drawer-title">
+          <header class="colstu-drawer-head">
+            <div>
+              <h2 id="colstu-drawer-title" class="colstu-drawer-title">${isEditing ? 'Chỉnh sửa hiện vật' : 'Đăng hiện vật mới'}</h2>
+              <p class="colstu-drawer-sub">Ảnh đầu tiên làm ảnh bìa trưng bày</p>
+            </div>
+            <button type="button" id="btn-col-close-drawer" class="colstu-close-btn" aria-label="Đóng">${COLSTU_ICONS.close}</button>
+          </header>
+
+          <div class="colstu-drawer-body">
+            <section class="colstu-sec">
+              <div class="colstu-sec-head">
+                <h3 class="colstu-sec-title">1 · Hình ảnh <span class="colstu-req">*</span></h3>
+                <span class="colstu-sec-meta">${st.imagesDraft.length}/6 · PNG, JPG, WEBP</span>
+              </div>
+              <input id="col-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="sr-only" />
+              <div id="col-photo-dropzone" class="colstu-photo-slots">
+                ${renderPhotoSlotsHtml(ctx, st)}
+              </div>
+              <p class="colstu-sec-hint">${
+                st.uploadingPhotos
+                  ? esc(ctx, st.uploadProgressText || 'Đang tải ảnh lên máy chủ...')
+                  : 'Kéo thả nhiều ảnh cùng lúc · hệ thống tự nén gọn cho nhanh'
+              }</p>
+            </section>
+
+            <section class="colstu-sec">
+              <h3 class="colstu-sec-title">2 · Thông tin hiện vật</h3>
+              <label class="colstu-field">
+                <span class="colstu-label">Tên món đồ</span>
+                <input id="col-title-input" type="text" value="${esc(ctx, st.titleDraft)}" maxlength="160" placeholder="VD: Đồng hồ quả lắc ODO 36/8" class="colstu-input" />
+              </label>
+
+              <div class="colstu-row-2">
+                <label class="colstu-field">
+                  <span class="colstu-label">Chủ đề</span>
+                  <select id="col-cat-select" class="colstu-select">
+                    ${st.categories
+                      .map(
+                        (c) =>
+                          `<option value="${esc(ctx, c.id)}" ${st.categoryDraft === c.id ? 'selected' : ''}>${esc(
+                            ctx,
+                            c.label
+                          )}</option>`
+                      )
+                      .join('')}
+                  </select>
+                </label>
+
+                <label class="colstu-field">
+                  <span class="colstu-label">Niên đại</span>
+                  <input id="col-era-input" type="text" value="${esc(ctx, st.eraDraft)}" maxlength="80" placeholder="VD: Thập niên 1930" class="colstu-input" />
+                </label>
+              </div>
+
+              <div class="colstu-row-2">
+                <label class="colstu-field">
+                  <span class="colstu-label">Xuất xứ</span>
+                  <input id="col-origin-input" type="text" value="${esc(ctx, st.originDraft)}" maxlength="120" placeholder="VD: Pháp (vùng Morez)" class="colstu-input" />
+                </label>
+
+                <label class="colstu-field">
+                  <span class="colstu-label">Chất liệu / bộ máy</span>
+                  <input id="col-material-input" type="text" value="${esc(ctx, st.materialDraft)}" maxlength="160" placeholder="VD: Gỗ sồi, máy 8 gông" class="colstu-input" />
+                </label>
+              </div>
+            </section>
+
+            <section class="colstu-sec">
+              <h3 class="colstu-sec-title">3 · Lời giới thiệu</h3>
+              <label class="colstu-field">
+                <span class="colstu-label-row">
+                  <span class="colstu-label">Giới thiệu ngắn trên thẻ</span>
+                  <span id="col-summary-count" class="colstu-sec-meta">${String(st.summaryDraft || '').length}/160</span>
+                </span>
+                <input id="col-summary-input" type="text" value="${esc(ctx, st.summaryDraft)}" maxlength="160" placeholder="1–2 câu tóm tắt điểm đặc biệt" class="colstu-input" />
+              </label>
+
+              <label class="colstu-field">
+                <span class="colstu-label">Câu chuyện &amp; nguồn gốc</span>
+                <textarea id="col-story-input" rows="4" maxlength="8000" placeholder="Nguồn gốc lịch sử, hãng chế tác, kỷ niệm khi sưu tầm..." class="colstu-textarea">${esc(
+                  ctx,
+                  st.storyDraft
+                )}</textarea>
+              </label>
+            </section>
+
+            <section class="colstu-sec">
+              <h3 class="colstu-sec-title">Xem trước thẻ trưng bày</h3>
+              <div class="colstu-preview-card">
+                <div class="colstu-preview-thumb">
+                  ${
+                    prevCover
+                      ? `<img src="${esc(ctx, prevCover)}" alt="" class="colstu-slot-img" />`
+                      : COLSTU_ICONS.clock
+                  }
+                </div>
+                <div class="colstu-preview-body">
+                  <span id="col-prev-cat" class="colstu-preview-cat">${esc(ctx, activeCatObj?.label || 'Bộ sưu tập')}</span>
+                  <strong id="col-prev-title" class="colstu-preview-title">${esc(ctx, prevTitle)}</strong>
+                  <span id="col-prev-meta" class="colstu-preview-meta">${esc(ctx, prevMeta)}</span>
+                  <p id="col-prev-summary" class="colstu-preview-summary">${esc(ctx, prevSummary)}</p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <footer class="colstu-drawer-foot">
+            <div class="colstu-foot-row">
+              <button type="button" id="col-featured-switch" role="switch" aria-checked="${st.featuredDraft ? 'true' : 'false'}" class="colstu-toggle-wrap">
+                <span class="colstu-switch${st.featuredDraft ? ' is-on' : ''}">
+                  <span class="colstu-switch-thumb" aria-hidden="true"></span>
+                </span>
+                <span class="colstu-toggle-lbl">Ghim nổi bật đầu bộ sưu tập</span>
+              </button>
+              <button type="button" id="btn-col-cancel-drawer" class="colstu-btn-ghost">Hủy</button>
+            </div>
+            <button type="button" id="btn-col-save-item" class="colstu-btn-crimson colstu-btn-save" ${st.saving || st.uploadingPhotos ? 'disabled' : ''}>
+              ${st.saving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Đăng lên Bộ sưu tập'}
+            </button>
+          </footer>
+        </div>
+      </div>
+    `;
   }
 
   function render(ctx) {
@@ -199,316 +423,95 @@
       if (rx && Number(rx.total) > 0) totalReactions += Number(rx.total);
     }
 
-    const filterQuery = normSearch(st.searchQuery);
-    const filteredItems = st.items.filter((it) => {
-      if (st.filterCategory !== 'all' && it.category !== st.filterCategory) return false;
-      if (!filterQuery) return true;
-      const hay = normSearch([it.title, it.categoryLabel, it.origin, it.era, it.material, it.summary, it.story].join(' '));
-      return hay.includes(filterQuery);
-    });
+    const activeCatFilterObj =
+      st.filterCategory !== 'all' ? st.categories.find((c) => c.id === st.filterCategory) : null;
 
-    const isEditing = Boolean(st.editingId);
-
-    return `
-      <div class="coladmin-wrap space-y-5">
-        <div class="surface-panel p-5 sm:p-6">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 class="text-lg sm:text-xl font-extrabold text-ink-navy">Bộ sưu tập ưa thích</h2>
-              <p class="text-xs sm:text-sm text-ink-muted mt-1">Đăng ảnh đồng hồ cổ &amp; kỷ vật kèm xuất xứ, niên đại và câu chuyện nguồn gốc lên trang công khai.</p>
+    const catRowsHtml = st.categories
+      .map((c) => {
+        const isRenaming = st.renamingCategoryId === c.id;
+        const isActiveFilter = st.filterCategory === c.id;
+        if (isRenaming) {
+          return `
+            <div class="colstu-cat-row is-editing">
+              <input id="col-rename-cat-input" type="text" value="${esc(ctx, st.renamingCategoryLabel)}" maxlength="60" class="colstu-input colstu-cat-edit-inp" />
+              <div class="colstu-cat-acts">
+                <button type="button" id="btn-col-save-rename-cat" class="colstu-mini-btn is-save">Lưu</button>
+                <button type="button" id="btn-col-cancel-rename-cat" class="colstu-mini-btn">Hủy</button>
+              </div>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <a href="/bo-suu-tap" target="_blank" rel="noopener" class="mat-secondary-pill-btn">Xem trang Bộ sưu tập ↗</a>
-              <button type="button" id="btn-col-refresh" class="mat-secondary-pill-btn cursor-pointer" ${st.loading ? 'disabled' : ''}>
-                ${st.loading ? 'Đang tải...' : 'Làm mới'}
-              </button>
-            </div>
-          </div>
-
-          <div class="coladmin-kpi-grid mt-4">
-            <div class="coladmin-kpi">
-              <span class="coladmin-kpi-label">Tổng hiện vật đã đăng</span>
-              <strong class="coladmin-kpi-value">${totalItems}</strong>
-            </div>
-            <div class="coladmin-kpi">
-              <span class="coladmin-kpi-label">Chủ đề sưu tập</span>
-              <strong class="coladmin-kpi-value">${totalCategories}</strong>
-            </div>
-            <div class="coladmin-kpi">
-              <span class="coladmin-kpi-label">Tổng lượt thả cảm xúc</span>
-              <strong class="coladmin-kpi-value">${totalReactions}</strong>
-            </div>
-          </div>
-        </div>
-
-        <div id="coladmin-editor-panel" class="surface-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="text-base sm:text-lg font-extrabold text-ink-navy">
-                ${isEditing ? 'Chỉnh sửa món đồ sưu tập' : 'Đăng món đồ sưu tập mới (VD: Đồng hồ cổ)'}
-              </h3>
-              <p class="text-xs text-ink-muted mt-0.5">Tải từ 1 đến 6 ảnh sắc nét, ảnh đầu tiên làm ảnh bìa trưng bày.</p>
-            </div>
-            ${
-              isEditing
-                ? `<button type="button" id="btn-col-cancel-edit" class="mat-secondary-pill-btn cursor-pointer">Hủy sửa &amp; Tạo mới</button>`
-                : ''
-            }
-          </div>
-
-          <div class="space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <label class="text-xs sm:text-sm font-bold text-ink-navy">
-                Hình ảnh hiện vật (${st.imagesDraft.length}/6 ảnh) *
-              </label>
-              <button type="button" id="btn-col-pick-photos" class="btn-cobalt px-4 py-2 min-h-[40px] rounded-full text-xs font-bold cursor-pointer" ${st.uploadingPhotos || st.imagesDraft.length >= 6 ? 'disabled' : ''}>
-                ${st.uploadingPhotos ? esc(ctx, st.uploadProgressText || 'Đang tải ảnh...') : '+ Chọn ảnh từ máy / điện thoại'}
-              </button>
-              <input id="col-photo-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
-            </div>
-
-            <div id="col-photo-dropzone" class="coladmin-dropzone">
+          `;
+        }
+        return `
+          <div class="colstu-cat-row${isActiveFilter ? ' is-active' : ''}">
+            <button type="button" data-col-filter-cat="${esc(ctx, c.id)}" class="colstu-cat-name-btn" title="Lọc theo ${esc(ctx, c.label)}">${esc(ctx, c.label)}</button>
+            <span class="colstu-cat-count">${Number(c.count || 0)}</span>
+            <div class="colstu-cat-acts">
+              <button type="button" data-col-rename-cat="${esc(ctx, c.id)}" class="colstu-icon-btn" aria-label="Đổi tên ${esc(ctx, c.label)}" title="Đổi tên">${COLSTU_ICONS.edit}</button>
               ${
-                st.imagesDraft.length === 0
-                  ? `
-                    <div class="coladmin-drop-empty">
-                      <span class="text-2xl" aria-hidden="true">🕰️</span>
-                      <div class="text-xs sm:text-sm font-bold text-ink-navy">Chưa có ảnh nào — bấm "+ Chọn ảnh" hoặc kéo thả ảnh vào đây</div>
-                      <div class="text-xs text-ink-muted">Hỗ trợ PNG, JPG, WEBP (tối đa 6 ảnh mỗi hiện vật; hệ thống tự nén gọn cho nhanh).</div>
-                    </div>
-                  `
-                  : `
-                    <div class="coladmin-photo-grid">
-                      ${st.imagesDraft
-                        .map(
-                          (imgUrl, idx) => `
-                            <div class="coladmin-photo-tile${idx === 0 ? ' is-cover' : ''}">
-                              <img src="${esc(ctx, imgUrl)}" alt="" class="coladmin-photo-img" />
-                              ${idx === 0 ? '<span class="coladmin-cover-tag">Ảnh bìa</span>' : ''}
-                              <div class="coladmin-photo-actions">
-                                ${
-                                  idx > 0
-                                    ? `<button type="button" data-col-set-cover="${idx}" class="coladmin-photo-btn" title="Đặt làm ảnh bìa">Bìa</button>`
-                                    : ''
-                                }
-                                ${
-                                  idx > 0
-                                    ? `<button type="button" data-col-move-img="${idx}:-1" class="coladmin-photo-btn" title="Đưa sang trái">←</button>`
-                                    : ''
-                                }
-                                ${
-                                  idx < st.imagesDraft.length - 1
-                                    ? `<button type="button" data-col-move-img="${idx}:1" class="coladmin-photo-btn" title="Đưa sang phải">→</button>`
-                                    : ''
-                                }
-                                <button type="button" data-col-remove-img="${idx}" class="coladmin-photo-btn is-danger" title="Xóa ảnh này">✕</button>
-                              </div>
-                            </div>
-                          `
-                        )
-                        .join('')}
-                    </div>
-                  `
+                st.categories.length > 1
+                  ? `<button type="button" data-col-delete-cat="${esc(ctx, c.id)}" class="colstu-icon-btn is-danger" aria-label="Xóa ${esc(ctx, c.label)}" title="Xóa">${COLSTU_ICONS.trash}</button>`
+                  : ''
               }
             </div>
           </div>
+        `;
+      })
+      .join('');
 
-          <div class="coladmin-form-grid">
-            <label class="space-y-1">
-              <span class="text-xs font-bold text-ink-navy block">Tên món đồ sưu tập *</span>
-              <input id="col-title-input" type="text" value="${esc(ctx, st.titleDraft)}" maxlength="160" placeholder="VD: Đồng hồ quả lắc ODO 36/8 Pháp" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-            </label>
-
-            <label class="space-y-1">
-              <span class="text-xs font-bold text-ink-navy block">Chủ đề bộ sưu tập</span>
-              <select id="col-cat-select" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm">
-                ${st.categories
-                  .map(
-                    (c) =>
-                      `<option value="${esc(ctx, c.id)}" ${st.categoryDraft === c.id ? 'selected' : ''}>${esc(
-                        ctx,
-                        c.label
-                      )}</option>`
-                  )
-                  .join('')}
-              </select>
-            </label>
-
-            <label class="space-y-1">
-              <span class="text-xs font-bold text-ink-navy block">Xuất xứ / Quốc gia</span>
-              <input id="col-origin-input" type="text" value="${esc(ctx, st.originDraft)}" maxlength="120" placeholder="VD: Pháp (vùng Morez) / Đức / Thụy Sĩ" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-            </label>
-
-            <label class="space-y-1">
-              <span class="text-xs font-bold text-ink-navy block">Niên đại / Năm sản xuất</span>
-              <input id="col-era-input" type="text" value="${esc(ctx, st.eraDraft)}" maxlength="80" placeholder="VD: Thập niên 1930 · Khoảng năm 1955" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-            </label>
+    return `
+      <div class="colstu-shell">
+        <header class="colstu-header">
+          <div class="colstu-header-left">
+            <h1 class="colstu-title">Bộ sưu tập ưa thích</h1>
+            <p class="colstu-summary">${totalItems} hiện vật đã đăng · ${totalCategories} chủ đề · ${totalReactions} lượt thả cảm xúc</p>
           </div>
+          <div class="colstu-header-right">
+            <a href="/bo-suu-tap" target="_blank" rel="noopener" class="colstu-ext-btn">Xem trang Bộ sưu tập ↗</a>
+            <button type="button" id="btn-col-open-drawer" class="colstu-btn-crimson">${COLSTU_ICONS.plus}<span>Đăng hiện vật</span></button>
+          </div>
+        </header>
 
-          <label class="space-y-1 block">
-            <span class="text-xs font-bold text-ink-navy block">Chất liệu / Bộ máy / Đặc điểm nổi bật</span>
-            <input id="col-material-input" type="text" value="${esc(ctx, st.materialDraft)}" maxlength="160" placeholder="VD: Vỏ gỗ sồi chạm khắc thủ công, máy cơ 8 gông đồng đánh chuông Westminster" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-          </label>
-
-          <label class="space-y-1 block">
-            <span class="text-xs font-bold text-ink-navy block">Giới thiệu ngắn trên thẻ trưng bày</span>
-            <input id="col-summary-input" type="text" value="${esc(ctx, st.summaryDraft)}" maxlength="320" placeholder="1–2 câu tóm tắt điểm đặc biệt của món đồ (không bắt buộc)..." class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-          </label>
-
-          <label class="space-y-1 block">
-            <span class="text-xs font-bold text-ink-navy block">Câu chuyện &amp; Nguồn gốc chi tiết</span>
-            <textarea id="col-story-input" rows="5" maxlength="8000" placeholder="Kể về nguồn gốc lịch sử, hãng chế tác, âm thanh hoặc kỷ niệm khi cô sưu tầm được hiện vật này..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm leading-relaxed">${esc(
-              ctx,
-              st.storyDraft
-            )}</textarea>
-          </label>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-ink-navy cursor-pointer">
-              <input id="col-featured-check" type="checkbox" ${st.featuredDraft ? 'checked' : ''} class="w-4 h-4 rounded" />
-              <span>★ Ghim lên vị trí nổi bật đầu bộ sưu tập</span>
-            </label>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" id="btn-col-save-item" class="btn-cobalt px-6 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold cursor-pointer" ${st.saving || st.uploadingPhotos ? 'disabled' : ''}>
+        <div class="colstu-grid">
+          <section class="colstu-gallery-card" aria-label="Hiện vật đã đăng">
+            <div class="colstu-gallery-toolbar">
+              <div class="colstu-gallery-head-left">
+                <h2 class="colstu-section-heading">Hiện vật đã đăng</h2>
                 ${
-                  st.saving
-                    ? 'Đang lưu...'
-                    : isEditing
-                      ? 'Lưu thay đổi'
-                      : 'Đăng lên Bộ sưu tập'
+                  activeCatFilterObj
+                    ? `<button type="button" data-col-filter-cat="all" class="colstu-filter-chip" title="Bỏ lọc">${esc(ctx, activeCatFilterObj.label)} ✕</button>`
+                    : ''
                 }
-              </button>
+              </div>
+              <div class="colstu-search-wrap">
+                <span class="colstu-search-icon" aria-hidden="true">${COLSTU_ICONS.search}</span>
+                <input id="col-list-search" type="search" value="${esc(ctx, st.searchQuery)}" placeholder="Tìm món đồ, xuất xứ..." class="colstu-search-input" />
+              </div>
             </div>
-          </div>
+
+            ${
+              st.error
+                ? `<div class="colstu-error-bar">${esc(ctx, st.error)}</div>`
+                : ''
+            }
+
+            <div id="colstu-cards-grid" class="colstu-cards-grid">
+              ${renderGalleryCardsHtml(ctx, st)}
+            </div>
+          </section>
+
+          <aside class="colstu-side">
+            <section class="colstu-side-card" aria-label="Chủ đề sưu tập">
+              <h2 class="colstu-section-heading">Chủ đề sưu tập</h2>
+              <div class="colstu-cat-list">${catRowsHtml}</div>
+              <div class="colstu-cat-add">
+                <input id="col-new-cat-input" type="text" value="${esc(ctx, st.newCategoryLabel)}" maxlength="60" placeholder="VD: Gốm sứ, Sách cổ..." class="colstu-input" ${st.savingCategory ? 'disabled' : ''} />
+                <button type="button" id="btn-col-add-cat" class="colstu-btn-crimson colstu-btn-add" ${st.savingCategory ? 'disabled' : ''}>Thêm</button>
+              </div>
+            </section>
+          </aside>
         </div>
 
-        <div class="surface-panel p-5 sm:p-6 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm sm:text-base font-extrabold text-ink-navy">Quản lý chủ đề sưu tập (${totalCategories})</h3>
-              <p class="text-xs text-ink-muted">Ngoài "Đồng hồ cổ", cô có thể tạo thêm chủ đề khác (VD: Gốm sứ, Sách cổ, Tem thư...).</p>
-            </div>
-          </div>
-
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input id="col-new-cat-input" type="text" value="${esc(ctx, st.newCategoryLabel)}" maxlength="60" placeholder="Tên chủ đề mới (VD: Đồ gốm xưa)..." class="flex-1 px-3.5 py-2 min-h-[42px] rounded-xl border border-slate-200 bg-white text-sm" />
-            <button type="button" id="btn-col-add-cat" class="btn-cobalt px-5 py-2 min-h-[42px] rounded-full text-xs font-bold shrink-0 cursor-pointer" ${st.savingCategory ? 'disabled' : ''}>
-              + Thêm chủ đề
-            </button>
-          </div>
-
-          <div class="flex flex-wrap gap-2 pt-1">
-            ${st.categories
-              .map((c) => {
-                const isRenaming = st.renamingCategoryId === c.id;
-                if (isRenaming) {
-                  return `
-                    <div class="coladmin-cat-chip is-editing">
-                      <input id="col-rename-cat-input" type="text" value="${esc(ctx, st.renamingCategoryLabel)}" maxlength="60" class="px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white" />
-                      <button type="button" id="btn-col-save-rename-cat" class="text-xs font-bold text-cobalt cursor-pointer">Lưu</button>
-                      <button type="button" id="btn-col-cancel-rename-cat" class="text-xs font-semibold text-ink-muted cursor-pointer">Hủy</button>
-                    </div>
-                  `;
-                }
-                return `
-                  <div class="coladmin-cat-chip">
-                    <span class="font-bold text-ink-navy">${esc(ctx, c.label)}</span>
-                    <span class="coladmin-cat-count">${Number(c.count || 0)}</span>
-                    <button type="button" data-col-rename-cat="${esc(ctx, c.id)}" class="coladmin-cat-act cursor-pointer">Sửa</button>
-                    ${
-                      st.categories.length > 1
-                        ? `<button type="button" data-col-delete-cat="${esc(ctx, c.id)}" class="coladmin-cat-act is-danger cursor-pointer">Xóa</button>`
-                        : ''
-                    }
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-
-        <div class="surface-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h3 class="text-sm sm:text-base font-extrabold text-ink-navy">Danh sách hiện vật đã đăng (${totalItems})</h3>
-            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <select id="col-list-filter-cat" class="px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm">
-                <option value="all" ${st.filterCategory === 'all' ? 'selected' : ''}>Tất cả chủ đề (${totalItems})</option>
-                ${st.categories
-                  .map(
-                    (c) =>
-                      `<option value="${esc(ctx, c.id)}" ${st.filterCategory === c.id ? 'selected' : ''}>${esc(
-                        ctx,
-                        c.label
-                      )} (${Number(c.count || 0)})</option>`
-                  )
-                  .join('')}
-              </select>
-              <input id="col-list-search" type="search" value="${esc(ctx, st.searchQuery)}" placeholder="Tìm món đồ, xuất xứ..." class="flex-1 sm:w-52 px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm" />
-            </div>
-          </div>
-
-          ${
-            st.error
-              ? `<div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold">${esc(ctx, st.error)}</div>`
-              : ''
-          }
-
-          ${
-            filteredItems.length === 0
-              ? `
-                <div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs sm:text-sm text-ink-muted">
-                  ${
-                    totalItems === 0
-                      ? 'Chưa có hiện vật nào. Cô hãy dùng khung phía trên để tải ảnh và viết nguồn gốc cho chiếc đồng hồ cổ đầu tiên nhé!'
-                      : 'Không tìm thấy hiện vật khớp với bộ lọc.'
-                  }
-                </div>
-              `
-              : `
-                <div class="space-y-3">
-                  ${filteredItems
-                    .map((it) => {
-                      const cover = it.cover || (Array.isArray(it.images) && it.images[0]) || '/assets/cover-speak-english.webp';
-                      const imgCount = Array.isArray(it.images) ? it.images.length : 1;
-                      const rxHtml = renderReactionChips(st.reactions[it.id]);
-                      return `
-                        <div class="coladmin-item-row">
-                          <img src="${esc(ctx, cover)}" alt="" class="coladmin-item-thumb" />
-                          <div class="coladmin-item-main">
-                            <div class="flex flex-wrap items-center gap-2">
-                              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900">${esc(
-                                ctx,
-                                it.categoryLabel || 'Bộ sưu tập'
-                              )}</span>
-                              ${it.featured ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">★ Tâm đắc</span>' : ''}
-                              <span class="text-[11px] font-semibold text-ink-muted">📷 ${imgCount} ảnh</span>
-                              ${it.origin ? `<span class="text-[11px] font-semibold text-ink-muted">· 🌍 ${esc(ctx, it.origin)}</span>` : ''}
-                              ${it.era ? `<span class="text-[11px] font-semibold text-ink-muted">· ⏳ ${esc(ctx, it.era)}</span>` : ''}
-                            </div>
-                            <div class="text-sm sm:text-base font-extrabold text-ink-navy mt-1">${esc(ctx, it.title)}</div>
-                            ${
-                              it.summary || it.story
-                                ? `<p class="text-xs text-ink-muted line-clamp-2 mt-0.5">${esc(
-                                    ctx,
-                                    it.summary || it.story.slice(0, 160)
-                                  )}</p>`
-                                : ''
-                            }
-                            <div class="flex flex-wrap items-center gap-1.5 mt-2">${rxHtml}</div>
-                          </div>
-                          <div class="coladmin-item-actions">
-                            <button type="button" data-col-edit-item="${esc(ctx, it.id)}" class="mat-secondary-pill-btn cursor-pointer">Sửa</button>
-                            <button type="button" data-col-delete-item="${esc(ctx, it.id)}" class="mat-secondary-pill-btn is-danger cursor-pointer">Xóa</button>
-                          </div>
-                        </div>
-                      `;
-                    })
-                    .join('')}
-                </div>
-              `
-          }
-        </div>
+        ${renderDrawerHtml(ctx, st)}
       </div>
     `;
   }
@@ -556,24 +559,117 @@
     ctx.render();
   }
 
+  function updateLivePreview(st) {
+    const catEl = document.getElementById('col-prev-cat');
+    const titleEl = document.getElementById('col-prev-title');
+    const metaEl = document.getElementById('col-prev-meta');
+    const sumEl = document.getElementById('col-prev-summary');
+    const cntEl = document.getElementById('col-summary-count');
+    if (catEl) {
+      const catObj = st.categories.find((c) => c.id === st.categoryDraft) || st.categories[0];
+      catEl.textContent = catObj?.label || 'Bộ sưu tập';
+    }
+    if (titleEl) titleEl.textContent = String(st.titleDraft || '').trim() || 'Tên món đồ';
+    if (metaEl) {
+      metaEl.textContent = [String(st.originDraft || '').trim() || 'Xuất xứ', String(st.eraDraft || '').trim() || 'Niên đại'].join(' · ');
+    }
+    if (sumEl) {
+      sumEl.textContent = String(st.summaryDraft || '').trim() || 'Lời giới thiệu ngắn sẽ hiện ở đây.';
+    }
+    if (cntEl) cntEl.textContent = `${String(st.summaryDraft || '').length}/160`;
+  }
+
+  function bindGalleryActions(ctx, st, rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('[data-col-edit-item]').forEach((btn) => {
+      btn.onclick = () => {
+        const itemId = btn.getAttribute('data-col-edit-item');
+        const found = st.items.find((it) => it.id === itemId);
+        if (!found) return;
+        st.editingId = found.id;
+        st.titleDraft = found.title || '';
+        st.categoryDraft = found.category || st.categories[0]?.id || 'dong-ho-co';
+        st.originDraft = found.origin || '';
+        st.eraDraft = found.era || '';
+        st.materialDraft = found.material || '';
+        st.summaryDraft = found.summary || '';
+        st.storyDraft = found.story || '';
+        st.imagesDraft = Array.isArray(found.images) ? [...found.images] : found.cover ? [found.cover] : [];
+        st.featuredDraft = Boolean(found.featured);
+        st.drawerOpen = true;
+        ctx.render();
+      };
+    });
+
+    rootEl.querySelectorAll('[data-col-delete-item]').forEach((btn) => {
+      btn.onclick = async () => {
+        const itemId = btn.getAttribute('data-col-delete-item');
+        const found = st.items.find((it) => it.id === itemId);
+        if (!found) return;
+        if (!global.confirm(`Xóa hiện vật "${found.title}" khỏi Bộ sưu tập ưa thích?`)) return;
+        try {
+          const res = await ctx.apiFetch('/api/collections/delete', {
+            method: 'POST',
+            body: { id: itemId },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể xóa hiện vật.');
+          if (Array.isArray(res.categories)) st.categories = res.categories;
+          if (Array.isArray(res.items)) st.items = res.items;
+          if (st.editingId === itemId) {
+            resetDraft(st);
+            st.drawerOpen = false;
+          }
+          ctx.showToast('Đã xóa hiện vật khỏi bộ sưu tập.', 'info');
+          ctx.render();
+        } catch (err) {
+          ctx.showToast(err?.message || 'Lỗi khi xóa hiện vật.', 'error');
+        }
+      };
+    });
+  }
+
   function bind(ctx) {
     const st = ensureState(ctx);
 
-    const refreshBtn = document.getElementById('btn-col-refresh');
-    if (refreshBtn) refreshBtn.onclick = () => loadCollectionsData(ctx, true);
-
-    const cancelEditBtn = document.getElementById('btn-col-cancel-edit');
-    if (cancelEditBtn) {
-      cancelEditBtn.onclick = () => {
+    const openDrawerBtn = document.getElementById('btn-col-open-drawer');
+    if (openDrawerBtn) {
+      openDrawerBtn.onclick = () => {
         resetDraft(st);
+        st.drawerOpen = true;
         ctx.render();
+        setTimeout(() => document.getElementById('col-title-input')?.focus(), 40);
       };
     }
 
-    const pickPhotosBtn = document.getElementById('btn-col-pick-photos');
+    const closeDrawer = () => {
+      if (!st.drawerOpen) return;
+      st.drawerOpen = false;
+      ctx.render();
+    };
+    const closeBtn = document.getElementById('btn-col-close-drawer');
+    const cancelBtn = document.getElementById('btn-col-cancel-drawer');
+    const backdrop = document.getElementById('colstu-drawer-backdrop');
+    if (closeBtn) closeBtn.onclick = closeDrawer;
+    if (cancelBtn) cancelBtn.onclick = closeDrawer;
+    if (backdrop) {
+      backdrop.onclick = (ev) => {
+        if (ev.target === backdrop) closeDrawer();
+      };
+    }
+
+    const onEscKey = (ev) => {
+      if (ev.key === 'Escape' && st.drawerOpen) {
+        closeDrawer();
+      }
+    };
+    if (global.__msMaiColStuEsc) {
+      document.removeEventListener('keydown', global.__msMaiColStuEsc);
+    }
+    global.__msMaiColStuEsc = onEscKey;
+    document.addEventListener('keydown', onEscKey);
+
     const photoInput = document.getElementById('col-photo-input');
-    if (pickPhotosBtn && photoInput) {
-      pickPhotosBtn.onclick = () => photoInput.click();
+    if (photoInput) {
       photoInput.onchange = () => {
         if (photoInput.files && photoInput.files.length > 0) {
           uploadSelectedFiles(ctx, photoInput.files);
@@ -581,6 +677,9 @@
         }
       };
     }
+    document.querySelectorAll('[data-col-pick-slot]').forEach((btn) => {
+      btn.onclick = () => photoInput?.click();
+    });
 
     const dropzone = document.getElementById('col-photo-dropzone');
     if (dropzone) {
@@ -609,30 +708,6 @@
       };
     });
 
-    document.querySelectorAll('[data-col-move-img]').forEach((btn) => {
-      btn.onclick = () => {
-        const [idxStr, deltaStr] = String(btn.getAttribute('data-col-move-img') || '').split(':');
-        const idx = Number(idxStr);
-        const delta = Number(deltaStr);
-        const target = idx + delta;
-        if (
-          Number.isInteger(idx) &&
-          Number.isInteger(target) &&
-          idx >= 0 &&
-          target >= 0 &&
-          idx < st.imagesDraft.length &&
-          target < st.imagesDraft.length
-        ) {
-          const arr = [...st.imagesDraft];
-          const tmp = arr[idx];
-          arr[idx] = arr[target];
-          arr[target] = tmp;
-          st.imagesDraft = arr;
-          ctx.render();
-        }
-      };
-    });
-
     document.querySelectorAll('[data-col-remove-img]').forEach((btn) => {
       btn.onclick = () => {
         const idx = Number(btn.getAttribute('data-col-remove-img'));
@@ -643,23 +718,39 @@
       };
     });
 
-    const wireInput = (id, key) => {
+    const wireInput = (id, key, livePrev = false) => {
       const el = document.getElementById(id);
-      if (el) el.oninput = (ev) => { st[key] = ev.target.value; };
+      if (!el) return;
+      el.oninput = (ev) => {
+        st[key] = ev.target.value;
+        if (livePrev) updateLivePreview(st);
+      };
     };
-    wireInput('col-title-input', 'titleDraft');
-    wireInput('col-origin-input', 'originDraft');
-    wireInput('col-era-input', 'eraDraft');
-    wireInput('col-material-input', 'materialDraft');
-    wireInput('col-summary-input', 'summaryDraft');
-    wireInput('col-story-input', 'storyDraft');
-    wireInput('col-new-cat-input', 'newCategoryLabel');
+    wireInput('col-title-input', 'titleDraft', true);
+    wireInput('col-origin-input', 'originDraft', true);
+    wireInput('col-era-input', 'eraDraft', true);
+    wireInput('col-material-input', 'materialDraft', false);
+    wireInput('col-summary-input', 'summaryDraft', true);
+    wireInput('col-story-input', 'storyDraft', false);
+    wireInput('col-new-cat-input', 'newCategoryLabel', false);
 
     const catSelect = document.getElementById('col-cat-select');
-    if (catSelect) catSelect.onchange = (ev) => { st.categoryDraft = ev.target.value; };
+    if (catSelect) {
+      catSelect.onchange = (ev) => {
+        st.categoryDraft = ev.target.value;
+        updateLivePreview(st);
+      };
+    }
 
-    const featuredChk = document.getElementById('col-featured-check');
-    if (featuredChk) featuredChk.onchange = (ev) => { st.featuredDraft = Boolean(ev.target.checked); };
+    const featuredSwitch = document.getElementById('col-featured-switch');
+    if (featuredSwitch) {
+      featuredSwitch.onclick = () => {
+        st.featuredDraft = !st.featuredDraft;
+        featuredSwitch.setAttribute('aria-checked', st.featuredDraft ? 'true' : 'false');
+        const sw = featuredSwitch.querySelector('.colstu-switch');
+        if (sw) sw.classList.toggle('is-on', st.featuredDraft);
+      };
+    }
 
     const saveBtn = document.getElementById('btn-col-save-item');
     if (saveBtn) {
@@ -701,6 +792,7 @@
           if (Array.isArray(res.items)) st.items = res.items;
           const wasEdit = Boolean(st.editingId);
           resetDraft(st);
+          st.drawerOpen = false;
           ctx.showToast(wasEdit ? 'Đã cập nhật món đồ sưu tập!' : 'Đã đăng lên Bộ sưu tập ưa thích!', 'success');
         } catch (err) {
           ctx.showToast(err?.message || 'Lỗi khi lưu bộ sưu tập.', 'error');
@@ -750,6 +842,14 @@
       };
     }
 
+    document.querySelectorAll('[data-col-filter-cat]').forEach((btn) => {
+      btn.onclick = () => {
+        const cid = btn.getAttribute('data-col-filter-cat') || 'all';
+        st.filterCategory = st.filterCategory === cid && cid !== 'all' ? 'all' : cid;
+        ctx.render();
+      };
+    });
+
     document.querySelectorAll('[data-col-rename-cat]').forEach((btn) => {
       btn.onclick = () => {
         const cid = btn.getAttribute('data-col-rename-cat') || '';
@@ -765,6 +865,15 @@
     const renameInp = document.getElementById('col-rename-cat-input');
     if (renameInp) {
       renameInp.oninput = (ev) => { st.renamingCategoryLabel = ev.target.value; };
+      renameInp.onkeydown = (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          document.getElementById('btn-col-save-rename-cat')?.click();
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          document.getElementById('btn-col-cancel-rename-cat')?.click();
+        }
+      };
     }
     const cancelRenameBtn = document.getElementById('btn-col-cancel-rename-cat');
     if (cancelRenameBtn) {
@@ -827,73 +936,19 @@
       };
     });
 
-    const listFilter = document.getElementById('col-list-filter-cat');
-    if (listFilter) {
-      listFilter.onchange = (ev) => {
-        st.filterCategory = ev.target.value || 'all';
-        ctx.render();
-      };
-    }
     const listSearch = document.getElementById('col-list-search');
     if (listSearch) {
       listSearch.oninput = (ev) => {
         st.searchQuery = ev.target.value;
-        ctx.render();
-        setTimeout(() => {
-          const el = document.getElementById('col-list-search');
-          if (el) {
-            el.focus();
-            const len = el.value.length;
-            try { el.setSelectionRange(len, len); } catch (_) {}
-          }
-        }, 0);
+        const gridEl = document.getElementById('colstu-cards-grid');
+        if (gridEl) {
+          gridEl.innerHTML = renderGalleryCardsHtml(ctx, st);
+          bindGalleryActions(ctx, st, gridEl);
+        }
       };
     }
 
-    document.querySelectorAll('[data-col-edit-item]').forEach((btn) => {
-      btn.onclick = () => {
-        const itemId = btn.getAttribute('data-col-edit-item');
-        const found = st.items.find((it) => it.id === itemId);
-        if (!found) return;
-        st.editingId = found.id;
-        st.titleDraft = found.title || '';
-        st.categoryDraft = found.category || st.categories[0]?.id || 'dong-ho-co';
-        st.originDraft = found.origin || '';
-        st.eraDraft = found.era || '';
-        st.materialDraft = found.material || '';
-        st.summaryDraft = found.summary || '';
-        st.storyDraft = found.story || '';
-        st.imagesDraft = Array.isArray(found.images) ? [...found.images] : (found.cover ? [found.cover] : []);
-        st.featuredDraft = Boolean(found.featured);
-        ctx.render();
-        setTimeout(() => {
-          document.getElementById('coladmin-editor-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 20);
-      };
-    });
-
-    document.querySelectorAll('[data-col-delete-item]').forEach((btn) => {
-      btn.onclick = async () => {
-        const itemId = btn.getAttribute('data-col-delete-item');
-        const found = st.items.find((it) => it.id === itemId);
-        if (!found) return;
-        if (!global.confirm(`Xóa hiện vật "${found.title}" khỏi Bộ sưu tập ưa thích?`)) return;
-        try {
-          const res = await ctx.apiFetch('/api/collections/delete', {
-            method: 'POST',
-            body: { id: itemId },
-          });
-          if (!res || !res.ok) throw new Error(res?.error || 'Không thể xóa hiện vật.');
-          if (Array.isArray(res.categories)) st.categories = res.categories;
-          if (Array.isArray(res.items)) st.items = res.items;
-          if (st.editingId === itemId) resetDraft(st);
-          ctx.showToast('Đã xóa hiện vật khỏi bộ sưu tập.', 'info');
-          ctx.render();
-        } catch (err) {
-          ctx.showToast(err?.message || 'Lỗi khi xóa hiện vật.', 'error');
-        }
-      };
-    });
+    bindGalleryActions(ctx, st, document.getElementById('colstu-cards-grid'));
   }
 
   global.MS_MAI_COLLECTIONS_STUDIO = {
