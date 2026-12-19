@@ -117,44 +117,67 @@
 
   function resizeImageForCover(file) {
     return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Không thể đọc file ảnh đã chọn.'));
-      reader.onload = () => {
-        const rawDataUrl = String(reader.result || '');
-        const img = new Image();
-        img.onerror = () => reject(new Error('File ảnh không hợp lệ hoặc bị hỏng.'));
-        img.onload = () => {
-          try {
-            const maxW = 960;
-            const maxH = 600;
-            let w = img.naturalWidth || maxW;
-            let h = img.naturalHeight || maxH;
-            const ratio = Math.min(1, maxW / w, maxH / h);
-            const targetW = Math.max(1, Math.round(w * ratio));
-            const targetH = Math.max(1, Math.round(h * ratio));
-            const canvas = document.createElement('canvas');
-            canvas.width = targetW;
-            canvas.height = targetH;
-            const c2d = canvas.getContext('2d');
-            if (!c2d) {
-              resolve({ dataUrl: rawDataUrl, filename: file.name || 'cover.png' });
-              return;
-            }
-            c2d.drawImage(img, 0, 0, targetW, targetH);
-            const webpData = canvas.toDataURL('image/webp', 0.82);
-            if (webpData.startsWith('data:image/webp')) {
-              resolve({ dataUrl: webpData, filename: 'cover.webp' });
-              return;
-            }
-            const jpgData = canvas.toDataURL('image/jpeg', 0.88);
-            resolve({ dataUrl: jpgData, filename: 'cover.jpg' });
-          } catch (_) {
-            resolve({ dataUrl: rawDataUrl, filename: file.name || 'cover.png' });
-          }
-        };
-        img.src = rawDataUrl;
+      const encodeCanvas = (source, w, h) => {
+        const maxW = 800;
+        const maxH = 500;
+        const ratio = Math.min(1, maxW / (w || maxW), maxH / (h || maxH));
+        const targetW = Math.max(1, Math.round((w || maxW) * ratio));
+        const targetH = Math.max(1, Math.round((h || maxH) * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const c2d = canvas.getContext('2d');
+        if (!c2d) return null;
+        c2d.drawImage(source, 0, 0, targetW, targetH);
+        const webpData = canvas.toDataURL('image/webp', 0.82);
+        if (webpData.startsWith('data:image/webp')) {
+          return { dataUrl: webpData, filename: 'cover.webp' };
+        }
+        return { dataUrl: canvas.toDataURL('image/jpeg', 0.85), filename: 'cover.jpg' };
       };
-      reader.readAsDataURL(file);
+
+      const fallbackFileReader = () => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không thể đọc file ảnh đã chọn.'));
+        reader.onload = () => {
+          const rawDataUrl = String(reader.result || '');
+          const img = new Image();
+          img.onerror = () => reject(new Error('File ảnh không hợp lệ hoặc bị hỏng.'));
+          img.onload = () => {
+            try {
+              const out = encodeCanvas(img, img.naturalWidth, img.naturalHeight);
+              resolve(out || { dataUrl: rawDataUrl, filename: file.name || 'cover.png' });
+            } catch (_) {
+              resolve({ dataUrl: rawDataUrl, filename: file.name || 'cover.png' });
+            }
+          };
+          img.src = rawDataUrl;
+        };
+        reader.readAsDataURL(file);
+      };
+
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(file)
+          .then((bitmap) => {
+            try {
+              const out = encodeCanvas(bitmap, bitmap.width, bitmap.height);
+              if (typeof bitmap.close === 'function') bitmap.close();
+              if (out) {
+                resolve(out);
+                return;
+              }
+              fallbackFileReader();
+            } catch (_) {
+              try {
+                if (typeof bitmap.close === 'function') bitmap.close();
+              } catch (__) {}
+              fallbackFileReader();
+            }
+          })
+          .catch(fallbackFileReader);
+      } else {
+        fallbackFileReader();
+      }
     });
   }
 
@@ -1004,13 +1027,13 @@
                 ${
                   isCustomUploadedCover(st.customCoverUrl) || st.customCoverPreview
                     ? `
-                      <button type="button" data-pubhtml-cover="${esc(ctx, st.customCoverUrl || '')}" class="pubhtml-cover-option ${
+                      <button type="button" id="pubhtml-cover-custom-btn" data-pubhtml-cover="${esc(ctx, st.customCoverUrl || '')}" class="pubhtml-cover-option ${
                         st.uploadingCover || (st.customCoverUrl && st.cover === st.customCoverUrl) ? 'is-selected' : ''
                       }" aria-pressed="${st.uploadingCover || (st.customCoverUrl && st.cover === st.customCoverUrl) ? 'true' : 'false'}" ${
                         st.uploadingCover && !st.customCoverUrl ? 'disabled' : ''
                       }>
-                        <img src="${esc(ctx, st.customCoverPreview || resolveCoverDisplaySrc(st.customCoverUrl))}" alt="Ảnh bìa riêng" class="pubhtml-cover-thumb" />
-                        <span class="pubhtml-cover-label">${st.uploadingCover ? 'Đang lưu ảnh...' : 'Ảnh riêng'}</span>
+                        <img id="pubhtml-cover-custom-img" src="${esc(ctx, st.customCoverPreview || resolveCoverDisplaySrc(st.customCoverUrl))}" alt="Ảnh bìa riêng" class="pubhtml-cover-thumb" />
+                        <span id="pubhtml-cover-custom-label" class="pubhtml-cover-label">${st.uploadingCover ? 'Đang lưu ảnh...' : 'Ảnh riêng'}</span>
                       </button>
                     `
                     : ''
@@ -1718,6 +1741,59 @@
         }
         syncDraftFromDom();
         st.uploadingCover = true;
+
+        const updateCoverUiInPlace = (previewSrc, labelText, isUploading, selectedUrl) => {
+          const grid = coverUploadBtn.closest('.pubhtml-cover-grid');
+          let customBtn = document.getElementById('pubhtml-cover-custom-btn');
+          if (!previewSrc) {
+            if (customBtn) customBtn.remove();
+          } else {
+            if (!customBtn && grid) {
+              customBtn = document.createElement('button');
+              customBtn.type = 'button';
+              customBtn.id = 'pubhtml-cover-custom-btn';
+              customBtn.className = 'pubhtml-cover-option is-selected';
+              customBtn.innerHTML =
+                '<img id="pubhtml-cover-custom-img" alt="Ảnh bìa riêng" class="pubhtml-cover-thumb" />' +
+                '<span id="pubhtml-cover-custom-label" class="pubhtml-cover-label"></span>';
+              customBtn.onclick = () => {
+                const nextCover = normalizeCoverUrl(customBtn.getAttribute('data-pubhtml-cover') || '');
+                if (!nextCover) return;
+                syncDraftFromDom();
+                st.cover = nextCover;
+                ctx.render();
+              };
+              grid.insertBefore(customBtn, coverUploadBtn);
+            }
+            if (customBtn) {
+              customBtn.setAttribute('data-pubhtml-cover', selectedUrl || '');
+              customBtn.disabled = Boolean(isUploading && !selectedUrl);
+              if (grid) {
+                grid.querySelectorAll('.pubhtml-cover-option').forEach((b) => {
+                  const active = b === customBtn;
+                  b.classList.toggle('is-selected', active);
+                  b.setAttribute('aria-pressed', active ? 'true' : 'false');
+                });
+              }
+              const imgEl = document.getElementById('pubhtml-cover-custom-img');
+              if (imgEl && imgEl.getAttribute('src') !== previewSrc) {
+                imgEl.src = previewSrc;
+              }
+              const lblEl = document.getElementById('pubhtml-cover-custom-label');
+              if (lblEl) lblEl.textContent = labelText;
+            }
+          }
+          coverUploadBtn.disabled = Boolean(isUploading);
+          const titleEl = coverUploadBtn.querySelector('.pubhtml-cover-upload-title');
+          if (titleEl) {
+            titleEl.textContent = isUploading
+              ? 'Đang lưu ảnh...'
+              : st.customCoverUrl
+              ? 'Đổi ảnh riêng'
+              : '+ Thêm ảnh riêng';
+          }
+        };
+
         let tempObjectUrl = '';
         try {
           if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
@@ -1725,17 +1801,24 @@
             st.customCoverPreview = tempObjectUrl;
           }
         } catch (_) {}
-        ctx.render();
+        if (st.customCoverPreview) {
+          updateCoverUiInPlace(st.customCoverPreview, 'Đang lưu ảnh...', true, st.customCoverUrl);
+        }
+
         try {
           const { dataUrl, filename } = await resizeImageForCover(file);
-          if (tempObjectUrl) {
-            try {
-              URL.revokeObjectURL(tempObjectUrl);
-            } catch (_) {}
-            tempObjectUrl = '';
-          }
           st.customCoverPreview = dataUrl;
-          ctx.render();
+          updateCoverUiInPlace(dataUrl, 'Đang lưu ảnh...', true, st.customCoverUrl);
+          if (tempObjectUrl) {
+            const oldUrl = tempObjectUrl;
+            tempObjectUrl = '';
+            setTimeout(() => {
+              try {
+                URL.revokeObjectURL(oldUrl);
+              } catch (_) {}
+            }, 300);
+          }
+
           const res = await ctx.apiFetch('/api/upload', {
             method: 'POST',
             body: { filename, dataUrl },
@@ -1749,18 +1832,19 @@
           st.cover = uploadedCoverUrl;
           st.customCoverPreview = dataUrl;
           st.uploadingCover = false;
+          updateCoverUiInPlace(dataUrl, 'Ảnh riêng', false, uploadedCoverUrl);
           ctx.showToast('Đã tải ảnh bìa riêng thành công!', 'success');
-          ctx.render();
         } catch (err) {
           if (tempObjectUrl) {
             try {
               URL.revokeObjectURL(tempObjectUrl);
             } catch (_) {}
           }
-          st.customCoverPreview = st.customCoverUrl ? resolveCoverDisplaySrc(st.customCoverUrl) : '';
+          const fallbackSrc = st.customCoverUrl ? resolveCoverDisplaySrc(st.customCoverUrl) : '';
+          st.customCoverPreview = fallbackSrc;
           st.uploadingCover = false;
+          updateCoverUiInPlace(fallbackSrc, 'Ảnh riêng', false, st.customCoverUrl);
           ctx.showToast(err?.message || 'Không thể tải ảnh bìa lên.', 'error');
-          ctx.render();
         }
       };
     }
