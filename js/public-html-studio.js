@@ -588,12 +588,54 @@
     });
   }
 
+  const PUBLIB_ICONS = {
+    upload:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="19" height="19" aria-hidden="true"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"/></svg>',
+    search:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    edit:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    trash:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+  };
+
+  function sortAlphaVi(list) {
+    return (Array.isArray(list) ? list : []).slice().sort((a, b) =>
+      String(a?.label || '').localeCompare(String(b?.label || ''), 'vi', {
+        sensitivity: 'base',
+        numeric: true,
+      })
+    );
+  }
+
+  function formatShortDate(val) {
+    const s = String(val || '').trim();
+    if (!s) return '—';
+    const m = s.match(/(\d{1,2}\/\d{1,2}\/\d{4})/);
+    if (m) return m[1];
+    return s;
+  }
+
+  function getDocExtBadge(it) {
+    const rawExt = String(it?.fileExt || '').replace(/^\./, '').trim();
+    const fromName = String(it?.fileName || '').match(/\.([a-zA-Z0-9]{1,5})$/)?.[1] || '';
+    const ext = (rawExt || fromName).toUpperCase();
+    const fType = String(it?.fileType || '').toUpperCase();
+    if (fType === 'PDF' || ext === 'PDF') return { label: 'PDF', cls: 'is-pdf' };
+    if (fType === 'WORD' || ext === 'DOCX' || ext === 'DOC') {
+      return { label: ext === 'DOC' ? 'DOC' : 'DOCX', cls: 'is-word' };
+    }
+    if (fType === 'IMAGE' || ['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF'].includes(ext)) {
+      return { label: ext ? ext.slice(0, 4) : 'ẢNH', cls: 'is-image' };
+    }
+    return { label: ext ? ext.slice(0, 4) : 'FILE', cls: 'is-other' };
+  }
+
   function renderCategoryManagerHtml(ctx, categories, countMap, st) {
     const canDelete = categories.length > 1;
     const manyCategories = categories.length > 8;
-    const isExpanded = !manyCategories || st.catMgrExpanded || Boolean(st.editingCatId);
     const mgrSearchNorm = normalizeText(st.catMgrSearch || '');
-    const chipsHtml = categories
+    const rowsHtml = categories
       .map((cat) => {
         const count = countMap.get(cat.id) || 0;
         const isEditing = st.editingCatId === cat.id;
@@ -603,16 +645,16 @@
             : '';
         if (isEditing) {
           return `
-            <div class="pubhtml-cat-chip is-editing" data-pubhtml-cat-chip="${esc(ctx, cat.id)}">
-              <input id="pubhtml-edit-cat-input" data-pubhtml-edit-input="${esc(ctx, cat.id)}" type="text" maxlength="60" class="pubhtml-cat-edit-input" value="${esc(
+            <div class="publib-cat-row is-editing" data-pubhtml-cat-chip="${esc(ctx, cat.id)}">
+              <input id="pubhtml-edit-cat-input" data-pubhtml-edit-input="${esc(ctx, cat.id)}" type="text" maxlength="60" class="publib-input publib-cat-edit-input" value="${esc(
             ctx,
             st.editingCatLabel
           )}" placeholder="Tên phân loại..." ${st.catSaving ? 'disabled' : ''} />
-              <div class="pubhtml-cat-chip-actions">
-                <button type="button" data-pubhtml-save-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-save" ${
+              <div class="publib-cat-actions">
+                <button type="button" data-pubhtml-save-cat="${esc(ctx, cat.id)}" class="publib-cat-mini-btn is-save" ${
             st.catSaving ? 'disabled' : ''
-          }>${st.catSaving ? 'Đang lưu...' : 'Lưu'}</button>
-                <button type="button" data-pubhtml-cancel-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-cancel" ${
+          }>${st.catSaving ? '...' : 'Lưu'}</button>
+                <button type="button" data-pubhtml-cancel-cat="${esc(ctx, cat.id)}" class="publib-cat-mini-btn" ${
             st.catSaving ? 'disabled' : ''
           }>Hủy</button>
               </div>
@@ -620,20 +662,20 @@
           `;
         }
         return `
-          <div class="pubhtml-cat-chip" data-pubhtml-cat-chip="${esc(ctx, cat.id)}" data-cat-chip-label="${esc(ctx, cat.label)}"${hiddenAttr}>
-            <span class="pubhtml-cat-chip-label">${esc(ctx, cat.label)}</span>
-            <span class="pubhtml-cat-chip-count">${count}</span>
-            <div class="pubhtml-cat-chip-actions">
-              <button type="button" data-pubhtml-edit-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-edit" aria-label="Đổi tên phân loại ${esc(
+          <div class="publib-cat-row" data-pubhtml-cat-chip="${esc(ctx, cat.id)}" data-cat-chip-label="${esc(ctx, cat.label)}"${hiddenAttr}>
+            <span class="publib-cat-name" title="${esc(ctx, cat.label)}">${esc(ctx, cat.label)}</span>
+            <span class="publib-cat-count">${count}</span>
+            <div class="publib-cat-actions">
+              <button type="button" data-pubhtml-edit-cat="${esc(ctx, cat.id)}" class="publib-icon-btn" aria-label="Đổi tên phân loại ${esc(
           ctx,
           cat.label
-        )}" title="Đổi tên" ${st.catSaving ? 'disabled' : ''}>Sửa</button>
-              <button type="button" data-pubhtml-del-cat="${esc(ctx, cat.id)}" class="pubhtml-cat-chip-btn is-del" aria-label="Xóa phân loại ${esc(
+        )}" title="Đổi tên" ${st.catSaving ? 'disabled' : ''}>${PUBLIB_ICONS.edit}</button>
+              <button type="button" data-pubhtml-del-cat="${esc(ctx, cat.id)}" class="publib-icon-btn is-danger" aria-label="Xóa phân loại ${esc(
           ctx,
           cat.label
         )}" title="${canDelete ? 'Xóa phân loại' : 'Cần giữ lại ít nhất 1 phân loại'}" ${
           !canDelete || st.catSaving ? 'disabled' : ''
-        }>Xóa</button>
+        }>${PUBLIB_ICONS.trash}</button>
             </div>
           </div>
         `;
@@ -641,45 +683,28 @@
       .join('');
 
     return `
-      <section class="pubhtml-cat-mgr surface-panel" aria-label="Quản lý phân loại Thư viện mở">
-        <div class="pubhtml-cat-mgr-head">
-          <div>
-            <h2 class="pubhtml-cat-mgr-title">Quản lý phân loại (${categories.length}) · A–Z</h2>
-            <p class="pubhtml-cat-mgr-desc">Sắp xếp theo thứ tự chữ cái A–Z; bấm để mở danh sách sửa/xóa khi cần.</p>
-          </div>
-          ${
-            manyCategories
-              ? `<button type="button" id="pubhtml-toggle-cat-mgr" class="pubhtml-cat-mgr-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">${
-                  isExpanded ? 'Thu gọn ▴' : `Mở danh sách (${categories.length}) ▾`
-                }</button>`
-              : ''
-          }
+      <section class="publib-side-card" aria-label="Phân loại Tự học">
+        <div class="publib-side-head">
+          <h2 class="publib-side-title">Phân loại Tự học</h2>
+          <span class="publib-az-badge">A–Z</span>
         </div>
         ${
-          isExpanded
-            ? `
-              <div class="pubhtml-cat-mgr-body">
-                ${
-                  manyCategories
-                    ? `<input id="pubhtml-cat-mgr-search" type="search" class="pubhtml-input pubhtml-cat-mgr-search" placeholder="Tìm nhanh phân loại theo tên A–Z..." value="${esc(
-                        ctx,
-                        st.catMgrSearch || ''
-                      )}" />`
-                    : ''
-                }
-                <div class="pubhtml-cat-chips">${chipsHtml}</div>
-              </div>
-            `
+          manyCategories
+            ? `<input id="pubhtml-cat-mgr-search" type="search" class="publib-input publib-cat-search" placeholder="Tìm phân loại..." value="${esc(
+                ctx,
+                st.catMgrSearch || ''
+              )}" />`
             : ''
         }
-        <div class="pubhtml-cat-mgr-add">
-          <input id="pubhtml-new-cat-input" type="text" maxlength="60" class="pubhtml-input pubhtml-cat-add-input" placeholder="Nhập tên phân loại mới (ví dụ: Từ vựng lớp 12)..." value="${esc(
+        <div class="publib-cat-list pubhtml-cat-chips">${rowsHtml}</div>
+        <div class="publib-cat-add">
+          <input id="pubhtml-new-cat-input" type="text" maxlength="60" class="publib-input" placeholder="Thêm phân loại..." value="${esc(
             ctx,
             st.newCatInput
           )}" ${st.catSaving ? 'disabled' : ''} />
-          <button type="button" id="pubhtml-add-cat-btn" class="pubhtml-cat-add-btn" ${
+          <button type="button" id="pubhtml-add-cat-btn" class="publib-btn-crimson publib-btn-add" ${
             st.catSaving ? 'disabled' : ''
-          }>+ Thêm phân loại</button>
+          }>Thêm</button>
         </div>
       </section>
     `;
@@ -695,41 +720,33 @@
     { key: 'dislike', icon: '/assets/reactions/khong-thich.svg', label: 'Không thích' },
   ];
 
-  function renderItemReactionsHtml(ctx, itemId) {
+  function renderItemReactionsInlineHtml(ctx, itemId) {
     const map = ctx.appState?.data?.publicHtmlReactions;
     const rec = map && typeof map === 'object' ? map[itemId] : null;
     if (!rec || Number(rec.total || 0) <= 0) return '';
-    const pills = ADMIN_REACTION_DEFS.filter((r) => Number(rec[r.key] || 0) > 0)
-      .map(
-        (r) =>
-          `<span class="pubhtml-react-pill" title="${esc(ctx, r.label)}"><img class="hd-react-icon" src="${r.icon}" alt="${esc(ctx, r.label)}" width="15" height="15" /> ${Number(rec[r.key])}</span>`
-      )
-      .join('');
-    if (!pills) return '';
-    return `
-      <div class="pubhtml-react-row" aria-label="Cảm xúc học sinh và khách">
-        ${pills}
-        <span class="pubhtml-react-total">Tổng: ${Number(rec.total || 0)}</span>
-      </div>
-    `;
+    return `<span class="publib-item-react">· ${Number(rec.total)} cảm xúc</span>`;
   }
 
-  function renderItemCardsHtml(ctx, items, st) {
+  function renderHtmlTableRowsHtml(ctx, items, st) {
     const filtered = getFilteredItems(items, st);
     if (items.length === 0) {
       return `
-        <div class="pubhtml-empty-state">
-          <p class="pubhtml-empty-title">Chưa có mục HTML công khai nào</p>
-          <p class="pubhtml-empty-desc">Cô Mai hãy tải file .html / .zip ở biểu mẫu phía trên để đăng lên Trang chủ.</p>
-        </div>
+        <tr>
+          <td colspan="5" class="publib-empty-cell">
+            <strong>Chưa có mục HTML công khai nào</strong>
+            <span>Cô Mai hãy tải file .html / .zip ở khung bên phải để đăng lên Trang chủ.</span>
+          </td>
+        </tr>
       `;
     }
     if (filtered.length === 0) {
       return `
-        <div class="pubhtml-empty-state">
-          <p class="pubhtml-empty-title">Không tìm thấy mục phù hợp</p>
-          <p class="pubhtml-empty-desc">Thử đổi từ khóa tìm kiếm hoặc chọn bộ lọc Tất cả.</p>
-        </div>
+        <tr>
+          <td colspan="5" class="publib-empty-cell">
+            <strong>Không tìm thấy mục phù hợp</strong>
+            <span>Thử đổi từ khóa tìm kiếm hoặc chọn "Tất cả phân loại".</span>
+          </td>
+        </tr>
       `;
     }
 
@@ -737,66 +754,52 @@
       .map((item) => {
         const id = String(item.id || '');
         const catId = normalizeCategoryId(item.category) || 'doc';
-        const isDoc = catId === 'doc';
-        const isGame = catId === 'game';
-        const catLabel = cleanLegacyHtmlLabel(resolveCategoryLabel(ctx, catId, item.categoryLabel)) || getDefaultCategoryLabel(catId);
-        const catPillClass = isDoc ? 'is-doc' : isGame ? 'is-game' : 'is-custom';
-        const cover =
-          normalizeCoverUrl(item.cover) ||
-          (isDoc ? '/assets/card-sky-emerald-pattern.svg' : '/assets/card-html-game.svg');
+        const catLabel =
+          cleanLegacyHtmlLabel(resolveCategoryLabel(ctx, catId, item.categoryLabel)) ||
+          getDefaultCategoryLabel(catId);
         const fileUrl = String(item.file || '');
         const fileName = item.fileName || (fileUrl ? fileUrl.split('/').pop() : '') || 'index.html';
-        const fileSize = item.fileSize || '';
-        const tags = Array.isArray(item.tags) ? item.tags.slice(0, 5) : [];
-        const tone = ['crimson', 'cobalt', 'emerald'].includes(item.tone) ? item.tone : 'crimson';
+        const isZip = /\.zip$/i.test(fileName);
+        const badgeLabel = isZip ? 'ZIP' : 'HTML';
+        const badgeCls = isZip ? 'is-zip' : 'is-html';
+        const isVisible = !item.hidden;
         const isEditingThis = st.editingId && st.editingId === id;
+        const dateLabel = formatShortDate(item.createdAt);
 
         return `
-          <article class="pubhtml-item-card ${isEditingThis ? 'is-editing' : ''}" data-pubhtml-id="${esc(ctx, id)}">
-            <div class="pubhtml-item-cover-wrap is-tone-${esc(ctx, tone)}">
-              <img src="${esc(ctx, resolveCoverDisplaySrc(cover) || cover)}" alt="${esc(ctx, item.title || '')}" class="pubhtml-item-cover" loading="lazy" />
-            </div>
-            <div class="pubhtml-item-body">
-              <div class="pubhtml-item-meta">
-                <span class="pubhtml-cat-pill ${catPillClass}">${esc(ctx, catLabel)}</span>
-                <span class="pubhtml-tone-pill is-${esc(ctx, tone)}">${
-          tone === 'cobalt' ? 'Cobalt' : tone === 'emerald' ? 'Emerald' : 'Crimson'
-        }</span>
-                ${
-                  item.createdAt
-                    ? `<span class="pubhtml-item-date">${esc(ctx, item.createdAt)}</span>`
-                    : ''
-                }
+          <tr class="publib-tr${isEditingThis ? ' is-editing' : ''}${isVisible ? '' : ' is-hidden-item'}" data-pubhtml-id="${esc(ctx, id)}">
+            <td class="publib-td-title">
+              <div class="publib-item-cell">
+                <span class="publib-type-badge ${badgeCls}">${badgeLabel}</span>
+                <div class="publib-item-meta">
+                  ${
+                    fileUrl
+                      ? `<a href="${esc(ctx, fileUrl)}" target="_blank" rel="noopener" class="publib-item-link" title="${esc(ctx, item.title || 'Không tiêu đề')}">${esc(ctx, item.title || 'Không tiêu đề')}</a>`
+                      : `<span class="publib-item-link">${esc(ctx, item.title || 'Không tiêu đề')}</span>`
+                  }
+                  <div class="publib-item-sub">
+                    <span class="publib-item-fname">${esc(ctx, fileName)}</span>
+                    ${renderItemReactionsInlineHtml(ctx, id)}
+                  </div>
+                </div>
               </div>
-              <h3 class="pubhtml-item-title">${esc(ctx, item.title || 'Không tiêu đề')}</h3>
-              <div class="pubhtml-item-file">
-                <span>${esc(ctx, fileName)}</span>
-                ${fileSize ? `<span>· ${esc(ctx, fileSize)}</span>` : ''}
+            </td>
+            <td class="publib-td-cat" data-label="Phân loại">
+              <span class="publib-cat-badge">${esc(ctx, catLabel)}</span>
+            </td>
+            <td class="publib-td-date" data-label="Ngày đăng">${esc(ctx, dateLabel)}</td>
+            <td class="publib-td-toggle" data-label="Hiển thị">
+              <button type="button" role="switch" aria-checked="${isVisible ? 'true' : 'false'}" aria-label="${isVisible ? 'Ẩn khỏi Trang chủ' : 'Hiện lên Trang chủ'}: ${esc(ctx, item.title || '')}" data-pubhtml-toggle="${esc(ctx, id)}" class="publib-switch${isVisible ? ' is-on' : ''}" title="${isVisible ? 'Đang hiển thị — bấm để ẩn' : 'Đang ẩn — bấm để hiển thị'}">
+                <span class="publib-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </td>
+            <td class="publib-td-actions" data-label="Thao tác">
+              <div class="publib-row-actions">
+                <button type="button" data-pubhtml-edit="${esc(ctx, id)}" class="publib-icon-btn" aria-label="Sửa ${esc(ctx, item.title || '')}" title="Sửa">${PUBLIB_ICONS.edit}</button>
+                <button type="button" data-pubhtml-delete="${esc(ctx, id)}" class="publib-icon-btn is-danger" aria-label="Xóa ${esc(ctx, item.title || '')}" title="Xóa">${PUBLIB_ICONS.trash}</button>
               </div>
-              ${
-                item.summary
-                  ? `<p class="pubhtml-item-summary">${esc(ctx, item.summary)}</p>`
-                  : ''
-              }
-              ${
-                tags.length > 0
-                  ? `<div class="pubhtml-item-tags">${tags
-                      .map((t) => `<span class="pubhtml-tag">${esc(ctx, cleanLegacyHtmlTag(t))}</span>`)
-                      .join('')}</div>`
-                  : ''
-              }
-              ${renderItemReactionsHtml(ctx, id)}
-            </div>
-            <div class="pubhtml-item-actions">
-              ${
-                fileUrl
-                  ? `<a href="${esc(ctx, fileUrl)}" target="_blank" rel="noopener" class="pubhtml-action-btn is-preview">Xem thử ↗</a>`
-                  : ''
-              }
-              <button type="button" data-pubhtml-edit="${esc(ctx, id)}" class="pubhtml-action-btn is-edit">Sửa</button>
-              <button type="button" data-pubhtml-delete="${esc(ctx, id)}" class="pubhtml-action-btn is-delete">Xóa</button>
-            </div>
-          </article>
+            </td>
+          </tr>
         `;
       })
       .join('');
@@ -866,15 +869,11 @@
       step === 1
         ? `
           <input id="pubhtml-file-input" type="file" accept=".html,.htm,.zip" class="sr-only" />
-          <div class="pubhtml-big-grid">
-            <label for="pubhtml-file-input" id="pubhtml-dropzone" class="pubhtml-big-card is-file">
-              <span class="pubhtml-big-icon" aria-hidden="true">${uploadIcon}</span>
-              <span>
-                <span class="pubhtml-big-title">Tải file .html / .zip</span>
-                <span class="pubhtml-big-sub">Chọn hoặc kéo thả file .html, .htm hoặc gói .zip từ máy</span>
-              </span>
-            </label>
-          </div>
+          <label for="pubhtml-file-input" id="pubhtml-dropzone" class="publib-dropzone">
+            <span class="publib-drop-icon" aria-hidden="true">${PUBLIB_ICONS.upload}</span>
+            <span class="publib-drop-title">Tải file .html, .htm hoặc .zip</span>
+            <span class="publib-drop-sub">Kéo thả hoặc bấm để chọn file</span>
+          </label>
           ${
             st.pendingBundle && st.pendingBundle.error
               ? `<div class="pubhtml-error-banner" role="alert">${esc(ctx, st.pendingBundle.error)}</div>`
@@ -1091,211 +1090,131 @@
         `;
 
     const sectionSwitcherHtml = `
-      <div class="pubdocs-switcher" role="tablist" aria-label="Chọn kho công khai">
-        <button type="button" role="tab" aria-selected="${st.activeSection === 'html' ? 'true' : 'false'}" data-pubhtml-section="html" class="pubdocs-switch-btn${st.activeSection === 'html' ? ' is-active' : ''}">
-          <span>Tự học (.html / .zip)</span>
-          <span class="pubdocs-switch-cnt">${totalCount}</span>
+      <div class="publib-tabs" role="tablist" aria-label="Chọn kho công khai">
+        <button type="button" role="tab" aria-selected="${st.activeSection === 'html' ? 'true' : 'false'}" data-pubhtml-section="html" class="publib-tab-btn${st.activeSection === 'html' ? ' is-active' : ''}">
+          <strong>Tự học</strong>
+          <span>.html / .zip</span>
         </button>
-        <button type="button" role="tab" aria-selected="${st.activeSection === 'docs' ? 'true' : 'false'}" data-pubhtml-section="docs" class="pubdocs-switch-btn${st.activeSection === 'docs' ? ' is-active' : ''}">
-          <span>Tài liệu (PDF, Word, Ảnh)</span>
-          <span class="pubdocs-switch-cnt">${(st.docs?.items || []).length}</span>
+        <button type="button" role="tab" aria-selected="${st.activeSection === 'docs' ? 'true' : 'false'}" data-pubhtml-section="docs" class="publib-tab-btn${st.activeSection === 'docs' ? ' is-active' : ''}">
+          <strong>Tài liệu</strong>
+          <span>PDF · Word · Ảnh</span>
         </button>
       </div>
     `;
 
+    const visibleHtmlCount = items.filter((it) => it && !it.hidden).length;
+
     if (st.activeSection === 'docs') {
+      const ds = st.docs;
+      const visibleDocsCount = (ds?.items || []).filter((it) => it && !it.hidden).length;
+      const docCatCount = (ds?.categories || []).length;
+      let docReacts = 0;
+      for (const it of ds?.items || []) {
+        const rx = ds.reactions?.[it.id];
+        if (rx && Number(rx.total) > 0) docReacts += Number(rx.total);
+      }
       return `
-        <div class="pubhtml-shell">
-          <section class="pubhtml-header-card surface-panel">
-            <div class="pubhtml-header-copy">
-              <div class="pubhtml-header-badge">
-                ${globeIcon}
-                <span>Công khai · Góc học mở Trang chủ</span>
+        <div class="publib-shell">
+          <header class="publib-header">
+            <div class="publib-header-left">
+              <div class="publib-eyebrow">
+                <span class="publib-dot" aria-hidden="true"></span>
+                <span>Công khai trên Góc học mở</span>
               </div>
-              <h1 class="pubhtml-title">Thư viện công khai · Tự học &amp; Tài liệu</h1>
+              <h1 class="publib-title">Thư viện công khai</h1>
+              <p class="publib-summary">${visibleDocsCount} file đang công khai · ${docCatCount} phân loại · ${docReacts} lượt thả cảm xúc</p>
             </div>
-            ${sectionSwitcherHtml}
-          </section>
+            <div class="publib-header-right">
+              <a href="/tu-hoc" target="_blank" rel="noopener" class="publib-ext-btn">Xem trang Tài liệu ↗</a>
+              ${sectionSwitcherHtml}
+            </div>
+          </header>
           ${renderDocsSection(ctx, st)}
         </div>
       `;
     }
 
     return `
-      <div class="pubhtml-shell">
-        <section class="pubhtml-header-card surface-panel">
-          <div class="pubhtml-header-copy">
-            <div class="pubhtml-header-badge">
-              ${globeIcon}
-              <span>Công khai · Góc học mở Trang chủ</span>
+      <div class="publib-shell">
+        <header class="publib-header">
+          <div class="publib-header-left">
+            <div class="publib-eyebrow">
+              <span class="publib-dot" aria-hidden="true"></span>
+              <span>Công khai trên Góc học mở</span>
             </div>
-            <h1 class="pubhtml-title">Thư viện công khai · Tự học &amp; Tài liệu</h1>
+            <h1 class="publib-title">Thư viện công khai</h1>
+            <p class="publib-summary">${visibleHtmlCount} mục đang công khai · ${categories.length} phân loại · ${primaryCatCount} ${esc(
+      ctx,
+      String(primaryCat.label || '').toLowerCase()
+    )}</p>
           </div>
-          ${sectionSwitcherHtml}
-        </section>
+          <div class="publib-header-right">
+            ${sectionSwitcherHtml}
+          </div>
+        </header>
 
-        <section class="mob-kpi-strip mob-kpi-3 pubhtml-kpi-strip grid grid-cols-3 gap-3" aria-label="Thống kê Thư viện mở">
-          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted">
-              <span class="mob-hide">Tổng mục công khai</span>
-              <span class="mob-only">Tổng mục</span>
-            </div>
-            <div class="text-lg sm:text-2xl font-black text-ink-navy font-display tabular-nums mt-1">${totalCount}</div>
-          </div>
-          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted">
-              <span class="mob-hide">Số phân loại</span>
-              <span class="mob-only">Phân loại</span>
-            </div>
-            <div class="text-lg sm:text-2xl font-black text-brand-red font-display tabular-nums mt-1">${categories.length}</div>
-          </div>
-          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted truncate">${esc(ctx, primaryCat.label)}</div>
-            <div class="text-lg sm:text-2xl font-black text-emerald-700 font-display tabular-nums mt-1">${primaryCatCount}</div>
-          </div>
-        </section>
-
-        <section class="pubhtml-form-card surface-panel" aria-label="Biểu mẫu đăng HTML Trang chủ">
-          <div class="pubhtml-form-head">
-            <div>
-              <h2 class="pubhtml-form-title">
-                ${
-                  st.editingId
-                    ? `Chỉnh sửa mục: ${esc(ctx, st.title || st.editingId)}`
-                    : step === 1
-                    ? 'Đăng mục HTML mới lên Trang chủ'
-                    : step === 'code'
-                    ? 'Dán mã nguồn HTML5'
-                    : 'Thông tin hiển thị trên Trang chủ'
-                }
-              </h2>
-              ${
-                st.editingId
-                  ? '<p class="pubhtml-form-desc">Có thể sửa thông tin hiển thị mà không cần tải lại file, hoặc chọn file/mã mới để thay thế.</p>'
-                  : step === 2
-                  ? '<p class="pubhtml-form-desc">Hoàn thiện tiêu đề, phân loại và ảnh bìa rồi nhấn Đăng lên Trang chủ.</p>'
-                  : ''
-              }
-            </div>
-            ${
-              st.editingId
-                ? `<span class="pubhtml-edit-badge">Đang sửa</span>`
-                : ''
-            }
-          </div>
-          ${formSectionBodyHtml}
-        </section>
-
-        ${renderCategoryManagerHtml(ctx, categories, countMap, st)}
-
-        <section class="pubhtml-list-section surface-panel" aria-label="Danh sách HTML đang công khai">
-          <div class="pubhtml-list-header">
-            <div>
-              <h2 class="pubhtml-list-title">Đang hiển thị trên Trang chủ (${totalCount})</h2>
-              <p class="pubhtml-list-desc">Mục mới nhất luôn nằm đầu danh sách Góc học mở.</p>
-            </div>
-          </div>
-
-          <div class="pubhtml-list-toolbar">
-            <div class="pubhtml-search-wrap">
-              <span class="pubhtml-search-icon" aria-hidden="true">${searchIcon}</span>
-              <input id="pubhtml-search" type="search" class="pubhtml-search-input" placeholder="Tìm theo tiêu đề, tên file, mô tả..." value="${esc(
-                ctx,
-                st.searchQuery
-              )}" />
-            </div>
-            ${(() => {
-              if (categories.length <= 6) {
-                return `
-                  <div class="pubhtml-filter-pills mob-chip-rail" role="tablist" aria-label="Lọc theo loại">
-                    <button type="button" data-pubhtml-filter="all" class="pubhtml-filter-pill ${
-                      st.filterCat === 'all' ? 'is-active' : ''
-                    }">Tất cả (${totalCount})</button>
-                    ${categories
-                      .map((cat) => {
-                        const cnt = countMap.get(cat.id) || 0;
-                        return `<button type="button" data-pubhtml-filter="${esc(
-                          ctx,
-                          cat.id
-                        )}" class="pubhtml-filter-pill ${
-                          st.filterCat === cat.id ? 'is-active' : ''
-                        }">${esc(ctx, cat.label)} (${cnt})</button>`;
-                      })
-                      .join('')}
-                  </div>
-                `;
-              }
-              const quickCats = categories.slice(0, 4);
-              const quickSet = new Set(quickCats.map((c) => c.id));
-              const activeCatObj = categories.find((c) => c.id === st.filterCat) || null;
-              const triggerIsActive = Boolean(activeCatObj && !quickSet.has(activeCatObj.id));
-              const triggerText = triggerIsActive
-                ? `${activeCatObj.label} (${countMap.get(activeCatObj.id) || 0})`
-                : `Tất cả phân loại (${categories.length})`;
-              const pickerSearchNorm = normalizeText(st.filterPickerSearch || '');
-              const opts = [{ id: 'all', label: 'Tất cả phân loại', cnt: totalCount }, ...categories.map((c) => ({ id: c.id, label: c.label, cnt: countMap.get(c.id) || 0 }))];
-              return `
-                <div class="pubhtml-filter-compact" role="group" aria-label="Lọc theo phân loại A–Z">
-                  <button type="button" data-pubhtml-filter="all" class="pubhtml-filter-pill ${
-                    st.filterCat === 'all' ? 'is-active' : ''
-                  }">Tất cả (${totalCount})</button>
-                  <div class="pubhtml-cat-picker ${st.filterPickerOpen ? 'is-open' : ''}">
-                    <button type="button" id="pubhtml-filter-picker-toggle" class="pubhtml-cat-trigger ${
-                      triggerIsActive ? 'is-active' : ''
-                    }" aria-haspopup="listbox" aria-expanded="${st.filterPickerOpen ? 'true' : 'false'}">
-                      <span aria-hidden="true">📂</span>
-                      <span>${esc(ctx, triggerText)}</span>
-                      <span class="pubhtml-cat-caret" aria-hidden="true">▾</span>
-                    </button>
-                    <div class="pubhtml-cat-menu" role="dialog" aria-label="Chọn phân loại A–Z">
-                      <input id="pubhtml-filter-picker-search" type="search" class="pubhtml-input pubhtml-cat-search" placeholder="Tìm phân loại A–Z..." value="${esc(
-                        ctx,
-                        st.filterPickerSearch || ''
-                      )}" autocomplete="off" />
-                      <div class="pubhtml-cat-grid" role="listbox">
-                        ${opts
-                          .map((opt) => {
-                            const hiddenAttr =
-                              pickerSearchNorm && !normalizeText(opt.label).includes(pickerSearchNorm)
-                                ? ' hidden'
-                                : '';
-                            return `
-                              <button type="button" data-pubhtml-filter="${esc(ctx, opt.id)}" data-pubhtml-opt-label="${esc(
-                              ctx,
-                              opt.label
-                            )}" class="pubhtml-cat-opt ${st.filterCat === opt.id ? 'is-active' : ''}"${hiddenAttr}>
-                                <span class="pubhtml-cat-opt-text">${esc(ctx, opt.label)}</span>
-                                <span class="pubhtml-cat-opt-cnt">${opt.cnt}</span>
-                              </button>
-                            `;
-                          })
-                          .join('')}
-                        <p id="pubhtml-filter-picker-empty" class="pubhtml-cat-empty" hidden>Không tìm thấy phân loại phù hợp.</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="pubhtml-quick-rail" role="tablist" aria-label="Phân loại A–Z">
-                    ${quickCats
-                      .map((cat) => {
-                        const cnt = countMap.get(cat.id) || 0;
-                        return `<button type="button" data-pubhtml-filter="${esc(
-                          ctx,
-                          cat.id
-                        )}" class="pubhtml-filter-pill ${
-                          st.filterCat === cat.id ? 'is-active' : ''
-                        }">${esc(ctx, cat.label)} (${cnt})</button>`;
-                      })
-                      .join('')}
-                  </div>
+        <div class="publib-grid">
+          <section class="publib-table-card" aria-label="Danh sách HTML đang công khai">
+            <div class="publib-table-toolbar">
+              <h2 class="publib-table-heading">Đang hiển thị trên Trang chủ</h2>
+              <div class="publib-toolbar-controls">
+                <div class="publib-search-wrap">
+                  <span class="publib-search-icon" aria-hidden="true">${PUBLIB_ICONS.search}</span>
+                  <input id="pubhtml-search" type="search" class="publib-search-input" placeholder="Tìm tiêu đề, tên file..." value="${esc(
+                    ctx,
+                    st.searchQuery
+                  )}" />
                 </div>
-              `;
-            })()}
-          </div>
+                <select id="pubhtml-filter-cat" class="publib-filter-select" aria-label="Lọc theo phân loại">
+                  <option value="all" ${st.filterCat === 'all' ? 'selected' : ''}>Tất cả phân loại</option>
+                  ${categories
+                    .map(
+                      (cat) =>
+                        `<option value="${esc(ctx, cat.id)}" ${
+                          st.filterCat === cat.id ? 'selected' : ''
+                        }>${esc(ctx, cat.label)} (${countMap.get(cat.id) || 0})</option>`
+                    )
+                    .join('')}
+                </select>
+              </div>
+            </div>
 
-          <div id="pubhtml-item-list" class="pubhtml-item-list">
-            ${renderItemCardsHtml(ctx, items, st)}
-          </div>
-        </section>
+            <div class="publib-table-wrap">
+              <table class="publib-table">
+                <thead>
+                  <tr>
+                    <th class="publib-th-title">Tiêu đề</th>
+                    <th class="publib-th-cat">Phân loại</th>
+                    <th class="publib-th-date">Ngày đăng</th>
+                    <th class="publib-th-toggle">Hiển thị</th>
+                    <th class="publib-th-actions">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="pubhtml-table-body">
+                  ${renderHtmlTableRowsHtml(ctx, items, st)}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <aside class="publib-side">
+            <section class="publib-side-card pubhtml-form-card" aria-label="Đăng mục HTML mới">
+              <div class="publib-side-head">
+                <h2 class="publib-side-title">${
+                  st.editingId
+                    ? 'Chỉnh sửa mục'
+                    : step === 1
+                    ? 'Đăng mục HTML mới'
+                    : 'Thông tin hiển thị'
+                }</h2>
+                ${st.editingId ? '<span class="publib-edit-badge">Đang sửa</span>' : ''}
+              </div>
+              ${formSectionBodyHtml}
+            </section>
+
+            ${renderCategoryManagerHtml(ctx, categories, countMap, st)}
+          </aside>
+        </div>
       </div>
     `;
   }
@@ -1304,6 +1223,71 @@
     if (!rootEl) return;
     const st = ensureState(ctx);
     const items = getPublicItems(ctx);
+
+    rootEl.querySelectorAll('[data-pubhtml-toggle]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-pubhtml-toggle') || '';
+        const item = items.find((it) => String(it?.id || '') === id);
+        if (!item || btn.disabled) return;
+        const prevHidden = Boolean(item.hidden);
+        const nextHidden = !prevHidden;
+        btn.disabled = true;
+        item.hidden = nextHidden;
+        const row = btn.closest('tr');
+        btn.classList.toggle('is-on', !nextHidden);
+        btn.setAttribute('aria-checked', !nextHidden ? 'true' : 'false');
+        if (row) row.classList.toggle('is-hidden-item', nextHidden);
+
+        try {
+          const catId = normalizeCategoryId(item.category) || getDefaultCategoryId(getCategories(ctx));
+          const res = await ctx.apiFetch('/api/public-html/save', {
+            method: 'POST',
+            body: {
+              id,
+              title: item.title || '',
+              category: catId,
+              categoryLabel: resolveCategoryLabel(ctx, catId, item.categoryLabel),
+              tone: ['crimson', 'cobalt', 'emerald'].includes(item.tone) ? item.tone : 'crimson',
+              cover: normalizeCoverUrl(item.cover) || DEFAULT_COVER,
+              summary: String(item.summary || '').trim().slice(0, 320),
+              tags: Array.isArray(item.tags) ? item.tags : [],
+              file: String(item.file || ''),
+              appKey: item.appKey || extractAppKeyFromFile(item.file),
+              fileName: item.fileName || '',
+              fileSize: item.fileSize || '',
+              hidden: nextHidden,
+            },
+          });
+          if (!res || !res.ok) {
+            throw new Error(res?.error || 'Không thể cập nhật trạng thái hiển thị.');
+          }
+          if (!ctx.appState.data) ctx.appState.data = {};
+          if (Array.isArray(res.categories)) ctx.appState.data.publicHtmlCategories = res.categories;
+          if (Array.isArray(res.items)) ctx.appState.data.publicHtmlItems = res.items;
+          ctx.showToast(
+            nextHidden ? `Đã ẩn "${item.title}" khỏi Trang chủ.` : `Đã hiển thị "${item.title}" trên Trang chủ.`,
+            'success'
+          );
+          const summaryEl = document.querySelector('.publib-summary');
+          if (summaryEl) {
+            const allItems = getPublicItems(ctx);
+            const visCnt = allItems.filter((it) => it && !it.hidden).length;
+            const cats = getCategories(ctx);
+            const pCat = cats[0] || DEFAULT_CATEGORIES[0];
+            const pCnt = buildCategoryCountMap(allItems).get(pCat.id) || 0;
+            summaryEl.textContent = `${visCnt} mục đang công khai · ${cats.length} phân loại · ${pCnt} ${String(pCat.label || '').toLowerCase()}`;
+          }
+        } catch (err) {
+          item.hidden = prevHidden;
+          btn.classList.toggle('is-on', !prevHidden);
+          btn.setAttribute('aria-checked', !prevHidden ? 'true' : 'false');
+          if (row) row.classList.toggle('is-hidden-item', prevHidden);
+          ctx.showToast(err?.message || 'Không thể cập nhật trạng thái hiển thị.', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    });
 
     rootEl.querySelectorAll('[data-pubhtml-edit]').forEach((btn) => {
       btn.onclick = () => {
@@ -2210,11 +2194,20 @@
     if (searchInput) {
       searchInput.oninput = () => {
         st.searchQuery = searchInput.value;
-        const listEl = document.getElementById('pubhtml-item-list');
-        if (listEl) {
-          listEl.innerHTML = renderItemCardsHtml(ctx, getPublicItems(ctx), st);
-          bindListActions(ctx, listEl);
+        const tbodyEl = document.getElementById('pubhtml-table-body');
+        if (tbodyEl) {
+          tbodyEl.innerHTML = renderHtmlTableRowsHtml(ctx, getPublicItems(ctx), st);
+          bindListActions(ctx, tbodyEl);
         }
+      };
+    }
+
+    const htmlFilterSelect = document.getElementById('pubhtml-filter-cat');
+    if (htmlFilterSelect) {
+      htmlFilterSelect.onchange = () => {
+        syncDraftFromDom();
+        st.filterCat = htmlFilterSelect.value || 'all';
+        ctx.render();
       };
     }
 
@@ -2308,7 +2301,7 @@
     global.__msMaiPubHtmlOutsidePicker = closeAdminPickerOnOutside;
     document.addEventListener('click', closeAdminPickerOnOutside);
 
-    bindListActions(ctx, document.getElementById('pubhtml-item-list'));
+    bindListActions(ctx, document.getElementById('pubhtml-table-body'));
 
     document.querySelectorAll('[data-pubhtml-section]').forEach((btn) => {
       btn.onclick = () => {
@@ -2355,7 +2348,7 @@
     ctx.render();
 
     try {
-      const res = await ctx.apiFetch('/api/public/docs', { method: 'GET' });
+      const res = await ctx.apiFetch('/api/public/docs?includeHidden=1', { method: 'GET' });
       if (reqId !== docFetchSeq) return;
       if (!res || !res.ok) throw new Error(res?.error || 'Không thể tải danh sách tài liệu.');
       ds.categories = Array.isArray(res.categories) && res.categories.length
@@ -2434,19 +2427,7 @@
     }
   }
 
-  function renderDocsSection(ctx, st) {
-    const ds = st.docs;
-    if (!ds.loadedOnce && !ds.loading) {
-      setTimeout(() => loadPublicDocsData(ctx, false), 0);
-    }
-    const totalDocs = ds.items.length;
-    const totalCats = ds.categories.length;
-    let totalReacts = 0;
-    for (const it of ds.items) {
-      const rx = ds.reactions[it.id];
-      if (rx && Number(rx.total) > 0) totalReacts += Number(rx.total);
-    }
-
+  function renderDocsTableRowsHtml(ctx, ds) {
     const q = normDocSearch(ds.searchQuery);
     const filtered = ds.items.filter((it) => {
       if (ds.filterCat !== 'all' && it.category !== ds.filterCat) return false;
@@ -2455,6 +2436,75 @@
       return hay.includes(q);
     });
 
+    if (ds.items.length === 0) {
+      return `
+        <tr>
+          <td colspan="5" class="publib-empty-cell">
+            <strong>Chưa có file PDF, Word hoặc hình ảnh nào được đăng</strong>
+            <span>Cô chọn tệp ở khung bên phải để đăng lên mục Tài liệu nhé!</span>
+          </td>
+        </tr>
+      `;
+    }
+    if (filtered.length === 0) {
+      return `
+        <tr>
+          <td colspan="5" class="publib-empty-cell">
+            <strong>Không tìm thấy tài liệu khớp với bộ lọc</strong>
+            <span>Thử đổi từ khóa tìm kiếm hoặc chọn "Tất cả phân loại".</span>
+          </td>
+        </tr>
+      `;
+    }
+
+    return filtered
+      .map((it) => {
+        const badge = getDocExtBadge(it);
+        const isVisible = !it.hidden;
+        const isEditingThis = ds.editingId && ds.editingId === it.id;
+        const dateLabel = formatShortDate(it.createdAt);
+        const subMeta = [it.fileName || '', it.fileSize || ''].filter(Boolean).join(' · ');
+        return `
+          <tr class="publib-tr${isEditingThis ? ' is-editing' : ''}${isVisible ? '' : ' is-hidden-item'}" data-pubdocs-id="${esc(ctx, it.id)}">
+            <td class="publib-td-title">
+              <div class="publib-item-cell">
+                <span class="publib-type-badge ${badge.cls}">${esc(ctx, badge.label)}</span>
+                <div class="publib-item-meta">
+                  <a href="${esc(ctx, it.fileUrl)}" target="_blank" rel="noopener" class="publib-item-link" title="${esc(ctx, it.title)}">${esc(ctx, it.title)}</a>
+                  <div class="publib-item-sub">
+                    <span class="publib-item-fname">${esc(ctx, subMeta || it.fileType || 'FILE')}</span>
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td class="publib-td-cat" data-label="Phân loại">
+              <span class="publib-cat-badge">${esc(ctx, it.categoryLabel || 'Tài liệu')}</span>
+            </td>
+            <td class="publib-td-date" data-label="Ngày đăng">${esc(ctx, dateLabel)}</td>
+            <td class="publib-td-toggle" data-label="Hiển thị">
+              <button type="button" role="switch" aria-checked="${isVisible ? 'true' : 'false'}" aria-label="${isVisible ? 'Ẩn khỏi trang Tài liệu' : 'Hiện lên trang Tài liệu'}: ${esc(ctx, it.title)}" data-pubdocs-toggle="${esc(ctx, it.id)}" class="publib-switch${isVisible ? ' is-on' : ''}" title="${isVisible ? 'Đang hiển thị — bấm để ẩn' : 'Đang ẩn — bấm để hiển thị'}">
+                <span class="publib-switch-thumb" aria-hidden="true"></span>
+              </button>
+            </td>
+            <td class="publib-td-actions" data-label="Thao tác">
+              <div class="publib-row-actions">
+                <button type="button" data-pubdocs-edit="${esc(ctx, it.id)}" class="publib-icon-btn" aria-label="Sửa ${esc(ctx, it.title)}" title="Sửa">${PUBLIB_ICONS.edit}</button>
+                <button type="button" data-pubdocs-delete="${esc(ctx, it.id)}" class="publib-icon-btn is-danger" aria-label="Xóa ${esc(ctx, it.title)}" title="Xóa">${PUBLIB_ICONS.trash}</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function renderDocsSection(ctx, st) {
+    const ds = st.docs;
+    if (!ds.loadedOnce && !ds.loading) {
+      setTimeout(() => loadPublicDocsData(ctx, false), 0);
+    }
+    const sortedCats = sortAlphaVi(ds.categories);
+    const totalDocs = ds.items.length;
     const isEditing = Boolean(ds.editingId);
     const badgeLabel =
       ds.fileType === 'PDF'
@@ -2465,148 +2515,46 @@
         ? 'ẢNH'
         : 'FILE';
 
+    const canDeleteCat = sortedCats.length > 1;
+    const catRowsHtml = sortedCats
+      .map((c) => {
+        if (ds.renamingCatId === c.id) {
+          return `
+            <div class="publib-cat-row is-editing">
+              <input id="pubdocs-rename-cat-input" type="text" value="${esc(ctx, ds.renamingCatLabel)}" maxlength="60" class="publib-input publib-cat-edit-input" ${ds.savingCat ? 'disabled' : ''} />
+              <div class="publib-cat-actions">
+                <button type="button" id="btn-pubdocs-save-rename-cat" class="publib-cat-mini-btn is-save" ${ds.savingCat ? 'disabled' : ''}>Lưu</button>
+                <button type="button" id="btn-pubdocs-cancel-rename-cat" class="publib-cat-mini-btn" ${ds.savingCat ? 'disabled' : ''}>Hủy</button>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="publib-cat-row">
+            <span class="publib-cat-name" title="${esc(ctx, c.label)}">${esc(ctx, c.label)}</span>
+            <span class="publib-cat-count">${Number(c.count || 0)}</span>
+            <div class="publib-cat-actions">
+              <button type="button" data-pubdocs-rename-cat="${esc(ctx, c.id)}" class="publib-icon-btn" aria-label="Đổi tên ${esc(ctx, c.label)}" title="Đổi tên" ${ds.savingCat ? 'disabled' : ''}>${PUBLIB_ICONS.edit}</button>
+              <button type="button" data-pubdocs-delete-cat="${esc(ctx, c.id)}" class="publib-icon-btn is-danger" aria-label="Xóa ${esc(ctx, c.label)}" title="${canDeleteCat ? 'Xóa phân loại' : 'Cần giữ lại ít nhất 1 phân loại'}" ${!canDeleteCat || ds.savingCat ? 'disabled' : ''}>${PUBLIB_ICONS.trash}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
     return `
-      <div class="pubdocs-wrap space-y-4">
-        <section class="mob-kpi-strip mob-kpi-3 pubhtml-kpi-strip grid grid-cols-3 gap-3" aria-label="Thống kê Tài liệu">
-          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted truncate">Tổng file tài liệu</div>
-            <div class="text-lg sm:text-2xl font-black text-ink-navy font-display tabular-nums mt-1">${totalDocs}</div>
-          </div>
-          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted truncate">Phân loại tài liệu</div>
-            <div class="text-lg sm:text-2xl font-black text-brand-red font-display tabular-nums mt-1">${totalCats}</div>
-          </div>
-          <div class="surface-panel p-3 sm:p-4 min-w-0 pubhtml-kpi-card">
-            <div class="text-xs font-bold text-ink-muted truncate">Lượt thả cảm xúc</div>
-            <div class="text-lg sm:text-2xl font-black text-emerald-700 font-display tabular-nums mt-1">${totalReacts}</div>
-          </div>
-        </section>
-
-        <div id="pubdocs-editor-card" class="surface-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-base sm:text-lg font-extrabold text-ink-navy">
-                ${isEditing ? 'Chỉnh sửa Tài liệu công khai' : 'Đăng file PDF, Word, Hình ảnh lên mục Tài liệu'}
-              </h2>
-              <p class="text-xs text-ink-muted mt-0.5">Mọi tệp cô đăng tại đây sẽ hiển thị ngay trên trang Tài liệu công khai để học sinh xem hoặc tải về.</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <a href="/tu-hoc" target="_blank" rel="noopener" class="mat-secondary-pill-btn">Xem trang Tài liệu ↗</a>
-              <button type="button" id="btn-pubdocs-refresh" class="mat-secondary-pill-btn cursor-pointer" ${ds.loading ? 'disabled' : ''}>
-                ${ds.loading ? 'Đang tải...' : 'Làm mới'}
-              </button>
-              ${isEditing ? '<button type="button" id="btn-pubdocs-cancel-edit" class="mat-secondary-pill-btn cursor-pointer">Hủy sửa</button>' : ''}
-            </div>
-          </div>
-
-          <input id="pubdocs-file-input" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif" class="sr-only" />
-          <label for="pubdocs-file-input" id="pubdocs-dropzone" class="coladmin-dropzone block cursor-pointer">
-            ${
-              ds.uploadingFile
-                ? '<div class="coladmin-drop-empty"><strong class="text-sm text-ink-navy">Đang tải file lên máy chủ...</strong></div>'
-                : ds.fileUrl
-                ? `
-                  <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                      ${
-                        ds.fileType === 'IMAGE'
-                          ? `<img src="${esc(ctx, ds.fileUrl)}" alt="" class="w-16 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />`
-                          : `<span class="pubdocs-badge pubdocs-badge--${ds.fileType.toLowerCase()}">${esc(ctx, badgeLabel)}</span>`
-                      }
-                      <div class="min-w-0">
-                        <div class="text-sm font-extrabold text-ink-navy truncate">${esc(ctx, ds.fileName || 'Tệp đã tải')}</div>
-                        <div class="text-xs text-ink-muted">${ds.fileSize ? `${esc(ctx, ds.fileSize)} · ` : ''}Đã sẵn sàng ✓ · Bấm vào khung để đổi file khác</div>
-                      </div>
-                    </div>
-                    <a href="${esc(ctx, ds.fileUrl)}" target="_blank" rel="noopener" class="mat-secondary-pill-btn" onclick="event.stopPropagation()">Mở thử ↗</a>
-                  </div>
-                `
-                : `
-                  <div class="coladmin-drop-empty">
-                    <span class="text-2xl" aria-hidden="true">📄</span>
-                    <div class="text-xs sm:text-sm font-bold text-ink-navy">Chọn hoặc kéo thả file PDF, Word (.doc/.docx), Hình ảnh (.jpg, .png, .webp)</div>
-                    <div class="text-xs text-ink-muted">Dung lượng tối đa 15 MB mỗi tệp.</div>
-                  </div>
-                `
-            }
-          </label>
-
-          <div class="coladmin-form-grid">
-            <label class="space-y-1">
-              <span class="text-xs font-bold text-ink-navy block">Tên tài liệu hiển thị *</span>
-              <input id="pubdocs-title-input" type="text" value="${esc(ctx, ds.title)}" maxlength="160" placeholder="VD: Đề cương ôn tập Học kỳ 1 (PDF)" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-            </label>
-
-            <label class="space-y-1">
-              <span class="text-xs font-bold text-ink-navy block">Phân loại</span>
-              <select id="pubdocs-cat-select" class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm">
-                ${ds.categories
-                  .map(
-                    (c) =>
-                      `<option value="${esc(ctx, c.id)}" ${ds.category === c.id ? 'selected' : ''}>${esc(
-                        ctx,
-                        c.label
-                      )}</option>`
-                  )
-                  .join('')}
-              </select>
-            </label>
-          </div>
-
-          <label class="space-y-1 block">
-            <span class="text-xs font-bold text-ink-navy block">Mô tả ngắn (không bắt buộc)</span>
-            <input id="pubdocs-summary-input" type="text" value="${esc(ctx, ds.summary)}" maxlength="320" placeholder="Ghi chú ngắn cho học sinh (VD: File PDF gồm 20 trang kèm đáp án)..." class="w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm" />
-          </label>
-
-          <div class="flex justify-end">
-            <button type="button" id="btn-pubdocs-save" class="btn-cobalt px-6 py-2.5 min-h-[44px] rounded-full text-xs sm:text-sm font-bold cursor-pointer" ${ds.saving || ds.uploadingFile ? 'disabled' : ''}>
-              ${ds.saving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Đăng lên mục Tài liệu'}
-            </button>
-          </div>
-        </div>
-
-        <div class="surface-panel p-5 sm:p-6 space-y-3">
-          <h3 class="text-sm sm:text-base font-extrabold text-ink-navy">Quản lý phân loại Tài liệu (${totalCats})</h3>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input id="pubdocs-new-cat-input" type="text" value="${esc(ctx, ds.newCatLabel)}" maxlength="60" placeholder="Tên phân loại mới (VD: Sơ đồ tư duy)..." class="flex-1 px-3.5 py-2 min-h-[42px] rounded-xl border border-slate-200 bg-white text-sm" />
-            <button type="button" id="btn-pubdocs-add-cat" class="btn-cobalt px-5 py-2 min-h-[42px] rounded-full text-xs font-bold shrink-0 cursor-pointer" ${ds.savingCat ? 'disabled' : ''}>+ Thêm phân loại</button>
-          </div>
-          <div class="flex flex-wrap gap-2 pt-1">
-            ${ds.categories
-              .map((c) => {
-                if (ds.renamingCatId === c.id) {
-                  return `
-                    <div class="coladmin-cat-chip is-editing">
-                      <input id="pubdocs-rename-cat-input" type="text" value="${esc(ctx, ds.renamingCatLabel)}" maxlength="60" class="px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white" />
-                      <button type="button" id="btn-pubdocs-save-rename-cat" class="text-xs font-bold text-cobalt cursor-pointer">Lưu</button>
-                      <button type="button" id="btn-pubdocs-cancel-rename-cat" class="text-xs font-semibold text-ink-muted cursor-pointer">Hủy</button>
-                    </div>
-                  `;
-                }
-                return `
-                  <div class="coladmin-cat-chip">
-                    <span class="font-bold text-ink-navy">${esc(ctx, c.label)}</span>
-                    <span class="coladmin-cat-count">${Number(c.count || 0)}</span>
-                    <button type="button" data-pubdocs-rename-cat="${esc(ctx, c.id)}" class="coladmin-cat-act cursor-pointer">Sửa</button>
-                    ${
-                      ds.categories.length > 1
-                        ? `<button type="button" data-pubdocs-delete-cat="${esc(ctx, c.id)}" class="coladmin-cat-act is-danger cursor-pointer">Xóa</button>`
-                        : ''
-                    }
-                  </div>
-                `;
-              })
-              .join('')}
-          </div>
-        </div>
-
-        <div class="surface-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h3 class="text-sm sm:text-base font-extrabold text-ink-navy">Đang hiển thị trên mục Tài liệu (${totalDocs})</h3>
-            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <select id="pubdocs-filter-cat" class="px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm">
-                <option value="all" ${ds.filterCat === 'all' ? 'selected' : ''}>Tất cả (${totalDocs})</option>
-                ${ds.categories
+      <div class="publib-grid">
+        <section class="publib-table-card" aria-label="Danh sách Tài liệu công khai">
+          <div class="publib-table-toolbar">
+            <h2 class="publib-table-heading">Đang hiển thị trên Trang chủ</h2>
+            <div class="publib-toolbar-controls">
+              <div class="publib-search-wrap">
+                <span class="publib-search-icon" aria-hidden="true">${PUBLIB_ICONS.search}</span>
+                <input id="pubdocs-search" type="search" value="${esc(ctx, ds.searchQuery)}" placeholder="Tìm tiêu đề, tên file..." class="publib-search-input" />
+              </div>
+              <select id="pubdocs-filter-cat" class="publib-filter-select" aria-label="Lọc theo phân loại">
+                <option value="all" ${ds.filterCat === 'all' ? 'selected' : ''}>Tất cả phân loại</option>
+                ${sortedCats
                   .map(
                     (c) =>
                       `<option value="${esc(ctx, c.id)}" ${ds.filterCat === c.id ? 'selected' : ''}>${esc(
@@ -2616,67 +2564,214 @@
                   )
                   .join('')}
               </select>
-              <input id="pubdocs-search" type="search" value="${esc(ctx, ds.searchQuery)}" placeholder="Tìm tên tài liệu, file..." class="flex-1 sm:w-52 px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm" />
             </div>
           </div>
 
           ${
             ds.error
-              ? `<div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold">${esc(ctx, ds.error)}</div>`
+              ? `<div class="publib-error-bar">${esc(ctx, ds.error)}</div>`
               : ''
           }
 
-          ${
-            filtered.length === 0
-              ? `
-                <div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs sm:text-sm text-ink-muted">
-                  ${
-                    totalDocs === 0
-                      ? 'Chưa có file PDF, Word hoặc hình ảnh nào được đăng. Cô chọn tệp phía trên để đăng lên mục Tài liệu nhé!'
-                      : 'Không tìm thấy tài liệu khớp với bộ lọc.'
-                  }
-                </div>
-              `
-              : `
-                <div class="space-y-3">
-                  ${filtered
-                    .map((it) => {
-                      const fTypeLower = String(it.fileType || 'other').toLowerCase();
-                      const thumbHtml =
-                        it.fileType === 'IMAGE'
-                          ? `<img src="${esc(ctx, it.fileUrl)}" alt="" class="coladmin-item-thumb" />`
-                          : `<div class="pubdocs-item-type-box is-${fTypeLower}">${esc(ctx, it.fileType || 'FILE')}</div>`;
-                      return `
-                        <div class="coladmin-item-row">
-                          ${thumbHtml}
-                          <div class="coladmin-item-main">
-                            <div class="flex flex-wrap items-center gap-2">
-                              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">${esc(
-                                ctx,
-                                it.categoryLabel || 'Tài liệu'
-                              )}</span>
-                              <span class="text-[11px] font-semibold text-ink-muted">${esc(ctx, it.fileName || '')}${
-                        it.fileSize ? ` · ${esc(ctx, it.fileSize)}` : ''
-                      }</span>
-                            </div>
-                            <div class="text-sm sm:text-base font-extrabold text-ink-navy mt-1">${esc(ctx, it.title)}</div>
-                            ${it.summary ? `<p class="text-xs text-ink-muted mt-0.5">${esc(ctx, it.summary)}</p>` : ''}
-                          </div>
-                          <div class="coladmin-item-actions">
-                            <a href="${esc(ctx, it.fileUrl)}" target="_blank" rel="noopener" class="mat-secondary-pill-btn">Xem ↗</a>
-                            <button type="button" data-pubdocs-edit="${esc(ctx, it.id)}" class="mat-secondary-pill-btn cursor-pointer">Sửa</button>
-                            <button type="button" data-pubdocs-delete="${esc(ctx, it.id)}" class="mat-secondary-pill-btn is-danger cursor-pointer">Xóa</button>
-                          </div>
-                        </div>
-                      `;
-                    })
+          <div class="publib-table-wrap">
+            <table class="publib-table">
+              <thead>
+                <tr>
+                  <th class="publib-th-title">Tiêu đề</th>
+                  <th class="publib-th-cat">Phân loại</th>
+                  <th class="publib-th-date">Ngày đăng</th>
+                  <th class="publib-th-toggle">Hiển thị</th>
+                  <th class="publib-th-actions">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="pubdocs-table-body">
+                ${renderDocsTableRowsHtml(ctx, ds)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="publib-side">
+          <section id="pubdocs-editor-card" class="publib-side-card" aria-label="Đăng file lên mục Tài liệu">
+            <div class="publib-side-head">
+              <h2 class="publib-side-title">${isEditing ? 'Chỉnh sửa Tài liệu' : 'Đăng file lên mục Tài liệu'}</h2>
+              ${isEditing ? '<button type="button" id="btn-pubdocs-cancel-edit" class="publib-cat-mini-btn">Hủy</button>' : ''}
+            </div>
+
+            <input id="pubdocs-file-input" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.gif" class="sr-only" />
+            <label for="pubdocs-file-input" id="pubdocs-dropzone" class="publib-dropzone">
+              ${
+                ds.uploadingFile
+                  ? `<span class="publib-drop-title">Đang tải file lên máy chủ...</span>`
+                  : ds.fileUrl
+                  ? `
+                    <span class="publib-drop-ready">
+                      <span class="publib-type-badge ${getDocExtBadge(ds).cls}">${esc(ctx, badgeLabel)}</span>
+                      <span class="publib-drop-ready-info">
+                        <strong>${esc(ctx, ds.fileName || 'Tệp đã tải')}</strong>
+                        <small>${ds.fileSize ? `${esc(ctx, ds.fileSize)} · ` : ''}Bấm để đổi file khác</small>
+                      </span>
+                    </span>
+                  `
+                  : `
+                    <span class="publib-drop-icon" aria-hidden="true">${PUBLIB_ICONS.upload}</span>
+                    <span class="publib-drop-title">Chọn hoặc kéo thả PDF, Word, ảnh</span>
+                    <span class="publib-drop-sub">.pdf · .doc/.docx · .jpg/.png/.webp — tối đa 15 MB mỗi tệp</span>
+                  `
+              }
+            </label>
+
+            <div class="publib-form-stack">
+              <label class="publib-field">
+                <span class="publib-label">Tên tài liệu hiển thị</span>
+                <input id="pubdocs-title-input" type="text" value="${esc(ctx, ds.title)}" maxlength="160" placeholder="VD: Đề cương ôn tập Học kỳ 1" class="publib-input" />
+              </label>
+
+              <label class="publib-field">
+                <span class="publib-label">Phân loại</span>
+                <select id="pubdocs-cat-select" class="publib-select">
+                  ${sortedCats
+                    .map(
+                      (c) =>
+                        `<option value="${esc(ctx, c.id)}" ${ds.category === c.id ? 'selected' : ''}>${esc(
+                          ctx,
+                          c.label
+                        )}</option>`
+                    )
                     .join('')}
-                </div>
-              `
-          }
-        </div>
+                </select>
+              </label>
+
+              <label class="publib-field">
+                <span class="publib-label">Mô tả ngắn <span class="publib-label-opt">· không bắt buộc</span></span>
+                <textarea id="pubdocs-summary-input" rows="2" maxlength="320" placeholder="VD: 20 trang, có đáp án ở cuối" class="publib-textarea">${esc(ctx, ds.summary)}</textarea>
+              </label>
+
+              <button type="button" id="btn-pubdocs-save" class="publib-btn-crimson publib-btn-full" ${ds.saving || ds.uploadingFile ? 'disabled' : ''}>
+                ${ds.saving ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Đăng lên mục Tài liệu'}
+              </button>
+            </div>
+          </section>
+
+          <section class="publib-side-card" aria-label="Phân loại Tài liệu">
+            <div class="publib-side-head">
+              <h2 class="publib-side-title">Phân loại Tài liệu</h2>
+              <span class="publib-az-badge">A–Z</span>
+            </div>
+            <div class="publib-cat-list">${catRowsHtml}</div>
+            <div class="publib-cat-add">
+              <input id="pubdocs-new-cat-input" type="text" value="${esc(ctx, ds.newCatLabel)}" maxlength="60" placeholder="Thêm phân loại..." class="publib-input" ${ds.savingCat ? 'disabled' : ''} />
+              <button type="button" id="btn-pubdocs-add-cat" class="publib-btn-crimson publib-btn-add" ${ds.savingCat ? 'disabled' : ''}>Thêm</button>
+            </div>
+          </section>
+        </aside>
       </div>
     `;
+  }
+
+  function bindDocsListActions(ctx, ds, rootEl) {
+    if (!rootEl) return;
+
+    rootEl.querySelectorAll('[data-pubdocs-toggle]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-pubdocs-toggle') || '';
+        const found = ds.items.find((it) => it.id === id);
+        if (!found || btn.disabled) return;
+        const prevHidden = Boolean(found.hidden);
+        const nextHidden = !prevHidden;
+        btn.disabled = true;
+        found.hidden = nextHidden;
+        const row = btn.closest('tr');
+        btn.classList.toggle('is-on', !nextHidden);
+        btn.setAttribute('aria-checked', !nextHidden ? 'true' : 'false');
+        if (row) row.classList.toggle('is-hidden-item', nextHidden);
+
+        try {
+          const res = await ctx.apiFetch('/api/public-docs/save', {
+            method: 'POST',
+            body: {
+              id: found.id,
+              title: found.title || '',
+              category: found.category || ds.categories[0]?.id || 'tai-lieu-hoc-tap',
+              categoryLabel: found.categoryLabel || '',
+              summary: found.summary || '',
+              fileUrl: found.fileUrl || '',
+              fileName: found.fileName || '',
+              fileSize: found.fileSize || '',
+              hidden: nextHidden,
+            },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể cập nhật trạng thái hiển thị.');
+          if (Array.isArray(res.categories)) ds.categories = res.categories;
+          if (Array.isArray(res.items)) ds.items = res.items;
+          ctx.showToast(
+            nextHidden ? `Đã ẩn "${found.title}" khỏi trang Tài liệu.` : `Đã hiển thị "${found.title}" trên trang Tài liệu.`,
+            'success'
+          );
+          const summaryEl = document.querySelector('.publib-summary');
+          if (summaryEl) {
+            const visCnt = ds.items.filter((it) => it && !it.hidden).length;
+            let docReacts = 0;
+            for (const it of ds.items) {
+              const rx = ds.reactions?.[it.id];
+              if (rx && Number(rx.total) > 0) docReacts += Number(rx.total);
+            }
+            summaryEl.textContent = `${visCnt} file đang công khai · ${ds.categories.length} phân loại · ${docReacts} lượt thả cảm xúc`;
+          }
+        } catch (err) {
+          found.hidden = prevHidden;
+          btn.classList.toggle('is-on', !prevHidden);
+          btn.setAttribute('aria-checked', !prevHidden ? 'true' : 'false');
+          if (row) row.classList.toggle('is-hidden-item', prevHidden);
+          ctx.showToast(err?.message || 'Lỗi khi cập nhật hiển thị.', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    });
+
+    rootEl.querySelectorAll('[data-pubdocs-edit]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.getAttribute('data-pubdocs-edit');
+        const found = ds.items.find((it) => it.id === id);
+        if (!found) return;
+        ds.editingId = found.id;
+        ds.title = found.title || '';
+        ds.category = found.category || ds.categories[0]?.id || 'tai-lieu-hoc-tap';
+        ds.summary = found.summary || '';
+        ds.fileUrl = found.fileUrl || '';
+        ds.fileName = found.fileName || '';
+        ds.fileSize = found.fileSize || '';
+        ds.fileType = found.fileType || '';
+        ctx.render();
+        setTimeout(() => {
+          document.getElementById('pubdocs-editor-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 20);
+      };
+    });
+
+    rootEl.querySelectorAll('[data-pubdocs-delete]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.getAttribute('data-pubdocs-delete');
+        const found = ds.items.find((it) => it.id === id);
+        if (!found) return;
+        if (!global.confirm(`Xóa tài liệu "${found.title}"?`)) return;
+        try {
+          const res = await ctx.apiFetch('/api/public-docs/delete', {
+            method: 'POST',
+            body: { id },
+          });
+          if (!res || !res.ok) throw new Error(res?.error || 'Không thể xóa tài liệu.');
+          if (Array.isArray(res.categories)) ds.categories = res.categories;
+          if (Array.isArray(res.items)) ds.items = res.items;
+          if (ds.editingId === id) resetDocsDraft(ds);
+          ctx.showToast('Đã xóa tài liệu.', 'info');
+          ctx.render();
+        } catch (err) {
+          ctx.showToast(err?.message || 'Lỗi khi xóa tài liệu.', 'error');
+        }
+      };
+    });
   }
 
   function bindDocsEvents(ctx, st) {
@@ -2899,60 +2994,15 @@
     if (searchEl) {
       searchEl.oninput = (ev) => {
         ds.searchQuery = ev.target.value;
-        ctx.render();
-        setTimeout(() => {
-          const el = document.getElementById('pubdocs-search');
-          if (el) {
-            el.focus();
-            const len = el.value.length;
-            try { el.setSelectionRange(len, len); } catch (_) {}
-          }
-        }, 0);
+        const tbodyEl = document.getElementById('pubdocs-table-body');
+        if (tbodyEl) {
+          tbodyEl.innerHTML = renderDocsTableRowsHtml(ctx, ds);
+          bindDocsListActions(ctx, ds, tbodyEl);
+        }
       };
     }
 
-    document.querySelectorAll('[data-pubdocs-edit]').forEach((btn) => {
-      btn.onclick = () => {
-        const id = btn.getAttribute('data-pubdocs-edit');
-        const found = ds.items.find((it) => it.id === id);
-        if (!found) return;
-        ds.editingId = found.id;
-        ds.title = found.title || '';
-        ds.category = found.category || ds.categories[0]?.id || 'tai-lieu-hoc-tap';
-        ds.summary = found.summary || '';
-        ds.fileUrl = found.fileUrl || '';
-        ds.fileName = found.fileName || '';
-        ds.fileSize = found.fileSize || '';
-        ds.fileType = found.fileType || '';
-        ctx.render();
-        setTimeout(() => {
-          document.getElementById('pubdocs-editor-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 20);
-      };
-    });
-
-    document.querySelectorAll('[data-pubdocs-delete]').forEach((btn) => {
-      btn.onclick = async () => {
-        const id = btn.getAttribute('data-pubdocs-delete');
-        const found = ds.items.find((it) => it.id === id);
-        if (!found) return;
-        if (!global.confirm(`Xóa tài liệu "${found.title}"?`)) return;
-        try {
-          const res = await ctx.apiFetch('/api/public-docs/delete', {
-            method: 'POST',
-            body: { id },
-          });
-          if (!res || !res.ok) throw new Error(res?.error || 'Không thể xóa tài liệu.');
-          if (Array.isArray(res.categories)) ds.categories = res.categories;
-          if (Array.isArray(res.items)) ds.items = res.items;
-          if (ds.editingId === id) resetDocsDraft(ds);
-          ctx.showToast('Đã xóa tài liệu.', 'info');
-          ctx.render();
-        } catch (err) {
-          ctx.showToast(err?.message || 'Lỗi khi xóa tài liệu.', 'error');
-        }
-      };
-    });
+    bindDocsListActions(ctx, ds, document.getElementById('pubdocs-table-body'));
   }
 
   global.MS_MAI_PUBLIC_HTML_STUDIO = {

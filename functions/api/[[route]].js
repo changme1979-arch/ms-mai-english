@@ -2809,6 +2809,7 @@ function sanitizePublicDocItem(rawItem, categoryMap = null) {
     fileType: kind.fileType,
     fileExt: kind.fileExt,
     fileSize: String(rawItem.fileSize || '').trim().slice(0, 40),
+    hidden: Boolean(rawItem.hidden),
     createdAt,
     createdAtMs,
     updatedAtMs,
@@ -3363,6 +3364,7 @@ function sanitizePublicHtmlItem(rawItem, categoryMap = null) {
     cover,
     summary,
     tags,
+    hidden: Boolean(rawItem.hidden),
     createdAt,
     createdAtMs,
   };
@@ -3754,7 +3756,7 @@ export async function onRequest(context) {
       const sanitizedItems = [];
       for (const it of rawItems) {
         const clean = sanitizePublicHtmlItem(it, catMap);
-        if (clean) sanitizedItems.push(clean);
+        if (clean && !clean.hidden) sanitizedItems.push(clean);
       }
       const categories = buildPublicHtmlCategoriesFromDb(baseCategories, sanitizedItems);
       let reactions = {};
@@ -3858,13 +3860,19 @@ export async function onRequest(context) {
   if (method === 'GET' && path === '/api/public/docs') {
     try {
       const db = await loadDb(env);
+      const includeHiddenParam = url.searchParams.get('includeHidden') === '1';
+      let canSeeHidden = false;
+      const sessObj = await getSession(env, request).catch(() => null);
+      if (includeHiddenParam && sessObj?.user?.role === 'teacher') {
+        canSeeHidden = true;
+      }
       const baseCategories = ensurePublicDocCategories(db.publicDocCategories);
       const catMap = new Map(baseCategories.map((c) => [c.id, c.label]));
       const rawItems = Array.isArray(db.publicDocItems) ? db.publicDocItems : [];
       const sanitizedItems = [];
       for (const it of rawItems) {
         const clean = sanitizePublicDocItem(it, catMap);
-        if (clean) sanitizedItems.push(clean);
+        if (clean && (canSeeHidden || !clean.hidden)) sanitizedItems.push(clean);
       }
       const sortedItems = sortPublicDocItemsDesc(sanitizedItems);
       const categories = buildPublicDocCategoriesWithCounts(baseCategories, sortedItems);
@@ -3873,7 +3881,6 @@ export async function onRequest(context) {
       let myReactions = {};
       try {
         const clientReactorId = String(url.searchParams.get('reactorId') || '').trim();
-        const sessObj = await getSession(env, request).catch(() => null);
         const hasSession = Boolean(sessObj && sessObj.user && sessObj.user.code);
         const reactorHash =
           hasSession || /^[a-zA-Z0-9_-]{8,64}$/.test(clientReactorId)
@@ -6697,6 +6704,13 @@ export async function onRequest(context) {
             createdAt = formatPublicHtmlCreatedAtVN(nowMs);
           }
 
+          const hidden =
+            typeof payload.hidden === 'boolean'
+              ? payload.hidden
+              : existingIdx >= 0
+              ? Boolean(items[existingIdx].hidden)
+              : false;
+
           const savedItem = {
             id: itemId,
             title,
@@ -6711,6 +6725,7 @@ export async function onRequest(context) {
             cover,
             summary,
             tags,
+            hidden,
             createdAt,
             createdAtMs,
           };
@@ -7380,6 +7395,13 @@ export async function onRequest(context) {
               String(items[existingIdx].createdAt || '').trim() || formatPublicHtmlCreatedAtVN(createdAtMs);
           }
 
+          const hidden =
+            typeof payload.hidden === 'boolean'
+              ? payload.hidden
+              : existingIdx >= 0
+              ? Boolean(items[existingIdx].hidden)
+              : false;
+
           const savedItem = {
             id: itemId,
             title,
@@ -7391,6 +7413,7 @@ export async function onRequest(context) {
             fileType: kind.fileType,
             fileExt: kind.fileExt,
             fileSize,
+            hidden,
             createdAt,
             createdAtMs,
             updatedAtMs: nowMs,
