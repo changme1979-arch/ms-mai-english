@@ -4082,6 +4082,35 @@ dialog#panel .close-form button:hover {
 
 /* Mobile Compact Horizontal Cards & Scrollable Filter Row */
 @media (max-width: 767px) {
+  main:has([data-hub-mode="full"]) > .hd-subhero {
+    display: none;
+  }
+
+  main:has([data-hub-mode="full"]) > #kho-html {
+    padding-top: 86px;
+  }
+
+  main:has([data-hub-mode="full"]) > #kho-html .hd-split-header {
+    margin-bottom: 14px;
+  }
+
+  main:has([data-hub-mode="full"]) > #kho-html .hd-eyebrow {
+    font-size: 0.78rem;
+    margin-bottom: 6px;
+  }
+
+  main:has([data-hub-mode="full"]) > #kho-html .hd-section-title {
+    font-size: clamp(1.75rem, 8.2vw, 2.25rem);
+    line-height: 1.08;
+    margin-bottom: 0;
+  }
+
+  main:has([data-hub-mode="full"]) > #kho-html .hd-lead {
+    margin-top: 8px;
+    font-size: 0.88rem;
+    line-height: 1.42;
+  }
+
   [data-html-hub] .hd-hub-toolbar-top {
     gap: 0;
   }
@@ -4094,8 +4123,8 @@ dialog#panel .close-form button:hover {
 
   [data-html-hub] .hd-hub-search input {
     height: 44px;
-    padding: 0 74px 0 40px;
-    font-size: 0.9rem;
+    padding: 0 108px 0 40px;
+    font-size: 0.86rem;
   }
 
   [data-html-hub] .hd-hub-search-icon {
@@ -4104,16 +4133,16 @@ dialog#panel .close-form button:hover {
 
   [data-html-hub] .hd-hub-search-btn {
     height: 34px;
-    padding: 0 14px;
+    padding: 0 15px;
     font-size: 0.82rem;
   }
 
   [data-html-hub] .hd-search-btn-desktop {
-    display: none;
+    display: inline;
   }
 
   [data-html-hub] .hd-search-btn-mobile {
-    display: inline;
+    display: none;
   }
 
   [data-html-hub] .hd-hub-top-controls {
@@ -5087,6 +5116,10 @@ html.hd-js:not([data-motion="reduced"]) .hd-reveal.is-visible {
   .hd-nav-toggle {
     width: 34px;
     height: 34px;
+  }
+
+  main:has([data-hub-mode="full"]) > #kho-html {
+    padding-top: 74px;
   }
 }
 
