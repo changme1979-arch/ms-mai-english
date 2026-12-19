@@ -10,17 +10,151 @@
   const root = document.documentElement;
   root.classList.add('hd-js');
 
-  try {
-    const declined =
-      /(?:^|;\s*)ms_mai_cookie_consent=declined(?:;|$)/.test(document.cookie || '') ||
-      sessionStorage.getItem('ms_mai_cookie_consent') === 'declined';
-    if (!declined) {
-      const us = JSON.parse(localStorage.getItem('ms_mai_user_settings_v1') || '{}');
-      if (us && (us.fontScale === 'large' || us.fontScale === 'xlarge')) {
-        root.setAttribute('data-font-scale', us.fontScale);
+  /* ------------------------------------------------------------------------
+     0. User Settings & Dark Mode Sync (matches /lop-hoc/ storage contract)
+     ------------------------------------------------------------------------ */
+  const USER_SETTINGS_KEY = 'ms_mai_user_settings_v1';
+  const THEME_COLOR_LIGHT = '#155E94';
+  const THEME_COLOR_DARK = '#0B1220';
+
+  function isCookieConsentDeclined() {
+    try {
+      return (
+        /(?:^|;\s*)ms_mai_cookie_consent=declined(?:;|$)/.test(document.cookie || '') ||
+        sessionStorage.getItem('ms_mai_cookie_consent') === 'declined'
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function readUserSettings() {
+    if (isCookieConsentDeclined()) return {};
+    try {
+      const parsed = JSON.parse(localStorage.getItem(USER_SETTINGS_KEY) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function normalizeColorMode(mode) {
+    return mode === 'dark' ? 'dark' : 'light';
+  }
+
+  function resolveInitialColorMode() {
+    if (!isCookieConsentDeclined()) {
+      const us = readUserSettings();
+      if (us.colorMode === 'dark' || us.colorMode === 'light') {
+        return us.colorMode;
       }
     }
-  } catch (_) {}
+    return root.getAttribute('data-color-mode') === 'dark' ? 'dark' : 'light';
+  }
+
+  function updateThemeColorMeta(mode) {
+    const color = mode === 'dark' ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', color);
+    }
+  }
+
+  function syncThemeToggleButtons(mode) {
+    const isDark = mode === 'dark';
+    const label = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+    document.querySelectorAll('.hd-theme-toggle').forEach((btn) => {
+      btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    });
+  }
+
+  function persistColorMode(mode) {
+    if (isCookieConsentDeclined()) return;
+    try {
+      const existing = readUserSettings();
+      existing.colorMode = mode;
+      localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(existing));
+    } catch (_) {}
+  }
+
+  let currentColorMode = resolveInitialColorMode();
+
+  function applyColorMode(mode, persist = true) {
+    const next = normalizeColorMode(mode);
+    currentColorMode = next;
+    root.setAttribute('data-color-mode', next);
+    updateThemeColorMeta(next);
+    syncThemeToggleButtons(next);
+    if (persist) {
+      persistColorMode(next);
+    }
+    return next;
+  }
+
+  const initialSettings = readUserSettings();
+  if (initialSettings.fontScale === 'large' || initialSettings.fontScale === 'xlarge') {
+    root.setAttribute('data-font-scale', initialSettings.fontScale);
+  }
+  applyColorMode(currentColorMode, false);
+
+  window.hdGetColorMode = () => currentColorMode;
+  window.hdSetColorMode = (mode, persist = true) => applyColorMode(mode, Boolean(persist));
+
+  window.addEventListener('storage', (event) => {
+    if (event.key !== USER_SETTINGS_KEY || isCookieConsentDeclined()) return;
+    let next = 'light';
+    try {
+      const parsed = JSON.parse(event.newValue || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.colorMode === 'dark') {
+        next = 'dark';
+      }
+    } catch (_) {
+      next = 'light';
+    }
+    applyColorMode(next, false);
+  });
+
+  const THEME_TOGGLE_ICON_MOON =
+    '<svg class="hd-theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>' +
+    '</svg>';
+
+  const THEME_TOGGLE_ICON_SUN =
+    '<svg class="hd-theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="4"></circle>' +
+    '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>' +
+    '</svg>';
+
+  function bindThemeToggle(btn) {
+    if (!btn || btn.dataset.hdThemeBound) return;
+    btn.dataset.hdThemeBound = '1';
+    btn.addEventListener('click', () => {
+      applyColorMode(currentColorMode === 'dark' ? 'light' : 'dark', true);
+    });
+  }
+
+  function initThemeToggle() {
+    document.querySelectorAll('.hd-nav-actions').forEach((actions) => {
+      let btn = actions.querySelector('.hd-theme-toggle');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.className = 'hd-theme-toggle';
+        btn.type = 'button';
+        btn.innerHTML = THEME_TOGGLE_ICON_MOON + THEME_TOGGLE_ICON_SUN;
+
+        const navToggle = actions.querySelector('.hd-nav-toggle');
+        if (navToggle) {
+          actions.insertBefore(btn, navToggle);
+        } else {
+          actions.appendChild(btn);
+        }
+      }
+      bindThemeToggle(btn);
+    });
+    syncThemeToggleButtons(currentColorMode);
+  }
 
   const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const mqCoarseMobile = window.matchMedia('(pointer: coarse) and (max-width: 768px)');
@@ -612,6 +746,7 @@
   const boot = () => {
     hideTransitionOverlay();
     initPageCurtainLinks();
+    initThemeToggle();
     initNavbarAndProgress();
     initHeroChoreography();
     observeMotionScope(document);
@@ -625,5 +760,11 @@
     boot();
   }
 
-  window.addEventListener('pageshow', hideTransitionOverlay);
+  window.addEventListener('pageshow', (event) => {
+    hideTransitionOverlay();
+    if (event.persisted && !isCookieConsentDeclined()) {
+      const us = readUserSettings();
+      applyColorMode(us.colorMode === 'dark' ? 'dark' : 'light', false);
+    }
+  });
 })();
