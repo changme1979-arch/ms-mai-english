@@ -857,10 +857,42 @@
     const viewer = createViewerController();
     const hubControllers = [];
 
+    function syncOpenCatMenuViewport() {
+      const openMenus = document.querySelectorAll('.hd-cat-picker.is-open .hd-cat-menu');
+      if (!openMenus.length) return;
+      const isMobile = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+      openMenus.forEach((menu) => {
+        if (!isMobile) {
+          menu.style.top = '';
+          menu.style.maxHeight = '';
+          return;
+        }
+        const vv = window.visualViewport;
+        const vh = vv && vv.height ? vv.height : window.innerHeight;
+        const offsetTop = vv && typeof vv.offsetTop === 'number' ? vv.offsetTop : 0;
+        const topPx = Math.max(12, Math.round(offsetTop + 12));
+        const maxPx = Math.max(180, Math.round(Math.min(vh - 24, window.innerHeight * 0.72)));
+        menu.style.top = `${topPx}px`;
+        menu.style.maxHeight = `${maxPx}px`;
+      });
+    }
+
+    if (window.visualViewport && !window.__msmaiCatVvBound) {
+      window.__msmaiCatVvBound = true;
+      window.visualViewport.addEventListener('resize', syncOpenCatMenuViewport);
+      window.visualViewport.addEventListener('scroll', syncOpenCatMenuViewport);
+      window.addEventListener('resize', syncOpenCatMenuViewport);
+    }
+
     function closeAllCategoryPickers(exceptPicker = null) {
       document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
         if (p === exceptPicker) return;
         p.classList.remove('is-open');
+        const m = p.querySelector('.hd-cat-menu');
+        if (m) {
+          m.style.top = '';
+          m.style.maxHeight = '';
+        }
         const ownerHub = p.closest('[data-html-hub]');
         if (ownerHub) {
           ownerHub
@@ -1027,11 +1059,21 @@
           .querySelectorAll('[data-cat-picker-toggle], [data-cat-picker-mobile-toggle]')
           .forEach((t) => t.setAttribute('aria-expanded', String(willOpen)));
         if (willOpen) {
+          syncOpenCatMenuViewport();
           const catSearch = picker.querySelector('.hd-cat-search-input');
           if (catSearch) {
             catSearch.value = '';
             filterDropdownOptions('');
-            setTimeout(() => catSearch.focus(), 20);
+            const isDesktop = !window.matchMedia || window.matchMedia('(min-width: 768px)').matches;
+            if (isDesktop) {
+              setTimeout(() => catSearch.focus(), 20);
+            }
+          }
+        } else {
+          const m = picker.querySelector('.hd-cat-menu');
+          if (m) {
+            m.style.top = '';
+            m.style.maxHeight = '';
           }
         }
       }

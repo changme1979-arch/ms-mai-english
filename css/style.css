@@ -4129,11 +4129,13 @@ dialog#panel .close-form button:hover {
     position: fixed;
     left: 12px;
     right: 12px;
-    top: auto;
-    bottom: 14px;
+    top: max(12px, env(safe-area-inset-top, 12px));
+    bottom: auto;
     width: auto;
     max-width: none;
-    max-height: 72vh;
+    max-height: 68vh;
+    max-height: min(68dvh, calc(100dvh - 24px));
+    overflow: hidden;
     z-index: 1200;
     border-radius: 20px;
     padding: 14px;
@@ -4142,7 +4144,11 @@ dialog#panel .close-form button:hover {
 
   [data-html-hub] .hd-hub-topic-slot > .hd-cat-picker .hd-cat-list {
     grid-template-columns: minmax(0, 1fr);
-    max-height: 52vh;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   [data-html-hub] .hd-hub-cat-row .hd-hub-filters {
@@ -5763,11 +5769,13 @@ html[data-motion="reduced"] *::after {
     position: fixed;
     left: 12px;
     right: 12px;
-    top: auto;
-    bottom: 14px;
+    top: max(12px, env(safe-area-inset-top, 12px));
+    bottom: auto;
     width: auto;
     max-width: none;
-    max-height: 72vh;
+    max-height: 68vh;
+    max-height: min(68dvh, calc(100dvh - 24px));
+    overflow: hidden;
     z-index: 1200;
     border-radius: 20px;
     padding: 14px;
@@ -5776,7 +5784,11 @@ html[data-motion="reduced"] *::after {
 
   .hd-cat-list {
     grid-template-columns: minmax(0, 1fr);
-    max-height: 52vh;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }
 
