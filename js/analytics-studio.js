@@ -13,18 +13,9 @@
     { key: 'guest', label: 'Khách' },
   ];
 
-  const VSTATS_ICONS = {
-    refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="vstats-ic" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>`,
-    pulse: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="vstats-ic" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3.5l2.25-6 4.5 12 2.25-6H21"/></svg>`,
-    calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>`,
-    chartBar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/></svg>`,
-    sparkles: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456Z"/></svg>`,
-    mobile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic-sm" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 0 0 6 3.75v16.5a2.25 2.25 0 0 0 2.25 2.25h7.5A2.25 2.25 0 0 0 18 20.25V3.75a2.25 2.25 0 0 0-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3"/></svg>`,
-    desktop: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic-sm" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25"/></svg>`,
-    tablet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic-sm" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5h3m-6.75 2.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-15a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 4.5v15a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>`,
-    globe: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic-sm" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918"/></svg>`,
-    pin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic-sm" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/></svg>`,
-    alert: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="vstats-ic-lg" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>`,
+  const TRF_ICONS = {
+    refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>`,
+    alert: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="22" height="22" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>`,
   };
 
   let fetchSeq = 0;
@@ -34,6 +25,7 @@
       range: '7d',
       includeTeacher: false,
       roleFilter: 'all',
+      logLimit: 10,
       loading: false,
       loadedOnce: false,
       error: '',
@@ -49,6 +41,7 @@
     if (!['today', '7d', '30d'].includes(st.range)) st.range = '7d';
     st.includeTeacher = Boolean(st.includeTeacher);
     if (!['all', 'student', 'guest'].includes(st.roleFilter)) st.roleFilter = 'all';
+    if (!Number.isFinite(st.logLimit) || st.logLimit < 10) st.logLimit = 10;
     st.loading = Boolean(st.loading);
     st.loadedOnce = Boolean(st.loadedOnce);
     if (typeof st.error !== 'string') st.error = '';
@@ -78,17 +71,22 @@
     }
   }
 
-  function rangeLabelText(range) {
-    if (range === 'today') return 'Hôm nay';
-    if (range === '30d') return '30 ngày';
-    return '7 ngày';
+  function rangeHeadingText(range) {
+    if (range === 'today') return 'Trong ngày hôm nay';
+    if (range === '30d') return '30 ngày qua';
+    return '7 ngày qua';
   }
 
   function friendlyPathLabel(path) {
     const raw = String(path || '').trim();
     if (!raw || raw === '/' || raw === '/index.html') return 'Trang chủ';
-    const clean = raw.replace(/\/+$/, '');
+    const clean = raw.replace(/\/+$/, '').replace(/\.html$/i, '');
     if (clean === '/lop-hoc') return 'Cổng lớp học';
+    if (clean === '/tai-lieu') return 'Tự học · Kho Trò chơi';
+    if (clean === '/khoa-hoc') return 'Khóa học';
+    if (clean === '/bo-suu-tap') return 'Bộ sưu tập ưa thích';
+    if (clean === '/kham-pha') return 'Khám phá';
+    if (clean === '/tu-hoc') return 'Tài liệu (PDF · Word · Ảnh)';
     if (clean === '/goc-hoc-mo' || clean === '/html-hub' || clean === '/thu-vien') return 'Thư viện HTML mở';
     if (clean === '/chinh-sach-bao-mat') return 'Chính sách bảo mật';
     if (clean === '/dieu-khoan') return 'Điều khoản sử dụng';
@@ -103,20 +101,12 @@
     return 'Thiết bị khác';
   }
 
-  function formatClockDate(isoStr) {
-    if (!isoStr) return '';
-    const d = new Date(isoStr);
-    if (Number.isNaN(d.getTime())) return String(isoStr);
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
-  }
-
-  function formatTimeShort(isoStr) {
+  function formatHM(isoStr) {
     if (!isoStr) return '';
     const d = new Date(isoStr);
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function formatRelativeHint(isoStr) {
@@ -125,31 +115,33 @@
     if (Number.isNaN(d.getTime())) return '';
     const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
     if (diffSec < 0) return '';
-    if (diffSec < 60) return 'vừa xong';
+    if (diffSec < 60) return 'Vừa xong';
     const diffMin = Math.floor(diffSec / 60);
     if (diffMin < 60) return `${diffMin} phút trước`;
     const diffHour = Math.floor(diffMin / 60);
     if (diffHour < 24) return `${diffHour} giờ trước`;
-    return '';
+    const diffDay = Math.floor(diffHour / 24);
+    return `${diffDay} ngày trước`;
   }
 
   function niceCeiling(maxVal) {
     const m = Math.max(1, num(maxVal));
     if (m <= 4) return 4;
+    if (m <= 10) return 10;
+    if (m <= 20) return 20;
+    if (m <= 30) return 30;
     const exp = Math.pow(10, Math.floor(Math.log10(m)));
     const frac = m / exp;
     let niceFrac = 10;
     if (frac <= 1.2) niceFrac = 1.2;
     else if (frac <= 1.5) niceFrac = 1.5;
     else if (frac <= 2) niceFrac = 2;
-    else if (frac <= 2.5) niceFrac = 2.5;
     else if (frac <= 3) niceFrac = 3;
     else if (frac <= 4) niceFrac = 4;
     else if (frac <= 5) niceFrac = 5;
     else if (frac <= 6) niceFrac = 6;
     else if (frac <= 8) niceFrac = 8;
-    const ceilVal = Math.ceil(niceFrac * exp);
-    return Math.max(ceilVal, m);
+    return Math.max(Math.ceil(niceFrac * exp), m);
   }
 
   async function fetchSummary(ctx, opts = {}) {
@@ -187,52 +179,33 @@
 
   function renderLoadingSkeleton() {
     return `
-      <div class="vstats-kpi-grid" aria-busy="true" aria-label="Đang tải số liệu thống kê">
-        <div class="vstats-kpi-card vstats-skeleton-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
-        <div class="vstats-kpi-card vstats-skeleton-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
-        <div class="vstats-kpi-card vstats-skeleton-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
-        <div class="vstats-kpi-card vstats-skeleton-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
+      <div class="trf-kpi-grid" aria-busy="true" aria-label="Đang tải số liệu thống kê">
+        <div class="trf-card trf-skel-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
+        <div class="trf-card trf-skel-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
+        <div class="trf-card trf-skel-card"><div class="vstats-skel vstats-skel-sm"></div><div class="vstats-skel vstats-skel-lg"></div><div class="vstats-skel vstats-skel-md"></div></div>
       </div>
-      <div class="vstats-card vstats-skeleton-block">
+      <div class="trf-card trf-skel-card">
         <div class="vstats-skel vstats-skel-md"></div>
         <div class="vstats-skel vstats-skel-chart"></div>
-      </div>
-      <div class="vstats-insights-grid">
-        <div class="vstats-card vstats-skeleton-block">
-          <div class="vstats-skel vstats-skel-md"></div>
-          <div class="vstats-skel vstats-skel-row"></div>
-          <div class="vstats-skel vstats-skel-row"></div>
-          <div class="vstats-skel vstats-skel-row"></div>
-        </div>
-        <div class="vstats-card vstats-skeleton-block">
-          <div class="vstats-skel vstats-skel-md"></div>
-          <div class="vstats-skel vstats-skel-row"></div>
-          <div class="vstats-skel vstats-skel-row"></div>
-          <div class="vstats-skel vstats-skel-row"></div>
-        </div>
       </div>
     `;
   }
 
   function renderErrorCard(ctx, errMsg) {
     return `
-      <section class="vstats-card vstats-error-card" role="alert">
-        <div class="vstats-error-icon">${VSTATS_ICONS.alert}</div>
-        <div class="vstats-error-body">
-          <h3 class="vstats-error-title">Không thể tải thống kê lượt truy cập</h3>
-          <p class="vstats-error-desc">${esc(ctx, errMsg || 'Đã xảy ra lỗi không xác định.')}</p>
+      <section class="trf-card trf-error-card" role="alert">
+        <div class="trf-error-ic">${TRF_ICONS.alert}</div>
+        <div class="trf-error-body">
+          <strong>Không thể tải thống kê lượt truy cập</strong>
+          <p>${esc(ctx, errMsg || 'Đã xảy ra lỗi không xác định.')}</p>
         </div>
-        <button type="button" id="vstats-retry-btn" class="vstats-btn-primary">
-          ${VSTATS_ICONS.refresh}
-          <span>Thử lại</span>
-        </button>
+        <button type="button" id="vstats-retry-btn" class="trf-btn-crimson">Thử lại</button>
       </section>
     `;
   }
 
   function renderKpiCards(summary, range) {
     const s = summary || {};
-    const onlineNow = num(s.onlineNow);
     const todayViews = num(s.todayViews);
     const todayUnique = num(s.todayUnique);
     const rangeViews = num(s.rangeViews);
@@ -243,73 +216,62 @@
     const guestViews = num(s.guestViews);
 
     return `
-      <section class="vstats-kpi-grid" aria-label="Tổng quan lượt truy cập">
-        <article class="vstats-kpi-card vstats-kpi-live">
-          <div class="vstats-kpi-top">
-            <span class="vstats-kpi-label">Đang xem (5 phút)</span>
-            <span class="vstats-kpi-ic vstats-kpi-ic-live">${VSTATS_ICONS.pulse}</span>
+      <section class="trf-kpi-grid" aria-label="Tổng quan lượt truy cập">
+        <article class="trf-kpi-card">
+          <div class="trf-kpi-label">Hôm nay</div>
+          <div class="trf-kpi-val-row">
+            <strong class="trf-kpi-num">${fmtNum(todayViews)}</strong>
+            <span class="trf-kpi-unit">lượt xem</span>
           </div>
-          <div class="vstats-kpi-val">${fmtNum(onlineNow)}</div>
-          <div class="vstats-kpi-sub">${onlineNow > 0 ? 'Phiên đang hoạt động trực tiếp' : 'Chưa có phiên hoạt động ngay lúc này'}</div>
+          <div class="trf-kpi-sub">${fmtNum(todayUnique)} người</div>
         </article>
 
-        <article class="vstats-kpi-card vstats-kpi-today">
-          <div class="vstats-kpi-top">
-            <span class="vstats-kpi-label">Hôm nay</span>
-            <span class="vstats-kpi-ic vstats-kpi-ic-primary">${VSTATS_ICONS.calendar}</span>
+        <article class="trf-kpi-card">
+          <div class="trf-kpi-label">${rangeHeadingText(range)}</div>
+          <div class="trf-kpi-val-row">
+            <strong class="trf-kpi-num">${fmtNum(rangeViews)}</strong>
+            <span class="trf-kpi-unit">lượt xem</span>
           </div>
-          <div class="vstats-kpi-val">${fmtNum(todayViews)}</div>
-          <div class="vstats-kpi-sub">${fmtNum(todayViews)} lượt · ${fmtNum(todayUnique)} người</div>
+          <div class="trf-kpi-sub">${fmtNum(rangeUnique)} người · tổng từ trước ${fmtNum(totalViews)} lượt</div>
         </article>
 
-        <article class="vstats-kpi-card vstats-kpi-range">
-          <div class="vstats-kpi-top">
-            <span class="vstats-kpi-label">Trong kỳ (${rangeLabelText(range)})</span>
-            <span class="vstats-kpi-ic vstats-kpi-ic-sky">${VSTATS_ICONS.chartBar}</span>
+        <article class="trf-kpi-card">
+          <div class="trf-kpi-label">Mở tài liệu &amp; trò chơi</div>
+          <div class="trf-kpi-val-row">
+            <strong class="trf-kpi-num">${fmtNum(itemOpens)}</strong>
+            <span class="trf-kpi-unit">lượt mở</span>
           </div>
-          <div class="vstats-kpi-val">${fmtNum(rangeViews)}</div>
-          <div class="vstats-kpi-sub">${fmtNum(rangeUnique)} người · Tổng cộng: ${fmtNum(totalViews)} lượt</div>
-        </article>
-
-        <article class="vstats-kpi-card vstats-kpi-items">
-          <div class="vstats-kpi-top">
-            <span class="vstats-kpi-label">Mở tài liệu &amp; trò chơi</span>
-            <span class="vstats-kpi-ic vstats-kpi-ic-amber">${VSTATS_ICONS.sparkles}</span>
-          </div>
-          <div class="vstats-kpi-val">${fmtNum(itemOpens)}</div>
-          <div class="vstats-kpi-sub">${fmtNum(itemOpens)} lượt mở · ${fmtNum(studentViews)} lượt HS / ${fmtNum(guestViews)} lượt khách</div>
+          <div class="trf-kpi-sub">${fmtNum(studentViews)} học sinh · ${fmtNum(guestViews)} khách</div>
         </article>
       </section>
     `;
   }
 
-  function renderDailyChart(ctx, dailySeries, range) {
+  function renderDailyChart(ctx, dailySeries) {
     const series = Array.isArray(dailySeries) ? dailySeries : [];
     const maxRaw = series.reduce((acc, pt) => Math.max(acc, num(pt?.views), num(pt?.unique)), 0);
     const hasActivity = series.length > 0 && maxRaw > 0;
 
     if (!hasActivity) {
       return `
-        <section class="vstats-card vstats-chart-card">
-          <div class="vstats-card-head">
-            <div>
-              <h3 class="vstats-card-title">Xu hướng lượt xem theo ngày</h3>
-              <p class="vstats-card-sub">Biểu đồ lượt xem và người truy cập duy nhất (${rangeLabelText(range)})</p>
+        <section class="trf-card trf-chart-card">
+          <div class="trf-card-head">
+            <h3 class="trf-card-title">Lượt xem theo ngày</h3>
+            <div class="trf-legend" aria-hidden="true">
+              <span class="trf-legend-item"><i class="trf-legend-sq is-views"></i>Lượt xem</span>
+              <span class="trf-legend-item"><i class="trf-legend-sq is-users"></i>Người xem</span>
             </div>
           </div>
-          <div class="vstats-empty-chart">
-            <div class="vstats-empty-ic">${VSTATS_ICONS.chartBar}</div>
-            <p class="vstats-empty-text">Chưa có lượt truy cập nào được ghi nhận trong khoảng thời gian này.</p>
-          </div>
+          <div class="trf-empty-box">Chưa có lượt truy cập nào trong khoảng thời gian này.</div>
         </section>
       `;
     }
 
-    const svgW = 760;
-    const svgH = 236;
-    const padL = 44;
-    const padR = 16;
-    const padT = 22;
+    const svgW = 1040;
+    const svgH = 228;
+    const padL = 42;
+    const padR = 20;
+    const padT = 26;
     const padB = 34;
     const plotW = svgW - padL - padR;
     const plotH = svgH - padT - padB;
@@ -318,20 +280,18 @@
 
     const count = series.length;
     const slotW = plotW / Math.max(1, count);
-    const barW = Math.max(6, Math.min(34, slotW * (count > 16 ? 0.62 : 0.48)));
-    const uniqueW = Math.max(4, Math.round(barW * 0.56));
+    const pairGap = count > 18 ? 2 : 5;
+    const barW = Math.max(5, Math.min(18, (slotW * (count > 18 ? 0.62 : 0.34) - pairGap) / 2));
     const showTopValues = count <= 10;
-
-    // Auto-thin X-axis labels so 30d labels never collide
-    const labelStep = count <= 8 ? 1 : count <= 15 ? 2 : Math.ceil(count / 6);
+    const labelStep = count <= 10 ? 1 : count <= 16 ? 2 : Math.ceil(count / 8);
 
     const gridSvg = yTicks
       .map((tick) => {
         const y = padT + plotH - (tick / yMax) * plotH;
         const yRound = Math.round(y * 10) / 10;
         return `
-          <line x1="${padL}" y1="${yRound}" x2="${svgW - padR}" y2="${yRound}" class="vstats-svg-grid" />
-          <text x="${padL - 8}" y="${yRound + 4}" text-anchor="end" class="vstats-svg-ylabel">${esc(ctx, fmtNum(tick))}</text>
+          <line x1="${padL}" y1="${yRound}" x2="${svgW - padR}" y2="${yRound}" class="trf-svg-grid${tick === 0 ? ' is-base' : ''}" />
+          <text x="${padL - 10}" y="${yRound + 4}" text-anchor="end" class="trf-svg-ylabel">${esc(ctx, fmtNum(tick))}</text>
         `;
       })
       .join('');
@@ -342,43 +302,43 @@
         const unique = num(pt?.unique);
         const dayLabel = String(pt?.label || pt?.day || '').trim();
         const cx = padL + slotW * idx + slotW / 2;
-        const bx = cx - barW / 2;
-        const vh = views > 0 ? Math.max(3, (views / yMax) * plotH) : 0;
-        const by = padT + plotH - vh;
-
-        const uh = unique > 0 ? Math.max(3, Math.min(vh || plotH, (unique / yMax) * plotH)) : 0;
+        const vx = cx - pairGap / 2 - barW;
+        const ux = cx + pairGap / 2;
+        const vh = views > 0 ? Math.max(4, (views / yMax) * plotH) : 0;
+        const uh = unique > 0 ? Math.max(4, (unique / yMax) * plotH) : 0;
+        const vy = padT + plotH - vh;
         const uy = padT + plotH - uh;
-        const ux = cx - uniqueW / 2;
-
         const isLast = idx === count - 1;
-        const tooCloseToLast = !isLast && count > 10 && count - 1 - idx < Math.max(2, Math.floor(labelStep * 0.7));
-        const showLabel = count <= 8 || idx === 0 || isLast || (idx % labelStep === 0 && !tooCloseToLast);
-
-        const tooltipText = `${dayLabel}: ${fmtNum(views)} lượt xem · ${fmtNum(unique)} người duy nhất`;
-        const radius = Math.min(5, Math.floor(barW / 3));
+        const showLabel = count <= 10 || idx === 0 || isLast || idx % labelStep === 0;
+        const tooltip = `${dayLabel}: ${fmtNum(views)} lượt xem · ${fmtNum(unique)} người xem`;
+        const rad = Math.min(4, Math.floor(barW / 2));
 
         return `
-          <g class="vstats-bar-group">
-            <title>${esc(ctx, tooltipText)}</title>
-            <rect x="${(padL + slotW * idx).toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH}" class="vstats-bar-hit" />
+          <g class="trf-bar-group">
+            <title>${esc(ctx, tooltip)}</title>
             ${
               vh > 0
-                ? `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${vh.toFixed(1)}" rx="${radius}" class="vstats-bar-views" />`
-                : `<rect x="${bx.toFixed(1)}" y="${(padT + plotH - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" class="vstats-bar-zero" />`
+                ? `<rect x="${vx.toFixed(1)}" y="${vy.toFixed(1)}" width="${barW.toFixed(1)}" height="${vh.toFixed(1)}" rx="${rad}" class="trf-bar-views" />`
+                : ''
             }
             ${
               uh > 0
-                ? `<rect x="${ux.toFixed(1)}" y="${uy.toFixed(1)}" width="${uniqueW.toFixed(1)}" height="${uh.toFixed(1)}" rx="${Math.max(2, radius - 1)}" class="vstats-bar-unique" />`
+                ? `<rect x="${ux.toFixed(1)}" y="${uy.toFixed(1)}" width="${barW.toFixed(1)}" height="${uh.toFixed(1)}" rx="${rad}" class="trf-bar-users" />`
                 : ''
             }
             ${
               showTopValues && views > 0
-                ? `<text x="${cx.toFixed(1)}" y="${Math.max(12, by - 6).toFixed(1)}" text-anchor="middle" class="vstats-svg-val">${esc(ctx, fmtNum(views))}</text>`
+                ? `<text x="${(vx + barW / 2).toFixed(1)}" y="${Math.max(12, vy - 6).toFixed(1)}" text-anchor="middle" class="trf-svg-val">${esc(ctx, fmtNum(views))}</text>`
+                : ''
+            }
+            ${
+              showTopValues && unique > 0
+                ? `<text x="${(ux + barW / 2).toFixed(1)}" y="${Math.max(12, uy - 6).toFixed(1)}" text-anchor="middle" class="trf-svg-val is-user">${esc(ctx, fmtNum(unique))}</text>`
                 : ''
             }
             ${
               showLabel
-                ? `<text x="${cx.toFixed(1)}" y="${svgH - 10}" text-anchor="middle" class="vstats-svg-xlabel">${esc(ctx, dayLabel)}</text>`
+                ? `<text x="${cx.toFixed(1)}" y="${svgH - 10}" text-anchor="middle" class="trf-svg-xlabel${isLast ? ' is-today' : ''}">${esc(ctx, dayLabel)}</text>`
                 : ''
             }
           </g>
@@ -387,19 +347,16 @@
       .join('');
 
     return `
-      <section class="vstats-card vstats-chart-card">
-        <div class="vstats-card-head">
-          <div>
-            <h3 class="vstats-card-title">Xu hướng lượt xem theo ngày</h3>
-            <p class="vstats-card-sub">Di chuột lên từng cột để xem chi tiết ngày (${rangeLabelText(range)})</p>
-          </div>
-          <div class="vstats-chart-legend" aria-hidden="true">
-            <span class="vstats-legend-item"><i class="vstats-legend-dot vstats-legend-views"></i>Lượt xem</span>
-            <span class="vstats-legend-item"><i class="vstats-legend-dot vstats-legend-unique"></i>Người duy nhất</span>
+      <section class="trf-card trf-chart-card">
+        <div class="trf-card-head">
+          <h3 class="trf-card-title">Lượt xem theo ngày</h3>
+          <div class="trf-legend" aria-hidden="true">
+            <span class="trf-legend-item"><i class="trf-legend-sq is-views"></i>Lượt xem</span>
+            <span class="trf-legend-item"><i class="trf-legend-sq is-users"></i>Người xem</span>
           </div>
         </div>
-        <div class="vstats-chart-wrap">
-          <svg viewBox="0 0 ${svgW} ${svgH}" class="vstats-chart-svg" role="img" aria-label="Biểu đồ lượt truy cập theo ngày">
+        <div class="trf-chart-wrap">
+          <svg viewBox="0 0 ${svgW} ${svgH}" class="trf-chart-svg" role="img" aria-label="Biểu đồ lượt xem và người xem theo ngày">
             ${gridSvg}
             ${barsSvg}
           </svg>
@@ -408,238 +365,146 @@
     `;
   }
 
-  function renderBarListRows(ctx, rows, opts = {}) {
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return `<div class="vstats-empty-inline">${esc(ctx, opts.emptyText || 'Chưa có dữ liệu.')}</div>`;
-    }
-    const maxVal = rows.reduce((acc, r) => Math.max(acc, num(r.value)), 0);
-    const denom = opts.totalDenom && opts.totalDenom > 0 ? opts.totalDenom : Math.max(1, maxVal);
-    return `
-      <div class="vstats-rank-list">
-        ${rows
-          .map((row, idx) => {
-            const val = num(row.value);
-            const pct = Math.max(val > 0 ? 4 : 0, Math.min(100, Math.round((val / denom) * 100)));
-            const toneClass = row.tone ? ` vstats-bar-fill-${row.tone}` : '';
-            return `
-              <div class="vstats-rank-row">
-                <div class="vstats-rank-head">
-                  <div class="vstats-rank-name-wrap">
-                    ${opts.ranked ? `<span class="vstats-rank-idx">${idx + 1}</span>` : ''}
-                    ${row.icon ? `<span class="vstats-rank-ic">${row.icon}</span>` : ''}
-                    <div class="vstats-rank-copy">
-                      <div class="vstats-rank-name" title="${esc(ctx, row.label)}">${esc(ctx, row.label)}</div>
-                      ${row.sub ? `<div class="vstats-rank-sub" title="${esc(ctx, row.sub)}">${esc(ctx, row.sub)}</div>` : ''}
-                    </div>
-                  </div>
-                  <div class="vstats-rank-metric">
-                    <span class="vstats-rank-count">${esc(ctx, row.metricText || fmtNum(val))}</span>
-                    ${row.metaText ? `<span class="vstats-rank-meta">${esc(ctx, row.metaText)}</span>` : ''}
-                  </div>
-                </div>
-                <div class="vstats-bar-track" aria-hidden="true">
-                  <div class="vstats-bar-fill${toneClass}" style="width:${pct}%"></div>
-                </div>
-              </div>
-            `;
-          })
-          .join('')}
-      </div>
-    `;
-  }
-
   function renderInsightsGrid(ctx, data) {
     const topPagesRaw = Array.isArray(data?.topPages) ? data.topPages : [];
-    const topPages = topPagesRaw.slice(0, 8).map((p) => {
-      const pathStr = String(p?.path || '/');
-      const labelStr = String(p?.label || '').trim() || friendlyPathLabel(pathStr);
-      return {
-        label: labelStr,
-        sub: labelStr !== pathStr ? pathStr : '',
-        value: num(p?.views),
-        metricText: `${fmtNum(p?.views)} lượt`,
-        metaText: `${fmtNum(p?.unique)} người`,
-        tone: 'primary',
-      };
-    });
+    const maxPageViews = topPagesRaw.reduce((acc, p) => Math.max(acc, num(p?.views)), 0) || 1;
+    const pageRowsHtml =
+      topPagesRaw.length === 0
+        ? `<tr><td colspan="3" class="trf-empty-cell">Chưa có dữ liệu trang được xem.</td></tr>`
+        : topPagesRaw
+            .slice(0, 10)
+            .map((p) => {
+              const pathStr = String(p?.path || '/');
+              const labelStr = String(p?.label || '').trim() || friendlyPathLabel(pathStr);
+              const views = num(p?.views);
+              const pct = Math.max(views > 0 ? 4 : 0, Math.min(100, Math.round((views / maxPageViews) * 100)));
+              return `
+                <tr>
+                  <td class="trf-td-page">
+                    <strong class="trf-page-name">${esc(ctx, labelStr)}</strong>
+                    <span class="trf-page-path">${esc(ctx, pathStr)}</span>
+                  </td>
+                  <td class="trf-td-bar">
+                    <div class="trf-inline-bar-wrap">
+                      <span class="trf-inline-bar" style="width:${pct}%"></span>
+                      <strong class="trf-inline-num">${fmtNum(views)}</strong>
+                    </div>
+                  </td>
+                  <td class="trf-td-num">${fmtNum(p?.unique)}</td>
+                </tr>
+              `;
+            })
+            .join('');
 
     const topItemsRaw = Array.isArray(data?.topItems) ? data.topItems : [];
-    const topItems = topItemsRaw.slice(0, 8).map((item) => ({
-      label: String(item?.title || item?.itemId || 'Tài liệu không tên').trim(),
-      value: num(item?.opens),
-      metricText: `${fmtNum(item?.opens)} mở`,
-      metaText: `${fmtNum(item?.unique)} người`,
-      tone: 'amber',
-    }));
+    const itemsListHtml =
+      topItemsRaw.length === 0
+        ? `<div class="trf-muted-note">Chưa có lượt mở tài liệu hoặc trò chơi nào.</div>`
+        : topItemsRaw
+            .slice(0, 8)
+            .map((item) => {
+              const title = String(item?.title || item?.itemId || 'Tài liệu').trim();
+              const isZip = /\.zip$/i.test(title);
+              return `
+                <div class="trf-item-row">
+                  <span class="trf-type-badge ${isZip ? 'is-zip' : 'is-html'}">${isZip ? 'ZIP' : 'HTML'}</span>
+                  <div class="trf-item-info">
+                    <strong title="${esc(ctx, title)}">${esc(ctx, title)}</strong>
+                  </div>
+                  <span class="trf-item-stat"><b>${fmtNum(item?.opens)}</b> mở · ${fmtNum(item?.unique)} người</span>
+                </div>
+              `;
+            })
+            .join('');
 
     const dev = data?.devices || {};
-    const mobileCount = num(dev.mobile);
     const desktopCount = num(dev.desktop);
+    const mobileCount = num(dev.mobile);
     const tabletCount = num(dev.tablet);
-    const devTotal = mobileCount + desktopCount + tabletCount;
-    const pctText = (c) => (devTotal > 0 ? `${Math.round((c / devTotal) * 100)}%` : '0%');
-    const deviceRows = [
-      {
-        label: 'Điện thoại',
-        icon: VSTATS_ICONS.mobile,
-        value: mobileCount,
-        metricText: fmtNum(mobileCount),
-        metaText: pctText(mobileCount),
-        tone: 'primary',
-      },
-      {
-        label: 'Máy tính',
-        icon: VSTATS_ICONS.desktop,
-        value: desktopCount,
-        metricText: fmtNum(desktopCount),
-        metaText: pctText(desktopCount),
-        tone: 'ok',
-      },
-      {
-        label: 'Máy tính bảng',
-        icon: VSTATS_ICONS.tablet,
-        value: tabletCount,
-        metricText: fmtNum(tabletCount),
-        metaText: pctText(tabletCount),
-        tone: 'amber',
-      },
-    ];
+    const devTotal = desktopCount + mobileCount + tabletCount;
+    const pctNum = (c) => (devTotal > 0 ? Math.round((c / devTotal) * 100) : 0);
+    const pDesk = pctNum(desktopCount);
+    const pMob = pctNum(mobileCount);
+    const pTab = pctNum(tabletCount);
 
     const referrersRaw = Array.isArray(data?.referrers) ? data.referrers : [];
-    const referrerRows = referrersRaw.slice(0, 6).map((r) => ({
-      label: String(r?.source || 'Trực tiếp').trim() || 'Trực tiếp',
-      icon: VSTATS_ICONS.globe,
-      value: num(r?.views),
-      metricText: `${fmtNum(r?.views)} lượt`,
-      tone: 'primary',
-    }));
+    const refText =
+      referrersRaw.length === 0
+        ? '<span class="trf-muted-note">Chưa có dữ liệu</span>'
+        : referrersRaw
+            .slice(0, 4)
+            .map((r) => `<span>${esc(ctx, String(r?.source || 'Trực tiếp').trim() || 'Trực tiếp')} · <b>${fmtNum(r?.views)} lượt</b></span>`)
+            .join('');
 
     const locationsRaw = Array.isArray(data?.locations) ? data.locations : [];
-    const locationRows = locationsRaw.slice(0, 6).map((loc) => ({
-      label: String(loc?.label || 'Không xác định').trim() || 'Không xác định',
-      icon: VSTATS_ICONS.pin,
-      value: num(loc?.views),
-      metricText: `${fmtNum(loc?.views)} lượt`,
-      tone: 'ok',
-    }));
+    const locText =
+      locationsRaw.length === 0
+        ? '<span class="trf-muted-note">Chưa có dữ liệu</span>'
+        : locationsRaw
+            .slice(0, 4)
+            .map((l) => `<span>${esc(ctx, String(l?.label || 'Không xác định').trim())} · <b>${fmtNum(l?.views)}</b></span>`)
+            .join('');
 
     return `
-      <section class="vstats-insights-grid">
-        <div class="vstats-card vstats-insight-card">
-          <div class="vstats-subblock">
-            <div class="vstats-card-head vstats-card-head-tight">
-              <h3 class="vstats-card-title">Trang được xem nhiều nhất</h3>
-              <span class="vstats-count-pill">${fmtNum(topPagesRaw.length)}</span>
-            </div>
-            ${renderBarListRows(ctx, topPages, {
-              ranked: true,
-              emptyText: 'Chưa có dữ liệu trang được xem.',
-            })}
-          </div>
-
-          <div class="vstats-divider"></div>
-
-          <div class="vstats-subblock">
-            <div class="vstats-card-head vstats-card-head-tight">
-              <h3 class="vstats-card-title">Tài liệu / Trò chơi mở nhiều nhất</h3>
-              <span class="vstats-count-pill">${fmtNum(topItemsRaw.length)}</span>
-            </div>
-            ${renderBarListRows(ctx, topItems, {
-              ranked: true,
-              emptyText: 'Chưa có lượt mở tài liệu hoặc trò chơi nào.',
-            })}
+      <section class="trf-insights-grid">
+        <div class="trf-card trf-pages-card">
+          <h3 class="trf-card-title trf-pad-title">Trang được xem nhiều nhất</h3>
+          <div class="trf-table-wrap">
+            <table class="trf-table">
+              <thead>
+                <tr>
+                  <th>Trang</th>
+                  <th>Lượt xem</th>
+                  <th class="trf-th-right">Người</th>
+                </tr>
+              </thead>
+              <tbody>${pageRowsHtml}</tbody>
+            </table>
           </div>
         </div>
 
-        <div class="vstats-card vstats-insight-card">
-          <div class="vstats-subblock">
-            <div class="vstats-card-head vstats-card-head-tight">
-              <h3 class="vstats-card-title">Thiết bị</h3>
-              <span class="vstats-count-pill">${fmtNum(devTotal)} lượt</span>
+        <aside class="trf-side-stack">
+          <section class="trf-card trf-side-card">
+            <h3 class="trf-card-title">Tài liệu / trò chơi mở nhiều nhất</h3>
+            <div class="trf-items-list">${itemsListHtml}</div>
+          </section>
+
+          <section class="trf-card trf-side-card">
+            <h3 class="trf-card-title">Người xem dùng gì · đến từ đâu</h3>
+
+            <div class="trf-dev-block">
+              <div class="trf-kv-head">
+                <strong>Thiết bị</strong>
+                <span>${fmtNum(devTotal)} lượt</span>
+              </div>
+              <div class="trf-stacked-bar" aria-hidden="true">
+                ${pDesk > 0 ? `<span class="trf-sb-desk" style="width:${pDesk}%"></span>` : ''}
+                ${pMob > 0 ? `<span class="trf-sb-mob" style="width:${pMob}%"></span>` : ''}
+                ${pTab > 0 ? `<span class="trf-sb-tab" style="width:${pTab}%"></span>` : ''}
+              </div>
+              <div class="trf-dev-legend">
+                <span>Máy tính <b>${pDesk}%</b></span>
+                <span>Điện thoại <b>${pMob}%</b></span>
+                <span>Máy tính bảng <b>${pTab}%</b></span>
+              </div>
             </div>
-            ${renderBarListRows(ctx, deviceRows, {
-              totalDenom: devTotal || 1,
-              emptyText: 'Chưa có dữ liệu thiết bị.',
-            })}
-          </div>
 
-          <div class="vstats-divider"></div>
+            <div class="trf-divider"></div>
 
-          <div class="vstats-subblock">
-            <div class="vstats-card-head vstats-card-head-tight">
-              <h3 class="vstats-card-title">Nguồn truy cập</h3>
-              <span class="vstats-count-pill">${fmtNum(referrersRaw.length)}</span>
+            <div class="trf-kv-row">
+              <strong>Nguồn</strong>
+              <div class="trf-kv-vals">${refText}</div>
             </div>
-            ${renderBarListRows(ctx, referrerRows, {
-              emptyText: 'Chưa có dữ liệu nguồn truy cập.',
-            })}
-          </div>
 
-          <div class="vstats-divider"></div>
+            <div class="trf-divider"></div>
 
-          <div class="vstats-subblock">
-            <div class="vstats-card-head vstats-card-head-tight">
-              <h3 class="vstats-card-title">Khu vực</h3>
-              <span class="vstats-count-pill">${fmtNum(locationsRaw.length)}</span>
+            <div class="trf-kv-row">
+              <strong>Khu vực</strong>
+              <div class="trf-kv-vals">${locText}</div>
             </div>
-            ${renderBarListRows(ctx, locationRows, {
-              emptyText: 'Chưa có dữ liệu khu vực.',
-            })}
-          </div>
-        </div>
+          </section>
+        </aside>
       </section>
-    `;
-  }
-
-  function renderVisitorIdentity(ctx, visit) {
-    const role = String(visit?.userRole || '').toLowerCase();
-    const userName = String(visit?.userName || '').trim();
-    const userClass = String(visit?.userClass || '').trim();
-
-    if (role === 'student') {
-      return `
-        <div class="vstats-who">
-          <span class="vstats-role-badge vstats-role-student">${esc(ctx, userName || 'Học sinh')}</span>
-          ${userClass ? `<span class="vstats-class-pill">${esc(ctx, userClass)}</span>` : ''}
-        </div>
-      `;
-    }
-    if (role === 'teacher') {
-      return `
-        <div class="vstats-who">
-          <span class="vstats-role-badge vstats-role-teacher">Giáo viên${userName ? ` · ${esc(ctx, userName)}` : ''}</span>
-        </div>
-      `;
-    }
-    return `
-      <div class="vstats-who">
-        <span class="vstats-role-badge vstats-role-guest">Khách</span>
-      </div>
-    `;
-  }
-
-  function renderVisitAction(ctx, visit) {
-    const evType = String(visit?.eventType || 'pageview').toLowerCase();
-    if (evType === 'item_open') {
-      const title = String(visit?.itemTitle || visit?.itemId || 'Tài liệu / Trò chơi').trim();
-      return `
-        <div class="vstats-action">
-          <span class="vstats-event-tag vstats-event-open">Mở</span>
-          <span class="vstats-action-text" title="Mở: ${esc(ctx, title)}">Mở: ${esc(ctx, title)}</span>
-        </div>
-      `;
-    }
-    const pathStr = String(visit?.path || '/').trim() || '/';
-    const pageTitle = String(visit?.pageTitle || '').trim() || friendlyPathLabel(pathStr);
-    const showPathSub = pageTitle !== pathStr;
-    return `
-      <div class="vstats-action">
-        <span class="vstats-event-tag vstats-event-page">Xem</span>
-        <div class="vstats-action-copy">
-          <span class="vstats-action-text" title="${esc(ctx, pageTitle)}">${esc(ctx, pageTitle)}</span>
-          ${showPathSub ? `<span class="vstats-action-path" title="${esc(ctx, pathStr)}">${esc(ctx, pathStr)}</span>` : ''}
-        </div>
-      </div>
     `;
   }
 
@@ -652,12 +517,15 @@
       return true;
     });
 
+    const visibleVisits = filtered.slice(0, st.logLimit);
+    const remaining = Math.max(0, filtered.length - visibleVisits.length);
+
     const filterPillsHtml = ROLE_FILTERS.map((f) => {
       const active = st.roleFilter === f.key;
       return `
         <button
           type="button"
-          class="vstats-pill-btn${active ? ' is-active' : ''}"
+          class="trf-seg-btn${active ? ' is-active' : ''}"
           data-vstats-role="${f.key}"
           aria-pressed="${active ? 'true' : 'false'}"
         >${f.label}</button>
@@ -665,56 +533,91 @@
     }).join('');
 
     const rowsHtml =
-      filtered.length === 0
-        ? `<div class="vstats-empty-inline vstats-empty-log">Chưa có lượt truy cập nào khớp với bộ lọc hiện tại.</div>`
-        : `
-          <div class="vstats-log-list" role="list">
-            ${filtered
-              .map((v) => {
-                const clockStr = formatClockDate(v?.visitedAt);
-                const relHint = formatRelativeHint(v?.visitedAt);
-                const devText = deviceLabel(v?.deviceType);
-                const browserText = String(v?.browser || '').trim();
-                const devMeta = browserText ? `${devText} · ${browserText}` : devText;
-                const refText = String(v?.referrer || '').trim();
-                const city = String(v?.city || '').trim();
-                const country = String(v?.country || '').trim();
-                const locParts = [city, country].filter(Boolean);
-                const locText = locParts.join(', ');
+      visibleVisits.length === 0
+        ? `<tr><td colspan="4" class="trf-empty-cell">Chưa có lượt truy cập nào khớp với bộ lọc hiện tại.</td></tr>`
+        : visibleVisits
+            .map((v) => {
+              const hm = formatHM(v?.visitedAt) || '—';
+              const rel = formatRelativeHint(v?.visitedAt);
+              const role = String(v?.userRole || '').toLowerCase();
+              const userName = String(v?.userName || '').trim();
+              const userClass = String(v?.userClass || '').trim();
+              let roleBadge = `<span class="trf-role-pill is-guest">Khách</span>`;
+              if (role === 'student') {
+                roleBadge = `<span class="trf-role-pill is-student">${esc(ctx, userName || 'Học sinh')}${userClass ? ` · ${esc(ctx, userClass)}` : ''}</span>`;
+              } else if (role === 'teacher') {
+                roleBadge = `<span class="trf-role-pill is-teacher">Giáo viên</span>`;
+              }
 
-                return `
-                  <article class="vstats-log-row" role="listitem">
-                    <div class="vstats-log-main">
-                      ${renderVisitorIdentity(ctx, v)}
-                      ${renderVisitAction(ctx, v)}
-                    </div>
-                    <div class="vstats-log-meta">
-                      <span class="vstats-meta-chip vstats-meta-time" title="${esc(ctx, clockStr)}">
-                        ${esc(ctx, clockStr || v?.dayKey || '—')}${relHint ? ` <em>(${esc(ctx, relHint)})</em>` : ''}
-                      </span>
-                      <span class="vstats-meta-chip">${esc(ctx, devMeta)}</span>
-                      ${refText ? `<span class="vstats-meta-chip">Nguồn: ${esc(ctx, refText)}</span>` : ''}
-                      ${locText ? `<span class="vstats-meta-chip">${esc(ctx, locText)}</span>` : ''}
-                    </div>
-                  </article>
-                `;
-              })
-              .join('')}
-          </div>
-        `;
+              const evType = String(v?.eventType || 'pageview').toLowerCase();
+              let pageTitle = '';
+              let pageSub = '';
+              if (evType === 'item_open') {
+                pageTitle = `Mở: ${String(v?.itemTitle || v?.itemId || 'Tài liệu / Trò chơi').trim()}`;
+                pageSub = 'Tương tác';
+              } else {
+                const pStr = String(v?.path || '/').trim() || '/';
+                pageTitle = String(v?.pageTitle || '').trim() || friendlyPathLabel(pStr);
+                pageSub = pStr;
+              }
+
+              const devMeta = [
+                deviceLabel(v?.deviceType),
+                String(v?.browser || '').trim(),
+                String(v?.referrer || 'Trực tiếp').trim() || 'Trực tiếp',
+              ]
+                .filter(Boolean)
+                .join(' · ');
+
+              return `
+                <tr>
+                  <td class="trf-td-time">
+                    <strong>${esc(ctx, hm)}</strong>
+                    ${rel ? `<span>${esc(ctx, rel)}</span>` : ''}
+                  </td>
+                  <td class="trf-td-who">${roleBadge}</td>
+                  <td class="trf-td-visit-page">
+                    <strong>${esc(ctx, pageTitle)}</strong>
+                    <span>${esc(ctx, pageSub)}</span>
+                  </td>
+                  <td class="trf-td-dev">${esc(ctx, devMeta)}</td>
+                </tr>
+              `;
+            })
+            .join('');
 
     return `
-      <section class="vstats-card vstats-log-card">
-        <div class="vstats-card-head vstats-log-head">
-          <div class="vstats-log-title-wrap">
-            <h3 class="vstats-card-title">Lượt truy cập gần đây</h3>
-            <span class="vstats-count-pill">${fmtNum(filtered.length)}</span>
-          </div>
-          <div class="vstats-pill-group" role="group" aria-label="Lọc theo đối tượng truy cập">
+      <section class="trf-card trf-log-card">
+        <div class="trf-card-head trf-log-head">
+          <h3 class="trf-card-title">Lượt truy cập gần đây</h3>
+          <div class="trf-seg" role="group" aria-label="Lọc theo đối tượng truy cập">
             ${filterPillsHtml}
           </div>
         </div>
-        ${rowsHtml}
+
+        <div class="trf-table-wrap">
+          <table class="trf-table trf-log-table">
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Người xem</th>
+                <th>Trang</th>
+                <th>Thiết bị · nguồn</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+
+        ${
+          remaining > 0
+            ? `
+              <div class="trf-more-wrap">
+                <button type="button" id="btn-trf-load-more" class="trf-more-btn">Xem thêm ${fmtNum(remaining)} lượt</button>
+              </div>
+            `
+            : ''
+        }
       </section>
     `;
   }
@@ -723,14 +626,14 @@
     const st = ensureState(ctx);
     const data = st.data;
     const onlineNow = num(data?.summary?.onlineNow);
-    const updatedClock = formatTimeShort(data?.generatedAt);
+    const updatedHM = formatHM(data?.generatedAt);
 
     const rangePillsHtml = RANGES.map((r) => {
       const active = st.range === r.key;
       return `
         <button
           type="button"
-          class="vstats-pill-btn${active ? ' is-active' : ''}"
+          class="trf-seg-btn${active ? ' is-active' : ''}"
           data-vstats-range="${r.key}"
           aria-pressed="${active ? 'true' : 'false'}"
           ${st.loading ? 'disabled' : ''}
@@ -746,9 +649,9 @@
     } else {
       bodyHtml = `
         ${st.error ? renderErrorCard(ctx, st.error) : ''}
-        <div class="vstats-content-wrap${st.loading ? ' is-refreshing' : ''}">
+        <div class="trf-content${st.loading ? ' is-refreshing' : ''}">
           ${renderKpiCards(data?.summary, st.range)}
-          ${renderDailyChart(ctx, data?.dailySeries, st.range)}
+          ${renderDailyChart(ctx, data?.dailySeries)}
           ${renderInsightsGrid(ctx, data)}
           ${renderRecentVisitsCard(ctx, st, data)}
         </div>
@@ -756,49 +659,46 @@
     }
 
     return `
-      <div class="accadmin-shell vstats-shell" data-vstats-root="1">
-        <header class="vstats-header">
-          <div class="vstats-header-left">
-            <div class="vstats-title-row">
-              <h2 class="vstats-title">Thống kê lượt truy cập</h2>
-              <span class="vstats-live-pill" aria-live="polite">
-                <span class="vstats-live-dot" aria-hidden="true"></span>
-                <span>${fmtNum(onlineNow)} đang xem</span>
+      <div class="trf-shell" data-vstats-root="1">
+        <header class="trf-header">
+          <div class="trf-header-left">
+            <div class="trf-title-row">
+              <h1 class="trf-title">Lượt truy cập</h1>
+              <span class="trf-live-pill" aria-live="polite">
+                <span class="trf-live-dot" aria-hidden="true"></span>
+                <span>${fmtNum(onlineNow)} người đang xem</span>
               </span>
             </div>
-            <p class="vstats-subtitle">
-              Theo dõi lượt xem trang, học sinh đang hoạt động và tài liệu được mở nhiều nhất.${
-                updatedClock ? ` <span class="vstats-updated-at">Cập nhật lúc ${esc(ctx, updatedClock)}</span>` : ''
-              }
-            </p>
+            <p class="trf-sub">${updatedHM ? `Cập nhật lúc ${esc(ctx, updatedHM)} · ` : ''}${
+      st.includeTeacher ? 'đã tính lượt của cô' : 'không tính lượt của cô'
+    }</p>
           </div>
 
-          <div class="vstats-controls">
-            <div class="vstats-pill-group" role="group" aria-label="Khoảng thời gian thống kê">
+          <div class="trf-controls">
+            <div class="trf-seg" role="group" aria-label="Khoảng thời gian thống kê">
               ${rangePillsHtml}
             </div>
 
-            <label class="vstats-toggle-label" for="vstats-include-teacher">
+            <label class="trf-toggle-pill" for="vstats-include-teacher">
               <input
                 type="checkbox"
                 id="vstats-include-teacher"
-                class="vstats-toggle-input"
+                class="trf-toggle-inp"
                 ${st.includeTeacher ? 'checked' : ''}
                 ${st.loading ? 'disabled' : ''}
               />
-              <span class="vstats-toggle-track" aria-hidden="true"></span>
-              <span class="vstats-toggle-text">Tính cả lượt của cô</span>
+              <span class="trf-switch" aria-hidden="true"><span class="trf-switch-thumb"></span></span>
+              <span class="trf-toggle-text">Tính lượt của cô</span>
             </label>
 
             <button
               type="button"
               id="vstats-refresh-btn"
-              class="vstats-btn-secondary${st.loading ? ' is-spinning' : ''}"
+              class="trf-icon-refresh${st.loading ? ' is-spinning' : ''}"
+              aria-label="Làm mới thống kê"
+              title="Làm mới"
               ${st.loading ? 'disabled' : ''}
-            >
-              ${VSTATS_ICONS.refresh}
-              <span>${st.loading ? 'Đang tải...' : 'Làm mới'}</span>
-            </button>
+            >${TRF_ICONS.refresh}</button>
           </div>
         </header>
 
@@ -819,6 +719,7 @@
         const nextRange = btn.getAttribute('data-vstats-range');
         if (!['today', '7d', '30d'].includes(nextRange) || nextRange === st.range) return;
         st.range = nextRange;
+        st.logLimit = 10;
         fetchSummary(ctx);
       };
     });
@@ -852,9 +753,18 @@
         const nextRole = btn.getAttribute('data-vstats-role');
         if (!['all', 'student', 'guest'].includes(nextRole) || nextRole === st.roleFilter) return;
         st.roleFilter = nextRole;
+        st.logLimit = 10;
         ctx.render();
       };
     });
+
+    const loadMoreBtn = document.getElementById('btn-trf-load-more');
+    if (loadMoreBtn) {
+      loadMoreBtn.onclick = () => {
+        st.logLimit = (Number(st.logLimit) || 10) + 25;
+        ctx.render();
+      };
+    }
   }
 
   global.MS_MAI_ANALYTICS_STUDIO = {
