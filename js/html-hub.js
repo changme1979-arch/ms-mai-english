@@ -630,9 +630,91 @@
   /* ========================================================================
      Live Interactive HTML Viewer Modal (<dialog id="hd-html-viewer">)
      ======================================================================== */
+  const VIEWER_FULLSCREEN_HTML = `
+    <span class="hd-viewer-btn-icon hd-viewer-icon-expand" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+        <path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+        <path d="M3 16v3a2 2 0 0 0 2 2h3"/>
+        <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+      </svg>
+    </span>
+    <span class="hd-viewer-btn-icon hd-viewer-icon-compress" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 3v3a2 2 0 0 1-2 2H3"/>
+        <path d="M21 8h-3a2 2 0 0 1-2-2V3"/>
+        <path d="M3 16h3a2 2 0 0 1 2 2v3"/>
+        <path d="M16 21v-3a2 2 0 0 1 2-2h3"/>
+      </svg>
+    </span>
+    <span class="hd-viewer-btn-label">Toàn màn hình</span>
+  `;
+
+  const VIEWER_NEWTAB_HTML = `
+    <span class="hd-viewer-btn-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+        <polyline points="15 3 21 3 21 9"/>
+        <line x1="10" y1="14" x2="21" y2="3"/>
+      </svg>
+    </span>
+    <span class="hd-viewer-btn-label">Mở tab mới</span>
+  `;
+
+  const VIEWER_CLOSE_HTML = `
+    <span class="hd-viewer-btn-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"/>
+        <line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </span>
+    <span class="hd-viewer-btn-label">Đóng ×</span>
+  `;
+
+  function hydrateViewerControls(dialog) {
+    const controls = dialog.querySelector('.hd-viewer-controls');
+    if (controls && !controls.querySelector('#hd-viewer-react-slot')) {
+      const slot = document.createElement('div');
+      slot.id = 'hd-viewer-react-slot';
+      slot.className = 'hd-viewer-react-slot';
+      controls.insertBefore(slot, controls.firstChild);
+    }
+
+    const btnFullscreen = dialog.querySelector('#hd-viewer-fullscreen');
+    if (btnFullscreen) {
+      if (!btnFullscreen.querySelector('.hd-viewer-icon-expand') || !btnFullscreen.querySelector('.hd-viewer-icon-compress') || !btnFullscreen.querySelector('.hd-viewer-btn-label')) {
+        btnFullscreen.innerHTML = VIEWER_FULLSCREEN_HTML;
+      }
+      if (!btnFullscreen.hasAttribute('aria-label')) btnFullscreen.setAttribute('aria-label', 'Toàn màn hình');
+      if (!btnFullscreen.hasAttribute('title')) btnFullscreen.setAttribute('title', 'Toàn màn hình');
+      if (!btnFullscreen.hasAttribute('aria-pressed')) btnFullscreen.setAttribute('aria-pressed', 'false');
+    }
+
+    const linkNewTab = dialog.querySelector('#hd-viewer-newtab');
+    if (linkNewTab) {
+      if (!linkNewTab.querySelector('.hd-viewer-btn-icon') || !linkNewTab.querySelector('.hd-viewer-btn-label')) {
+        linkNewTab.innerHTML = VIEWER_NEWTAB_HTML;
+      }
+      if (!linkNewTab.hasAttribute('aria-label')) linkNewTab.setAttribute('aria-label', 'Mở tab mới');
+      if (!linkNewTab.hasAttribute('title')) linkNewTab.setAttribute('title', 'Mở tab mới');
+    }
+
+    const btnClose = dialog.querySelector('#hd-viewer-close');
+    if (btnClose) {
+      if (!btnClose.querySelector('.hd-viewer-btn-icon') || !btnClose.querySelector('.hd-viewer-btn-label')) {
+        btnClose.innerHTML = VIEWER_CLOSE_HTML;
+      }
+      if (!btnClose.hasAttribute('aria-label')) btnClose.setAttribute('aria-label', 'Đóng trình xem');
+      if (!btnClose.hasAttribute('title')) btnClose.setAttribute('title', 'Đóng');
+    }
+  }
+
   function ensureViewerDialog() {
     let dialog = document.getElementById('hd-html-viewer');
-    if (dialog) return dialog;
+    if (dialog) {
+      hydrateViewerControls(dialog);
+      return dialog;
+    }
 
     dialog = document.createElement('dialog');
     dialog.id = 'hd-html-viewer';
@@ -647,9 +729,9 @@
           </div>
           <div class="hd-viewer-controls">
             <div id="hd-viewer-react-slot" class="hd-viewer-react-slot"></div>
-            <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
-            <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
-            <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
+            <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn" aria-label="Toàn màn hình" title="Toàn màn hình" aria-pressed="false">${VIEWER_FULLSCREEN_HTML}</button>
+            <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener" aria-label="Mở tab mới" title="Mở tab mới">${VIEWER_NEWTAB_HTML}</a>
+            <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem" title="Đóng">${VIEWER_CLOSE_HTML}</button>
           </div>
         </header>
         <div class="hd-viewer-stage">
@@ -678,7 +760,13 @@
     function syncFullscreenLabel() {
       if (!btnFullscreen) return;
       const isFs = Boolean(document.fullscreenElement) || dialog.classList.contains('is-expanded');
-      btnFullscreen.textContent = isFs ? 'Thu gọn' : 'Toàn màn hình';
+      const nextText = isFs ? 'Thu gọn' : 'Toàn màn hình';
+      const label = btnFullscreen.querySelector('.hd-viewer-btn-label');
+      if (label) label.textContent = nextText;
+      btnFullscreen.classList.toggle('is-fs', isFs);
+      btnFullscreen.setAttribute('aria-label', nextText);
+      btnFullscreen.setAttribute('title', nextText);
+      btnFullscreen.setAttribute('aria-pressed', isFs ? 'true' : 'false');
     }
 
     function cleanupViewer() {

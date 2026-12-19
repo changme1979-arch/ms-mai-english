@@ -23,7 +23,7 @@
   <link rel="apple-touch-icon" href="assets/msmai-official-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="css/style.css?v=20261219i">
+  <link rel="stylesheet" href="css/style.css?v=20261219j">
 </head>
 <body id="top">
   <div id="hd-transition-overlay" class="hd-transition-overlay" aria-hidden="true"></div>
@@ -241,9 +241,44 @@
           <h2 id="hd-viewer-title">Trình xem tương tác HTML</h2>
         </div>
         <div class="hd-viewer-controls">
-          <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn">Toàn màn hình</button>
-          <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener">Mở tab mới</a>
-          <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem">Đóng ×</button>
+          <button type="button" id="hd-viewer-fullscreen" class="hd-viewer-btn" aria-label="Toàn màn hình" title="Toàn màn hình" aria-pressed="false">
+            <span class="hd-viewer-btn-icon hd-viewer-icon-expand" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+                <path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+                <path d="M3 16v3a2 2 0 0 0 2 2h3"/>
+                <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+              </svg>
+            </span>
+            <span class="hd-viewer-btn-icon hd-viewer-icon-compress" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3v3a2 2 0 0 1-2 2H3"/>
+                <path d="M21 8h-3a2 2 0 0 1-2-2V3"/>
+                <path d="M3 16h3a2 2 0 0 1 2 2v3"/>
+                <path d="M16 21v-3a2 2 0 0 1 2-2h3"/>
+              </svg>
+            </span>
+            <span class="hd-viewer-btn-label">Toàn màn hình</span>
+          </button>
+          <a id="hd-viewer-newtab" class="hd-viewer-btn" href="#" target="_blank" rel="noopener" aria-label="Mở tab mới" title="Mở tab mới">
+            <span class="hd-viewer-btn-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                <polyline points="15 3 21 3 21 9"/>
+                <line x1="10" y1="14" x2="21" y2="3"/>
+              </svg>
+            </span>
+            <span class="hd-viewer-btn-label">Mở tab mới</span>
+          </a>
+          <button type="button" id="hd-viewer-close" class="hd-viewer-btn hd-viewer-btn--close" aria-label="Đóng trình xem" title="Đóng">
+            <span class="hd-viewer-btn-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </span>
+            <span class="hd-viewer-btn-label">Đóng ×</span>
+          </button>
         </div>
       </header>
       <div class="hd-viewer-stage">
@@ -253,7 +288,7 @@
   </dialog>
 
   <script src="js/hd-ui.js?v=20261219e" defer></script>
-  <script src="js/html-hub.js?v=20261219f" defer></script>
+  <script src="js/html-hub.js?v=20261219j" defer></script>
   <script src="js/site-tracker.js?v=20261219e" defer></script>
 </body>
 </html>
