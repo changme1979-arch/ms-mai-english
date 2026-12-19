@@ -2863,9 +2863,9 @@ dialog#panel .close-form button:hover {
 
 .hd-hub-filters.is-compact-bar {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px 8px;
   position: relative;
 }
 
@@ -2876,19 +2876,37 @@ dialog#panel .close-form button:hover {
 }
 
 .hd-hub-filters.is-compact-bar > .hd-hub-search {
+  order: -1;
+  flex: 1 0 100%;
+  width: min(480px, 100%);
+  max-width: 480px;
+  margin-right: auto;
   flex-shrink: 0;
 }
 
 .hd-hub-quick-rail {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
-  overflow-x: auto;
+  overflow-x: visible;
   scrollbar-width: none;
   padding-block: 2px;
+}
+
+@media (max-width: 767px) {
+  .hd-hub-filters.is-compact-bar > .hd-hub-search {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .hd-hub-quick-rail {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }
 
 .hd-hub-quick-rail::-webkit-scrollbar {
