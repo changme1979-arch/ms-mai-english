@@ -2,9 +2,9 @@
   'use strict';
   var wrap = document.querySelector('.hd-nav-wrap');
   if (!wrap) return;
-  var SHOW_ZONE = 120, HIDE_AFTER = 60, SHOW_AFTER = 4;
+  var TOP_ZONE = 80;
   var mobile = window.matchMedia('(max-width: 820px)');
-  var lastY = window.scrollY || 0, downDist = 0, upDist = 0, ticking = false;
+  var ticking = false;
 
   function menuOpen() {
     var t = document.querySelector('.hd-nav-toggle');
@@ -17,11 +17,8 @@
   }
   function onScroll() {
     ticking = false;
-    var y = Math.max(0, window.scrollY || 0), dy = y - lastY;
-    lastY = y;
-    if (y < SHOW_ZONE) { downDist = upDist = 0; setTucked(false); return; }
-    if (dy > 0) { downDist += dy; upDist = 0; if (downDist > HIDE_AFTER) setTucked(true); }
-    else if (dy < 0) { upDist -= dy; downDist = 0; if (upDist > SHOW_AFTER) setTucked(false); }
+    var y = Math.max(0, window.scrollY || 0);
+    setTucked(y > TOP_ZONE);
   }
   window.addEventListener('scroll', function () {
     if (!ticking) { ticking = true; requestAnimationFrame(onScroll); }
@@ -30,7 +27,8 @@
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('.hd-nav-toggle')) setTucked(false);
   });
-  var onMQ = function () { if (!mobile.matches) setTucked(false); };
+  var onMQ = function () { if (!mobile.matches) setTucked(false); else onScroll(); };
   if (mobile.addEventListener) mobile.addEventListener('change', onMQ);
   else if (mobile.addListener) mobile.addListener(onMQ);
+  onScroll();
 })();
