@@ -3,13 +3,13 @@
 
   const DEFAULT_CATEGORIES = [{ id: 'dong-ho-co', label: 'Đồng hồ cổ', count: 0 }];
   const REACTION_EMOJI = [
-    ['like', '👍'],
-    ['love', '❤️'],
-    ['haha', '😂'],
-    ['wow', '😮'],
-    ['sad', '😢'],
-    ['angry', '😡'],
-    ['dislike', '👎'],
+    ['like', '/assets/reactions/thich.svg', 'Thích'],
+    ['love', '/assets/reactions/yeu-thich.svg', 'Yêu thích'],
+    ['haha', '/assets/reactions/haha.svg', 'Haha'],
+    ['wow', '/assets/reactions/wow.svg', 'Wow'],
+    ['sad', '/assets/reactions/buon.svg', 'Buồn'],
+    ['angry', '/assets/reactions/phan-no.svg', 'Phẫn nộ'],
+    ['dislike', '/assets/reactions/khong-thich.svg', 'Không thích'],
   ];
 
   let fetchSeq = 0;
@@ -176,10 +176,10 @@
       return '<span class="coladmin-react-muted">Chưa có cảm xúc</span>';
     }
     const parts = [];
-    for (const [key, emoji] of REACTION_EMOJI) {
+    for (const [key, icon, label] of REACTION_EMOJI) {
       const count = Number(reactionsObj[key] || 0);
       if (count > 0) {
-        parts.push(`<span class="coladmin-react-chip">${emoji} ${count}</span>`);
+        parts.push(`<span class="coladmin-react-chip" title="${label}"><img class="hd-react-icon" src="${icon}" alt="${label}" width="15" height="15" /> ${count}</span>`);
       }
     }
     return parts.join('');

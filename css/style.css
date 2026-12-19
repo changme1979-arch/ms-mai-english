@@ -2042,6 +2042,9 @@ html[data-motion="full"] .hd-footer-mascot.is-in-view img {
 }
 
 .hd-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 16px;
   border-radius: 999px;
   border: 1.5px solid rgba(21, 94, 148, 0.28);
@@ -2049,6 +2052,9 @@ html[data-motion="full"] .hd-footer-mascot.is-in-view img {
   color: var(--hd-navy);
   font-size: 0.86rem;
   font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color var(--hd-t-fast), color var(--hd-t-fast), border-color var(--hd-t-fast);
 }
@@ -2863,9 +2869,14 @@ dialog#panel .close-form button:hover {
   position: relative;
 }
 
-.hd-hub-filters.is-compact-bar > .hd-hub-filter-btn {
+.hd-hub-filters.is-compact-bar > .hd-hub-filter-btn,
+.hd-hub-filters.is-compact-bar > .hd-filter-pill {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.hd-hub-filters.is-compact-bar > .hd-hub-search {
+  flex-shrink: 0;
 }
 
 .hd-hub-quick-rail {
@@ -2884,7 +2895,8 @@ dialog#panel .close-form button:hover {
   display: none;
 }
 
-.hd-hub-quick-rail .hd-hub-filter-btn {
+.hd-hub-quick-rail .hd-hub-filter-btn,
+.hd-hub-quick-rail .hd-filter-pill {
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -5469,8 +5481,18 @@ html[data-motion="reduced"] *::after {
 }
 
 .hd-react-btn-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 1rem;
   line-height: 1;
+}
+
+.hd-react-btn-emoji img.hd-react-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+  object-fit: contain;
 }
 
 .hd-react-bar.is-pop .hd-react-btn-emoji {
@@ -5598,6 +5620,20 @@ html[data-motion="reduced"] *::after {
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
 }
 
+.hd-react-emoji-btn span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.hd-react-emoji-btn img.hd-react-icon {
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
+}
+
 .hd-react-emoji-btn:hover,
 .hd-react-emoji-btn:focus-visible {
   transform: translateY(-6px) scale(1.26);
@@ -5656,14 +5692,24 @@ html[data-motion="reduced"] *::after {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 1.5px solid var(--hd-tint);
+  background: transparent;
+  border: 1.5px solid var(--hd-tint, #ffffff);
+  padding: 0;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 0.78rem;
   line-height: 1;
   box-shadow: 0 1px 3px rgba(15, 39, 66, 0.12);
+}
+
+.hd-react-stack-dot img.hd-react-icon {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+  object-fit: contain;
 }
 
 .hd-react-stack-dot + .hd-react-stack-dot {
@@ -5686,6 +5732,11 @@ html[data-motion="reduced"] *::after {
     width: 31px;
     height: 31px;
     font-size: 1.18rem;
+  }
+
+  .hd-react-emoji-btn img.hd-react-icon {
+    width: 24px;
+    height: 24px;
   }
 
   .hd-viewer-react-slot .hd-react-dock {

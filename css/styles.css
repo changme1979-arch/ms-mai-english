@@ -25126,6 +25126,15 @@ button.cstudio-class-pill {
   margin-top: 6px;
 }
 
+.pubhtml-react-pill img.hd-react-icon,
+.coladmin-react-chip img.hd-react-icon {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
 .pubhtml-react-pill {
   display: inline-flex;
   align-items: center;

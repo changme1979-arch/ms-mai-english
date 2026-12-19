@@ -8,14 +8,19 @@
 
   const DEFAULT_CATEGORIES = [{ id: 'dong-ho-co', label: 'Đồng hồ cổ', count: 0 }];
   const REACTIONS = [
-    { key: 'like', emoji: '👍', label: 'Thích' },
-    { key: 'love', emoji: '❤️', label: 'Yêu thích' },
-    { key: 'haha', emoji: '😂', label: 'Haha' },
-    { key: 'wow', emoji: '😮', label: 'Wow' },
-    { key: 'sad', emoji: '😢', label: 'Buồn' },
-    { key: 'angry', emoji: '😡', label: 'Phẫn nộ' },
-    { key: 'dislike', emoji: '👎', label: 'Không thích' },
+    { key: 'like', icon: '/assets/reactions/thich.svg', label: 'Thích' },
+    { key: 'love', icon: '/assets/reactions/yeu-thich.svg', label: 'Yêu thích' },
+    { key: 'haha', icon: '/assets/reactions/haha.svg', label: 'Haha' },
+    { key: 'wow', icon: '/assets/reactions/wow.svg', label: 'Wow' },
+    { key: 'sad', icon: '/assets/reactions/buon.svg', label: 'Buồn' },
+    { key: 'angry', icon: '/assets/reactions/phan-no.svg', label: 'Phẫn nộ' },
+    { key: 'dislike', icon: '/assets/reactions/khong-thich.svg', label: 'Không thích' },
   ];
+  function renderReactionIcon(r, size = 20) {
+    const src = r && r.icon ? r.icon : '/assets/reactions/thich.svg';
+    const alt = r && r.label ? r.label : '';
+    return `<img class="hd-react-icon" src="${src}" alt="${escapeHtml(alt)}" width="${size}" height="${size}" decoding="async">`;
+  }
   const REACTION_MAP = new Map(REACTIONS.map((r) => [r.key, r]));
   const REACTOR_STORAGE_KEY = 'ms_mai_reactor_id_v1';
 
@@ -114,7 +119,7 @@
       .join(' · ');
 
     const btnStateCls = activeDef ? ` is-reacted is-react-${activeDef.key}` : '';
-    const mainEmoji = activeDef ? activeDef.emoji : '👍';
+    const mainIconHtml = renderReactionIcon(activeDef || REACTIONS[0], 18);
     const mainLabel = activeDef ? activeDef.label : 'Thích';
 
     return `
@@ -128,7 +133,7 @@
               aria-pressed="${activeDef ? 'true' : 'false'}"
               title="${activeDef ? `Bỏ cảm xúc (${escapeHtml(mainLabel)})` : 'Thích hiện vật này'}"
             >
-              <span class="hd-react-btn-emoji" aria-hidden="true">${mainEmoji}</span>
+              <span class="hd-react-btn-emoji" aria-hidden="true">${mainIconHtml}</span>
               <span class="hd-react-btn-text">${escapeHtml(mainLabel)}</span>
             </button>
             <button
@@ -136,7 +141,7 @@
               class="hd-react-more-btn${btnStateCls}"
               data-col-react-open="${safeId}"
               aria-label="Chọn biểu tượng cảm xúc"
-              title="Chọn biểu tượng cảm xúc (👍 ❤️ 😂 😮 😢 😡 👎)"
+              title="Chọn biểu tượng cảm xúc"
             >
               <span aria-hidden="true">▾</span>
             </button>
@@ -155,7 +160,7 @@
                   aria-label="${escapeHtml(r.label)}"
                   aria-pressed="${isMine ? 'true' : 'false'}"
                 >
-                  <span aria-hidden="true">${r.emoji}</span>
+                  <span aria-hidden="true">${renderReactionIcon(r, 28)}</span>
                 </button>
               `;
             }).join('')}
@@ -166,7 +171,7 @@
             ? `
               <div class="hd-react-summary" title="${escapeHtml(summaryTitle)}">
                 <span class="hd-react-stack" aria-hidden="true">
-                  ${activeTop.map((r) => `<span class="hd-react-stack-dot">${r.emoji}</span>`).join('')}
+                  ${activeTop.map((r) => `<span class="hd-react-stack-dot">${renderReactionIcon(r, 20)}</span>`).join('')}
                 </span>
                 <span class="hd-react-total">${counts.total}</span>
               </div>

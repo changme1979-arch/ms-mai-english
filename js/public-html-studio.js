@@ -686,13 +686,13 @@
   }
 
   const ADMIN_REACTION_DEFS = [
-    { key: 'like', emoji: '👍', label: 'Thích' },
-    { key: 'love', emoji: '❤️', label: 'Yêu thích' },
-    { key: 'haha', emoji: '😂', label: 'Haha' },
-    { key: 'wow', emoji: '😮', label: 'Wow' },
-    { key: 'sad', emoji: '😢', label: 'Buồn' },
-    { key: 'angry', emoji: '😡', label: 'Phẫn nộ' },
-    { key: 'dislike', emoji: '👎', label: 'Không thích' },
+    { key: 'like', icon: '/assets/reactions/thich.svg', label: 'Thích' },
+    { key: 'love', icon: '/assets/reactions/yeu-thich.svg', label: 'Yêu thích' },
+    { key: 'haha', icon: '/assets/reactions/haha.svg', label: 'Haha' },
+    { key: 'wow', icon: '/assets/reactions/wow.svg', label: 'Wow' },
+    { key: 'sad', icon: '/assets/reactions/buon.svg', label: 'Buồn' },
+    { key: 'angry', icon: '/assets/reactions/phan-no.svg', label: 'Phẫn nộ' },
+    { key: 'dislike', icon: '/assets/reactions/khong-thich.svg', label: 'Không thích' },
   ];
 
   function renderItemReactionsHtml(ctx, itemId) {
@@ -702,7 +702,7 @@
     const pills = ADMIN_REACTION_DEFS.filter((r) => Number(rec[r.key] || 0) > 0)
       .map(
         (r) =>
-          `<span class="pubhtml-react-pill" title="${esc(ctx, r.label)}">${r.emoji} ${Number(rec[r.key])}</span>`
+          `<span class="pubhtml-react-pill" title="${esc(ctx, r.label)}"><img class="hd-react-icon" src="${r.icon}" alt="${esc(ctx, r.label)}" width="15" height="15" /> ${Number(rec[r.key])}</span>`
       )
       .join('');
     if (!pills) return '';
