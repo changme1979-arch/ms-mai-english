@@ -10,6 +10,18 @@
   const root = document.documentElement;
   root.classList.add('hd-js');
 
+  try {
+    const declined =
+      /(?:^|;\s*)ms_mai_cookie_consent=declined(?:;|$)/.test(document.cookie || '') ||
+      sessionStorage.getItem('ms_mai_cookie_consent') === 'declined';
+    if (!declined) {
+      const us = JSON.parse(localStorage.getItem('ms_mai_user_settings_v1') || '{}');
+      if (us && (us.fontScale === 'large' || us.fontScale === 'xlarge')) {
+        root.setAttribute('data-font-scale', us.fontScale);
+      }
+    }
+  } catch (_) {}
+
   const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const mqCoarseMobile = window.matchMedia('(pointer: coarse) and (max-width: 768px)');
   const mqFineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
