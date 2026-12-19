@@ -72,6 +72,15 @@
 
   const VALID_COVERS = new Set(COVER_PRESETS.map((p) => p.path));
   const UPLOAD_COVER_RE = /^\/uploads\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|gif)$/i;
+  const customCoverPreviewMap = new Map();
+
+  function resolveCoverDisplaySrc(coverUrl) {
+    const norm = normalizeCoverUrl(coverUrl);
+    if (norm && customCoverPreviewMap.has(norm)) {
+      return customCoverPreviewMap.get(norm);
+    }
+    return norm || '';
+  }
 
   function normalizeCoverUrl(url) {
     let clean = String(url || '').trim();
@@ -116,8 +125,8 @@
         img.onerror = () => reject(new Error('File ảnh không hợp lệ hoặc bị hỏng.'));
         img.onload = () => {
           try {
-            const maxW = 1200;
-            const maxH = 750;
+            const maxW = 960;
+            const maxH = 600;
             let w = img.naturalWidth || maxW;
             let h = img.naturalHeight || maxH;
             const ratio = Math.min(1, maxW / w, maxH / h);
@@ -132,7 +141,7 @@
               return;
             }
             c2d.drawImage(img, 0, 0, targetW, targetH);
-            const webpData = canvas.toDataURL('image/webp', 0.86);
+            const webpData = canvas.toDataURL('image/webp', 0.82);
             if (webpData.startsWith('data:image/webp')) {
               resolve({ dataUrl: webpData, filename: 'cover.webp' });
               return;
@@ -297,6 +306,7 @@
       tone: 'crimson',
       cover: DEFAULT_COVER,
       customCoverUrl: '',
+      customCoverPreview: '',
       uploadingCover: false,
       summary: '',
       tagsText: 'Tương tác, Miễn phí',
@@ -366,6 +376,7 @@
     if (!st.customCoverUrl && isCustomUploadedCover(st.cover)) {
       st.customCoverUrl = st.cover;
     }
+    if (typeof st.customCoverPreview !== 'string') st.customCoverPreview = '';
     st.uploadingCover = Boolean(st.uploadingCover);
     st.catMgrExpanded = Boolean(st.catMgrExpanded);
     if (typeof st.catMgrSearch !== 'string') st.catMgrSearch = '';
@@ -720,7 +731,7 @@
         return `
           <article class="pubhtml-item-card ${isEditingThis ? 'is-editing' : ''}" data-pubhtml-id="${esc(ctx, id)}">
             <div class="pubhtml-item-cover-wrap is-tone-${esc(ctx, tone)}">
-              <img src="${esc(ctx, cover)}" alt="${esc(ctx, item.title || '')}" class="pubhtml-item-cover" loading="lazy" />
+              <img src="${esc(ctx, resolveCoverDisplaySrc(cover) || cover)}" alt="${esc(ctx, item.title || '')}" class="pubhtml-item-cover" loading="lazy" />
             </div>
             <div class="pubhtml-item-body">
               <div class="pubhtml-item-meta">
@@ -991,13 +1002,15 @@
                   `
                 ).join('')}
                 ${
-                  isCustomUploadedCover(st.customCoverUrl)
+                  isCustomUploadedCover(st.customCoverUrl) || st.customCoverPreview
                     ? `
-                      <button type="button" data-pubhtml-cover="${esc(ctx, st.customCoverUrl)}" class="pubhtml-cover-option ${
-                        st.cover === st.customCoverUrl ? 'is-selected' : ''
-                      }" aria-pressed="${st.cover === st.customCoverUrl ? 'true' : 'false'}">
-                        <img src="${esc(ctx, st.customCoverUrl)}" alt="Ảnh bìa riêng" class="pubhtml-cover-thumb" />
-                        <span class="pubhtml-cover-label">Ảnh riêng</span>
+                      <button type="button" data-pubhtml-cover="${esc(ctx, st.customCoverUrl || '')}" class="pubhtml-cover-option ${
+                        st.uploadingCover || (st.customCoverUrl && st.cover === st.customCoverUrl) ? 'is-selected' : ''
+                      }" aria-pressed="${st.uploadingCover || (st.customCoverUrl && st.cover === st.customCoverUrl) ? 'true' : 'false'}" ${
+                        st.uploadingCover && !st.customCoverUrl ? 'disabled' : ''
+                      }>
+                        <img src="${esc(ctx, st.customCoverPreview || resolveCoverDisplaySrc(st.customCoverUrl))}" alt="Ảnh bìa riêng" class="pubhtml-cover-thumb" />
+                        <span class="pubhtml-cover-label">${st.uploadingCover ? 'Đang lưu ảnh...' : 'Ảnh riêng'}</span>
                       </button>
                     `
                     : ''
@@ -1286,6 +1299,7 @@
         const safeCover = normalizeCoverUrl(item.cover) || DEFAULT_COVER;
         st.cover = safeCover;
         st.customCoverUrl = isCustomUploadedCover(safeCover) ? safeCover : '';
+        st.customCoverPreview = '';
         st.uploadingCover = false;
         st.summary = item.summary || '';
         st.tagsText = Array.isArray(item.tags) ? item.tags.join(', ') : '';
@@ -1704,9 +1718,24 @@
         }
         syncDraftFromDom();
         st.uploadingCover = true;
+        let tempObjectUrl = '';
+        try {
+          if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            tempObjectUrl = URL.createObjectURL(file);
+            st.customCoverPreview = tempObjectUrl;
+          }
+        } catch (_) {}
         ctx.render();
         try {
           const { dataUrl, filename } = await resizeImageForCover(file);
+          if (tempObjectUrl) {
+            try {
+              URL.revokeObjectURL(tempObjectUrl);
+            } catch (_) {}
+            tempObjectUrl = '';
+          }
+          st.customCoverPreview = dataUrl;
+          ctx.render();
           const res = await ctx.apiFetch('/api/upload', {
             method: 'POST',
             body: { filename, dataUrl },
@@ -1715,12 +1744,20 @@
           if (!res || !res.ok || !uploadedCoverUrl) {
             throw new Error(res?.error || 'Không thể tải ảnh bìa lên.');
           }
+          customCoverPreviewMap.set(uploadedCoverUrl, dataUrl);
           st.customCoverUrl = isCustomUploadedCover(uploadedCoverUrl) ? uploadedCoverUrl : '';
           st.cover = uploadedCoverUrl;
+          st.customCoverPreview = dataUrl;
           st.uploadingCover = false;
           ctx.showToast('Đã tải ảnh bìa riêng thành công!', 'success');
           ctx.render();
         } catch (err) {
+          if (tempObjectUrl) {
+            try {
+              URL.revokeObjectURL(tempObjectUrl);
+            } catch (_) {}
+          }
+          st.customCoverPreview = st.customCoverUrl ? resolveCoverDisplaySrc(st.customCoverUrl) : '';
           st.uploadingCover = false;
           ctx.showToast(err?.message || 'Không thể tải ảnh bìa lên.', 'error');
           ctx.render();
@@ -1740,6 +1777,10 @@
     if (submitBtn) {
       submitBtn.onclick = async () => {
         if (st.saving) return;
+        if (st.uploadingCover) {
+          ctx.showToast('Ảnh bìa đang được lưu lên máy chủ, vui lòng đợi thêm giây lát.', 'warning');
+          return;
+        }
         syncDraftFromDom();
 
         const title = String(st.title || '').trim();
