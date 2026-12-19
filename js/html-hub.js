@@ -504,6 +504,39 @@
     return document.documentElement.dataset.motion || window.hdMotionTier || 'full';
   }
 
+  const VIEW_MODE_STORAGE_KEY = 'msmai_hub_view_mode';
+
+  function getSavedViewMode() {
+    try {
+      const saved = window.localStorage ? window.localStorage.getItem(VIEW_MODE_STORAGE_KEY) : '';
+      return saved === 'list' ? 'list' : 'grid';
+    } catch (_) {
+      return 'grid';
+    }
+  }
+
+  function saveViewMode(mode) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode === 'list' ? 'list' : 'grid');
+      }
+    } catch (_) {}
+  }
+
+  function getTagToneClass(tag, idx) {
+    const norm = normalizeText(tag);
+    if (norm.includes('mien phi') || norm.includes('free')) return 'hd-tag-free';
+    if (
+      norm.includes('tuong tac') ||
+      norm.includes('interactive') ||
+      norm.includes('game') ||
+      norm.includes('tro choi')
+    ) {
+      return 'hd-tag-interactive';
+    }
+    return idx % 2 === 0 ? 'hd-tag-interactive' : 'hd-tag-free';
+  }
+
   function renderCard(item, index = 0, animateEntry = false) {
     const tone = ALLOWED_TONES.has(item.tone) ? item.tone : 'cobalt';
     const safeCover = normalizeSafeCover(item.cover, item.category);
@@ -512,14 +545,18 @@
     const tier = getMotionTier();
     const enterClass = animateEntry ? ' hd-card-enter' : '';
     const enterStyle = animateEntry
-      ? ` style="animation-delay:${tier === 'full' ? Math.min(index, 6) * 45 : 0}ms"`
+      ? ` style="animation-delay:${tier === 'full' ? Math.min(index, 6) * 40 : 0}ms"`
       : '';
 
     if (isLive) {
-      const actionLabel = item.category === 'game' ? 'Mở chơi ngay' : 'Xem ngay';
-      const btnVariant = tone === 'emerald' ? 'hd-btn--moss' : tone === 'cobalt' ? 'hd-btn--cobalt' : 'hd-btn--crimson';
+      const actionLabel = item.category === 'game' ? 'Chơi ngay' : 'Xem ngay';
       const statusText = item.category === 'game' ? 'Chơi trực tiếp' : 'Mở xem';
-      const tags = Array.isArray(item.tags) ? item.tags : [];
+      const tags = (Array.isArray(item.tags) ? item.tags : []).slice(0, 2);
+      const tagsHtml = tags.length
+        ? `<div class="hd-html-tags">${tags
+            .map((t, idx) => `<span class="hd-tag-pill ${getTagToneClass(t, idx)}">${escapeHtml(t)}</span>`)
+            .join('')}</div>`
+        : '';
 
       return `
         <article class="hd-html-card hd-html-card--live hd-html-card--${escapeHtml(tone)}${enterClass}"${enterStyle}>
@@ -527,25 +564,29 @@
             <img src="${escapeHtml(safeCover)}" alt="${escapeHtml(item.title)}" width="600" height="450" loading="lazy">
             <span class="hd-html-status-pill hd-html-status-pill--live">
               <span class="hd-live-dot" aria-hidden="true"></span>
-              <span>${escapeHtml(statusText)}</span>
+              <span class="hd-live-text">${escapeHtml(statusText)}</span>
             </span>
           </div>
           <div class="hd-html-card-body">
-            <div class="hd-html-card-top">
+            <div class="hd-html-card-main">
               <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
+              <h3>${escapeHtml(item.title)}</h3>
             </div>
-            <h3>${escapeHtml(item.title)}</h3>
-            <p>${escapeHtml(item.summary)}</p>
-            <div class="hd-html-tags">
-              ${tags.map((t) => `<span class="hd-peach-pill">${escapeHtml(t)}</span>`).join('')}
-            </div>
-            <div class="hd-html-actions">
-              ${renderHandCutButton(actionLabel, btnVariant, `data-open-html="${escapeHtml(item.id)}"`)}
-              <div class="hd-html-secondary-links">
-                <a class="hd-html-link-pill" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener" data-open-html-newtab="${escapeHtml(item.id)}">Mở tab mới</a>
+            <div class="hd-html-card-side">
+              ${tagsHtml}
+              <div class="hd-html-actions">
+                <button type="button" class="hd-html-action-btn" data-open-html="${escapeHtml(item.id)}">${escapeHtml(actionLabel)}</button>
+                <a class="hd-html-newtab-btn" href="${escapeHtml(safeFile)}" target="_blank" rel="noopener" data-open-html-newtab="${escapeHtml(item.id)}" aria-label="Mở tab mới: ${escapeHtml(item.title)}" title="Mở tab mới">
+                  <svg class="hd-newtab-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                    <polyline points="15 3 21 3 21 9"/>
+                    <line x1="10" y1="14" x2="21" y2="3"/>
+                  </svg>
+                  <span class="hd-newtab-label">Mở tab mới</span>
+                </a>
+                ${renderReactionBarHtml(item.id, { compact: true })}
               </div>
             </div>
-            ${renderReactionBarHtml(item.id)}
           </div>
         </article>
       `;
@@ -568,13 +609,14 @@
           </div>
         </div>
         <div class="hd-html-card-body">
-          <div class="hd-html-card-top">
+          <div class="hd-html-card-main">
             <span class="hd-html-kicker">${escapeHtml(item.categoryLabel)}</span>
-            <span class="hd-soon-badge">Sắp ra mắt</span>
+            <h3>${escapeHtml(item.title)}</h3>
           </div>
-          <h3>${escapeHtml(item.title)}</h3>
-          <p>${escapeHtml(item.summary)}</p>
-          <div class="hd-html-soon-note">Cô Mai Huỳnh đang biên soạn — sẽ sớm mở tại đây.</div>
+          <div class="hd-html-card-side">
+            <span class="hd-soon-badge">Sắp ra mắt</span>
+            <div class="hd-html-soon-note">Cô Mai Huỳnh đang biên soạn — sẽ sớm mở tại đây.</div>
+          </div>
         </div>
       </article>
     `;
@@ -810,39 +852,111 @@
     const viewer = createViewerController();
     const hubControllers = [];
 
+    function closeAllCategoryPickers(exceptPicker = null) {
+      document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
+        if (p === exceptPicker) return;
+        p.classList.remove('is-open');
+        const ownerHub = p.closest('[data-html-hub]');
+        if (ownerHub) {
+          ownerHub
+            .querySelectorAll('[data-cat-picker-toggle], [data-cat-picker-mobile-toggle]')
+            .forEach((t) => t.setAttribute('aria-expanded', 'false'));
+        } else {
+          const t = p.querySelector('[data-cat-picker-toggle]');
+          if (t) t.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
     hubs.forEach((hub, hubIndex) => {
       const mode = hub.dataset.hubMode || 'home';
       const showSearch = mode === 'full';
+      const pageSize = mode === 'full' ? 12 : 8;
       let activeFilter = 'all';
       let query = '';
+      let visibleCount = pageSize;
+      let viewMode = getSavedViewMode();
 
       const searchId = `hd-hub-search-${hubIndex + 1}`;
       hub.classList.add('hd-html-hub');
 
       hub.innerHTML = `
         <div class="hd-hub-toolbar">
-          <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi"></div>
-          ${showSearch ? `
-            <div class="hd-hub-search">
-              <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game</label>
-              <svg class="hd-hub-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
-              </svg>
-              <input id="${searchId}" type="search" placeholder="Tìm game vui hoặc tài liệu..." autocomplete="off">
+          <div class="hd-hub-toolbar-top">
+            ${showSearch ? `
+              <form class="hd-hub-search" role="search">
+                <label class="hd-sr-only" for="${searchId}">Tìm kiếm tài liệu hoặc game</label>
+                <svg class="hd-hub-search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>
+                </svg>
+                <input id="${searchId}" type="search" placeholder="Tìm game vui hoặc tài liệu..." autocomplete="off">
+                <button type="submit" class="hd-hub-search-btn">
+                  <span class="hd-search-btn-desktop">Tìm kiếm</span>
+                  <span class="hd-search-btn-mobile">Tìm</span>
+                </button>
+              </form>
+            ` : ''}
+            <div class="hd-hub-top-controls">
+              <div class="hd-hub-topic-slot" data-topic-slot></div>
+              <div class="hd-hub-view-toggle" role="group" aria-label="Chế độ hiển thị">
+                <button type="button" class="hd-hub-view-btn${viewMode === 'grid' ? ' is-active' : ''}" data-hub-view="grid" aria-pressed="${viewMode === 'grid' ? 'true' : 'false'}" aria-label="Xem dạng lưới" title="Xem dạng lưới">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                  </svg>
+                </button>
+                <button type="button" class="hd-hub-view-btn${viewMode === 'list' ? ' is-active' : ''}" data-hub-view="list" aria-pressed="${viewMode === 'list' ? 'true' : 'false'}" aria-label="Xem dạng danh sách" title="Xem dạng danh sách">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6"/>
+                    <line x1="8" y1="12" x2="21" y2="12"/>
+                    <line x1="8" y1="18" x2="21" y2="18"/>
+                    <circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/>
+                    <circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/>
+                    <circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/>
+                  </svg>
+                </button>
+              </div>
             </div>
-          ` : ''}
+          </div>
+          <div class="hd-hub-cat-row">
+            <div class="hd-hub-filters" role="group" aria-label="Lọc tài liệu và trò chơi"></div>
+            <p class="hd-hub-result-meta" data-hub-meta aria-live="polite"></p>
+          </div>
         </div>
-        <div class="hd-hub-grid" data-hub-grid></div>
+        <div class="hd-hub-grid is-view-${viewMode}" data-hub-grid></div>
+        <div class="hd-hub-load-more-wrap" data-hub-more-wrap hidden></div>
       `;
 
+      const topicSlot = hub.querySelector('[data-topic-slot]');
       const filtersContainer = hub.querySelector('.hd-hub-filters');
+      const resultMetaEl = hub.querySelector('[data-hub-meta]');
       const grid = hub.querySelector('[data-hub-grid]');
+      const moreWrap = hub.querySelector('[data-hub-more-wrap]');
+      const searchForm = hub.querySelector('.hd-hub-search');
       const searchInput = hub.querySelector(`#${searchId}`);
+      const viewToggle = hub.querySelector('.hd-hub-view-toggle');
 
-      const COMPACT_THRESHOLD = 6;
-      const QUICK_PILL_LIMIT = 4;
+      const QUICK_PILL_LIMIT = 5;
       const compareAlphaVi = (a, b) =>
         a.label.localeCompare(b.label, 'vi', { sensitivity: 'base', numeric: true });
+      const compareByCountDesc = (a, b) => b.count - a.count || compareAlphaVi(a, b);
+      const FOLDER_ICON_SVG =
+        '<svg class="hd-cat-trigger-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+      function syncViewMode(nextMode) {
+        viewMode = nextMode === 'list' ? 'list' : 'grid';
+        grid.classList.toggle('is-view-grid', viewMode === 'grid');
+        grid.classList.toggle('is-view-list', viewMode === 'list');
+        if (viewToggle) {
+          viewToggle.querySelectorAll('[data-hub-view]').forEach((btn) => {
+            const active = btn.dataset.hubView === viewMode;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', String(active));
+          });
+        }
+      }
 
       function getVisibleCategoriesWithCounts() {
         const allCats = htmlLibraryCategories.map((cat) => ({
@@ -857,28 +971,64 @@
         return filtered.sort(compareAlphaVi);
       }
 
-      function syncFilterButtonsState() {
-        const filterBtns = filtersContainer.querySelectorAll('.hd-hub-filter-btn, .hd-cat-option');
-        filterBtns.forEach((b) => {
-          const active = b.dataset.filter === activeFilter;
-          b.classList.toggle('is-active', active);
-          b.setAttribute('aria-pressed', String(active));
-        });
+      function getFilteredItems() {
+        return htmlLibraryItems.filter(
+          (item) => matchesFilter(item, activeFilter) && matchesQuery(item, query)
+        );
+      }
+
+      function updateResultMeta(filteredCount) {
+        if (!resultMetaEl) return;
+        if (htmlLibraryItems.length === 0) {
+          resultMetaEl.textContent = '';
+          return;
+        }
+        const catObj = htmlLibraryCategories.find((c) => c.id === activeFilter);
+        const filterLabel = activeFilter === 'all' ? 'Tất cả' : (catObj ? catObj.label : activeFilter);
+        const trimmedQuery = query.trim();
+        if (trimmedQuery) {
+          resultMetaEl.textContent =
+            activeFilter === 'all'
+              ? `${filteredCount} tài liệu · "${trimmedQuery}"`
+              : `${filteredCount} tài liệu · ${filterLabel} · "${trimmedQuery}"`;
+        } else {
+          resultMetaEl.textContent = `${filteredCount} tài liệu · ${filterLabel}`;
+        }
       }
 
       function filterDropdownOptions(rawQuery) {
         const q = normalizeText(rawQuery).trim();
-        const listEl = filtersContainer.querySelector('.hd-cat-list');
+        const listEl = topicSlot.querySelector('.hd-cat-list');
         if (!listEl) return;
-        let visibleCount = 0;
+        let visibleCountOpt = 0;
         listEl.querySelectorAll('.hd-cat-option').forEach((opt) => {
           const hay = normalizeText(opt.getAttribute('data-cat-label') || opt.textContent || '');
           const match = !q || hay.includes(q);
           opt.hidden = !match;
-          if (match) visibleCount += 1;
+          if (match) visibleCountOpt += 1;
         });
         const emptyMsg = listEl.querySelector('.hd-cat-empty');
-        if (emptyMsg) emptyMsg.hidden = visibleCount > 0;
+        if (emptyMsg) emptyMsg.hidden = visibleCountOpt > 0;
+      }
+
+      function toggleTopicPicker(event) {
+        event.stopPropagation();
+        const picker = topicSlot.querySelector('.hd-cat-picker');
+        if (!picker) return;
+        const willOpen = !picker.classList.contains('is-open');
+        closeAllCategoryPickers(willOpen ? picker : null);
+        picker.classList.toggle('is-open', willOpen);
+        hub
+          .querySelectorAll('[data-cat-picker-toggle], [data-cat-picker-mobile-toggle]')
+          .forEach((t) => t.setAttribute('aria-expanded', String(willOpen)));
+        if (willOpen) {
+          const catSearch = picker.querySelector('.hd-cat-search-input');
+          if (catSearch) {
+            catSearch.value = '';
+            filterDropdownOptions('');
+            setTimeout(() => catSearch.focus(), 20);
+          }
+        }
       }
 
       function renderFilters() {
@@ -888,57 +1038,51 @@
           activeFilter = 'all';
         }
         const totalCount = htmlLibraryItems.length;
-
-        if (visibleCats.length <= COMPACT_THRESHOLD) {
-          filtersContainer.classList.remove('is-compact-bar');
-          const flat = [{ key: 'all', label: 'Tất cả', count: totalCount }, ...visibleCats];
-          filtersContainer.innerHTML = flat
-            .map((f) => {
-              const active = f.key === activeFilter;
-              return `
-                <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
-                  <span>${escapeHtml(f.label)}</span>
-                  <span class="hd-hub-count">${f.count}</span>
-                </button>
-              `;
-            })
-            .join('');
-          return;
-        }
-
-        const quickCats = visibleCats.slice(0, QUICK_PILL_LIMIT);
+        const quickCats = visibleCats.slice().sort(compareByCountDesc).slice(0, QUICK_PILL_LIMIT);
         const quickSet = new Set(quickCats.map((c) => c.key));
         const activeCatObj = visibleCats.find((c) => c.key === activeFilter) || null;
         const triggerIsActive = Boolean(activeCatObj && !quickSet.has(activeCatObj.key));
+
+        if (visibleCats.length === 0) {
+          topicSlot.innerHTML = '';
+          filtersContainer.innerHTML = `
+            <button type="button" class="hd-hub-filter-btn${activeFilter === 'all' ? ' is-active' : ''}" data-filter="all" aria-pressed="${activeFilter === 'all' ? 'true' : 'false'}">
+              <span>Tất cả</span>
+              <span class="hd-hub-count">${totalCount}</span>
+            </button>
+          `;
+          return;
+        }
+
+        const desktopLabel = triggerIsActive
+          ? activeCatObj.label
+          : `Tất cả chủ đề (${visibleCats.length})`;
+        const mobileLabel = triggerIsActive
+          ? activeCatObj.label
+          : `Chủ đề (${visibleCats.length})`;
+        const triggerCountBadge = triggerIsActive
+          ? `<span class="hd-hub-count">${activeCatObj.count}</span>`
+          : '';
 
         const dropdownItems = [
           { key: 'all', label: 'Tất cả chủ đề', count: totalCount },
           ...visibleCats
         ];
 
-        const triggerLabel = triggerIsActive
-          ? `${activeCatObj.label}`
-          : `Tất cả chủ đề (${visibleCats.length})`;
-        const triggerCountBadge = triggerIsActive
-          ? `<span class="hd-hub-count">${activeCatObj.count}</span>`
-          : '';
-
-        filtersContainer.classList.add('is-compact-bar');
-        filtersContainer.innerHTML = `
-          <button type="button" class="hd-hub-filter-btn${activeFilter === 'all' ? ' is-active' : ''}" data-filter="all" aria-pressed="${activeFilter === 'all' ? 'true' : 'false'}">
-            <span>Tất cả</span>
-            <span class="hd-hub-count">${totalCount}</span>
-          </button>
+        topicSlot.innerHTML = `
           <div class="hd-cat-picker">
             <button
               type="button"
-              class="hd-cat-trigger${triggerIsActive ? ' is-active' : ''}"
+              class="hd-cat-trigger hd-hub-topic-trigger${triggerIsActive ? ' is-active' : ''}"
               data-cat-picker-toggle
               aria-haspopup="listbox"
               aria-expanded="false"
             >
-              <span class="hd-cat-trigger-icon" aria-hidden="true">📂</span>
-              <span class="hd-cat-trigger-label">${escapeHtml(triggerLabel)}</span>
+              ${FOLDER_ICON_SVG}
+              <span class="hd-cat-trigger-label">
+                <span class="hd-cat-trigger-desktop">${escapeHtml(desktopLabel)}</span>
+                <span class="hd-cat-trigger-mobile">${escapeHtml(mobileLabel)}</span>
+              </span>
               ${triggerCountBadge}
               <span class="hd-cat-trigger-caret" aria-hidden="true">▾</span>
             </button>
@@ -975,19 +1119,36 @@
               </div>
             </div>
           </div>
-          <div class="hd-hub-quick-rail" role="group" aria-label="Chủ đề nổi bật">
-            ${quickCats
-              .map((f) => {
-                const active = f.key === activeFilter;
-                return `
-                  <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
-                    <span>${escapeHtml(f.label)}</span>
-                    <span class="hd-hub-count">${f.count}</span>
-                  </button>
-                `;
-              })
-              .join('')}
-          </div>
+        `;
+
+        filtersContainer.innerHTML = `
+          <button
+            type="button"
+            class="hd-cat-trigger hd-hub-topic-trigger hd-hub-topic-trigger--mobile${triggerIsActive ? ' is-active' : ''}"
+            data-cat-picker-mobile-toggle
+            aria-haspopup="listbox"
+            aria-expanded="false"
+          >
+            ${FOLDER_ICON_SVG}
+            <span class="hd-cat-trigger-label">${escapeHtml(mobileLabel)}</span>
+            ${triggerCountBadge}
+            <span class="hd-cat-trigger-caret" aria-hidden="true">▾</span>
+          </button>
+          <button type="button" class="hd-hub-filter-btn${activeFilter === 'all' ? ' is-active' : ''}" data-filter="all" aria-pressed="${activeFilter === 'all' ? 'true' : 'false'}">
+            <span>Tất cả</span>
+            <span class="hd-hub-count">${totalCount}</span>
+          </button>
+          ${quickCats
+            .map((f) => {
+              const active = f.key === activeFilter;
+              return `
+                <button type="button" class="hd-hub-filter-btn${active ? ' is-active' : ''}" data-filter="${escapeHtml(f.key)}" aria-pressed="${active ? 'true' : 'false'}">
+                  <span>${escapeHtml(f.label)}</span>
+                  <span class="hd-hub-count">${f.count}</span>
+                </button>
+              `;
+            })
+            .join('')}
         `;
       }
 
@@ -995,10 +1156,9 @@
         renderFilters();
       }
 
-      function renderGrid(animateEntry = false) {
-        const filtered = htmlLibraryItems.filter(
-          (item) => matchesFilter(item, activeFilter) && matchesQuery(item, query)
-        );
+      function renderGrid(animateEntry = false, animateFromIndex = 0) {
+        const filtered = getFilteredItems();
+        updateResultMeta(filtered.length);
 
         if (htmlLibraryItems.length === 0) {
           grid.innerHTML = `
@@ -1006,6 +1166,10 @@
               <p><strong>Kho Tài liệu &amp; Trò chơi hiện đang trống.</strong><br>Các tài liệu và trò chơi tương tác mới Cô Mai Huỳnh đăng tải sẽ hiển thị tự động ngay tại đây.</p>
             </div>
           `;
+          if (moreWrap) {
+            moreWrap.innerHTML = '';
+            moreWrap.hidden = true;
+          }
           return;
         }
 
@@ -1016,58 +1180,104 @@
               <button type="button" class="hd-hub-filter-btn is-active" data-reset-hub>Xem tất cả mục</button>
             </div>
           `;
+          if (moreWrap) {
+            moreWrap.innerHTML = '';
+            moreWrap.hidden = true;
+          }
           return;
         }
 
-        grid.innerHTML = filtered.map((item, idx) => renderCard(item, idx, animateEntry)).join('');
+        const visibleItems = filtered.slice(0, visibleCount);
+        grid.innerHTML = visibleItems
+          .map((item, idx) => {
+            const shouldAnimate = animateEntry && idx >= animateFromIndex;
+            const delayIdx = shouldAnimate ? idx - animateFromIndex : idx;
+            return renderCard(item, delayIdx, shouldAnimate);
+          })
+          .join('');
+
+        if (moreWrap) {
+          const remaining = filtered.length - visibleItems.length;
+          if (remaining > 0) {
+            moreWrap.hidden = false;
+            moreWrap.innerHTML = `
+              <button type="button" class="hd-hub-load-more" data-hub-load-more>
+                Xem thêm tài liệu
+              </button>
+            `;
+          } else {
+            moreWrap.innerHTML = '';
+            moreWrap.hidden = true;
+          }
+        }
+
         if (typeof window.hdObserveMotion === 'function') {
           window.hdObserveMotion(grid);
         }
       }
 
-      filtersContainer.addEventListener('click', (event) => {
-        const toggleBtn = event.target.closest('[data-cat-picker-toggle]');
-        if (toggleBtn) {
-          event.stopPropagation();
-          const picker = toggleBtn.closest('.hd-cat-picker');
-          if (picker) {
-            const willOpen = !picker.classList.contains('is-open');
-            document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
-              p.classList.remove('is-open');
-              const t = p.querySelector('[data-cat-picker-toggle]');
-              if (t) t.setAttribute('aria-expanded', 'false');
-            });
-            picker.classList.toggle('is-open', willOpen);
-            toggleBtn.setAttribute('aria-expanded', String(willOpen));
-            if (willOpen) {
-              const catSearch = picker.querySelector('.hd-cat-search-input');
-              if (catSearch) {
-                catSearch.value = '';
-                filterDropdownOptions('');
-                setTimeout(() => catSearch.focus(), 20);
-              }
-            }
-          }
+      topicSlot.addEventListener('click', (event) => {
+        if (event.target.closest('[data-cat-picker-toggle]')) {
+          toggleTopicPicker(event);
           return;
         }
-
-        const btn = event.target.closest('.hd-hub-filter-btn, .hd-cat-option');
-        if (!btn) return;
-        activeFilter = btn.dataset.filter || 'all';
+        const opt = event.target.closest('.hd-cat-option');
+        if (!opt) return;
+        activeFilter = opt.dataset.filter || 'all';
+        visibleCount = pageSize;
+        closeAllCategoryPickers();
         renderFilters();
         renderGrid(true);
       });
 
-      filtersContainer.addEventListener('input', (event) => {
+      topicSlot.addEventListener('input', (event) => {
         const catInput = event.target.closest('.hd-cat-search-input');
-        if (catInput) {
-          filterDropdownOptions(catInput.value);
+        if (catInput) filterDropdownOptions(catInput.value);
+      });
+
+      filtersContainer.addEventListener('click', (event) => {
+        if (event.target.closest('[data-cat-picker-mobile-toggle]')) {
+          toggleTopicPicker(event);
+          return;
         }
+        const btn = event.target.closest('.hd-hub-filter-btn');
+        if (!btn) return;
+        activeFilter = btn.dataset.filter || 'all';
+        visibleCount = pageSize;
+        closeAllCategoryPickers();
+        renderFilters();
+        renderGrid(true);
+      });
+
+      viewToggle?.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-hub-view]');
+        if (!btn) return;
+        const nextMode = btn.dataset.hubView === 'list' ? 'list' : 'grid';
+        saveViewMode(nextMode);
+        hubControllers.forEach((ctrl) => ctrl.syncViewMode(nextMode));
       });
 
       searchInput?.addEventListener('input', () => {
         query = searchInput.value;
+        visibleCount = pageSize;
         renderGrid(true);
+      });
+
+      searchForm?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!searchInput) return;
+        query = searchInput.value;
+        visibleCount = pageSize;
+        renderGrid(true);
+        searchInput.focus();
+      });
+
+      moreWrap?.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-hub-load-more]');
+        if (!btn) return;
+        const prevCount = visibleCount;
+        visibleCount += pageSize;
+        renderGrid(true, prevCount);
       });
 
       grid.addEventListener('click', (event) => {
@@ -1077,8 +1287,10 @@
         if (resetBtn) {
           activeFilter = 'all';
           query = '';
+          visibleCount = pageSize;
           if (searchInput) searchInput.value = '';
-          syncFilterButtonsState();
+          closeAllCategoryPickers();
+          renderFilters();
           renderGrid(true);
           return;
         }
@@ -1102,30 +1314,25 @@
 
       renderFilters();
       renderGrid(false);
-      hubControllers.push({ renderFilters, updateCounts, renderGrid });
+      hubControllers.push({ renderFilters, updateCounts, renderGrid, syncViewMode });
     });
 
     document.addEventListener('click', (event) => {
       if (!event.target.closest('.hd-react-wrap')) {
         closeAllReactionPickers();
       }
-      if (!event.target.closest('.hd-cat-picker')) {
-        document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
-          p.classList.remove('is-open');
-          const t = p.querySelector('[data-cat-picker-toggle]');
-          if (t) t.setAttribute('aria-expanded', 'false');
-        });
+      if (
+        !event.target.closest('.hd-cat-picker') &&
+        !event.target.closest('[data-cat-picker-mobile-toggle]')
+      ) {
+        closeAllCategoryPickers();
       }
     });
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         closeAllReactionPickers();
-        document.querySelectorAll('.hd-cat-picker.is-open').forEach((p) => {
-          p.classList.remove('is-open');
-          const t = p.querySelector('[data-cat-picker-toggle]');
-          if (t) t.setAttribute('aria-expanded', 'false');
-        });
+        closeAllCategoryPickers();
       }
     });
 
